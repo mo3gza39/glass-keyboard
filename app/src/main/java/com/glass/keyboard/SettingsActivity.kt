@@ -55,8 +55,8 @@ class SettingsActivity : Activity() {
     private val chip get() = if (dark) Color.rgb(42, 45, 52) else Color.rgb(234, 236, 240)
     private val acc get() = if (dark) Color.rgb(108, 155, 255) else Color.rgb(47, 111, 236)
     private val good get() = if (dark) Color.rgb(96, 200, 140) else Color.rgb(28, 140, 80)
-    private val semi = Typeface.create(Typeface.DEFAULT, 600, false)
-    private val bold = Typeface.create(Typeface.DEFAULT, 700, false)
+    private val semi = Fonts.w(600)
+    private val bold = Fonts.w(700)
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
     companion object {

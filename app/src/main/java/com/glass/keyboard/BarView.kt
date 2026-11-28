@@ -57,7 +57,7 @@ class BarView(ctx: Context, private val cb: Callback) : View(ctx) {
     private val u get() = vScale(context, width)
     private val p = Paint(Paint.ANTI_ALIAS_FLAG)
     private val tp = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
-    private val bold = Typeface.create(Typeface.DEFAULT, 700, false)
+    private val bold = Fonts.w(700)
     private val icons = HashMap<Int, Drawable>()
     private val r = RectF()
     private var downX = 0f; private var downY = 0f

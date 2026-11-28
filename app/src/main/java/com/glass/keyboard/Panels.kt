@@ -83,7 +83,7 @@ class EmojiPanel(ctx: Context, t: KbTheme, face: Typeface?, recent: List<String>
         fun tab(label: String, w: Float, fn: Boolean, click: () -> Unit) = TextView(ctx).apply {
             text = label; gravity = Gravity.CENTER; textSize = if (fn) 14f else 19f; setTextColor(t.fg)
             if (!fn && face != null) typeface = face
-            if (fn) { typeface = Typeface.create(Typeface.DEFAULT, 600, false); background = roundBg(t.fn, ctx.dp(6f)) }
+            if (fn) { typeface = Fonts.w(600); background = roundBg(t.fn, ctx.dp(6f)) }
             setOnClickListener { click() }
             layoutParams = LayoutParams(0, ctx.dp(38f).toInt(), w).apply { setMargins(ctx.dp(3f).toInt(), 0, ctx.dp(3f).toInt(), 0) }
         }
@@ -156,7 +156,7 @@ class QuickSettingsPanel(ctx: Context, t: KbTheme, onChanged: () -> Unit, openAl
         val pad = ctx.dp(12f).toInt(); col.setPadding(pad, pad / 2, pad, pad)
         addView(col, LayoutParams(MATCH, WRAP))
         fun section(title: String, note: String?, opts: List<Pair<String, Boolean>>, pick: (Int) -> Unit) {
-            col.addView(TextView(ctx).apply { text = title; textSize = 13f; setTextColor(t.fg); typeface = Typeface.create(Typeface.DEFAULT, 600, false); setPadding(0, pad / 2, 0, pad / 3) })
+            col.addView(TextView(ctx).apply { text = title; textSize = 13f; setTextColor(t.fg); typeface = Fonts.w(600); setPadding(0, pad / 2, 0, pad / 3) })
             val row = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
             opts.forEachIndexed { i, (label, on) ->
                 row.addView(ctx.pill(label, t, on) { pick(i) }, LinearLayout.LayoutParams(WRAP, WRAP).apply { marginEnd = pad / 3 })
@@ -194,7 +194,7 @@ class MorePanel(ctx: Context, private val t: KbTheme, barIds: List<String>, priv
         orientation = VERTICAL; layoutDirection = LAYOUT_DIRECTION_RTL
         val head = LinearLayout(ctx).apply { orientation = HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(pad + pad / 2, pad, pad, pad / 3) }
         val texts = LinearLayout(ctx).apply { orientation = VERTICAL }
-        title.apply { textSize = 15f; setTextColor(t.fg); typeface = Typeface.create(Typeface.DEFAULT, 600, false) }
+        title.apply { textSize = 15f; setTextColor(t.fg); typeface = Fonts.w(600) }
         sub.apply { textSize = 11f; setTextColor(t.hint) }
         texts.addView(title); texts.addView(sub)
         head.addView(texts, LayoutParams(0, WRAP, 1f))
@@ -242,7 +242,7 @@ class MorePanel(ctx: Context, private val t: KbTheme, barIds: List<String>, priv
         box.addView(col, FrameLayout.LayoutParams(MATCH, MATCH))
         if (editing) box.addView(TextView(context).apply {
             text = if (pos >= 0) "${pos + 1}" else "+"
-            textSize = 11f; gravity = Gravity.CENTER; typeface = Typeface.create(Typeface.DEFAULT, 700, false)
+            textSize = 11f; gravity = Gravity.CENTER; typeface = Fonts.w(700)
             setTextColor(if (pos >= 0) t.acc else t.hint)
             background = roundBg(if (pos >= 0) fgc else 0, context.dp(9f), t.hint, if (pos >= 0) 0 else 2)
         }, FrameLayout.LayoutParams(context.dp(18f).toInt(), context.dp(18f).toInt(), Gravity.TOP or Gravity.END).apply { setMargins(0, pad / 2, pad / 2, 0) })

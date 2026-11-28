@@ -36,7 +36,7 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
     var enterIcon = R.drawable.ic_enter; set(v) { field = v; invalidate() }
     var showPreview = true
     var showHints = true; set(v) { field = v; invalidate() }
-    private val regular = Typeface.create(Typeface.DEFAULT, 400, false)
+    private val regular = Fonts.w(400)
 
     private val u get() = width / Layouts.U_W
     private val v get() = vScale(context, width)
@@ -44,7 +44,7 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
     private val keyPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
-    private val semi = Typeface.create(Typeface.DEFAULT, 600, false)
+    private val semi = Fonts.w(600)
     private val icons = HashMap<Int, Drawable>()
     private val h = Handler(Looper.getMainLooper())
 

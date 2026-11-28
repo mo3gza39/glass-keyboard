@@ -11,11 +11,11 @@ android {
     compileSdk = 35
     defaultConfig {
         applicationId = "com.glass.keyboard"
-        minSdk = 28
+        minSdk = 24
         targetSdk = 35
         versionCode = 1
         versionName = "1"
-        ndk { abiFilters += listOf("arm64-v8a") }
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }
     signingConfigs {
         // One fixed key so every build (local or GitHub) installs over the previous one.

@@ -70,3 +70,12 @@ class KbTheme(
         }
     }
 }
+
+/** Weighted fonts that also work before Android 9 (Typeface.create with an int weight is API 28). */
+object Fonts {
+    private val cache = HashMap<Int, android.graphics.Typeface>()
+    fun w(weight: Int): android.graphics.Typeface = cache.getOrPut(weight) {
+        if (android.os.Build.VERSION.SDK_INT >= 28) android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, weight, false)
+        else if (weight >= 600) android.graphics.Typeface.DEFAULT_BOLD else android.graphics.Typeface.DEFAULT
+    }
+}
