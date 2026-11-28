@@ -36,7 +36,7 @@
 ./gradlew assembleRelease
 ```
 
-الـ APK بيطلع في `app/build/outputs/apk/release/`. ولما ترفع tag زي `v1.2`، GitHub بيبني الـ APK ويعمل release لوحده.
+الـ APK بيطلع في `app/build/outputs/apk/release/`. ولما ترفع tag زي `v2.1`، GitHub بيبني الـ APK ويعمل release لوحده.
 
 ---
 
