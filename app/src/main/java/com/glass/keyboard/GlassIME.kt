@@ -51,6 +51,10 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
     private var trTo = "en"
     private var trSeq = 0
     private val dicts = HashMap<String, Dictionary>()
+    /** Numbers and anything with digits or symbols in it, learned on every page. */
+    private lateinit var tokens: TokenStore
+    /** Suggestions currently on the bar that came from [tokens]: tapping one replaces the whole chunk, not just its letters. */
+    private var tokenSugg: Set<String> = emptySet()
     private val emojiKw = HashMap<String, EmojiKeywords>()
     private var field = "text"          // text | email | url
     private var noCorrect = false       // email/url/no-suggestion fields: never auto-correct
@@ -84,6 +88,9 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
     private var lastSpaceTime = 0L
     private val enterKey = Key(KT.ENTER, w = 140f, fn = true)
     private val seps = setOf(".", ",", "!", "?", "؟", "،", ";", "؛", ":")
+    private val TOKEN_OPEN = charArrayOf('(', '[', '{', '"', '\'', '“', '‘', '«', '<')
+    /** Separators that end a number or code. "." and ":" don't: they sit inside 3.5, 12:30, a@b.com. */
+    private val TOKEN_ENDERS = setOf(",", "!", "?", "؟", "،", ";", "؛")
 
     private val clipListener = ClipboardManager.OnPrimaryClipChangedListener {
         if (incognito || autoIncognito) return@OnPrimaryClipChangedListener
@@ -99,6 +106,7 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
         super.onCreate()
         sounds = Sounds(this)
         clips = ClipStore(this)
+        tokens = TokenStore(filesDir).also { t -> worker.execute { t.load(); main.post { updateSuggestions() } } }
         getSystemService(ClipboardManager::class.java)?.addPrimaryClipChangedListener(clipListener)
         langs = Prefs.enabledLangs(prefs)
         lang = prefs.getString(Prefs.LANG, langs.first())?.takeIf { it in langs } ?: langs.first()
@@ -109,6 +117,7 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
     override fun onDestroy() {
         getSystemService(ClipboardManager::class.java)?.removePrimaryClipChangedListener(clipListener)
         dicts.values.forEach { it.save() }
+        tokens.save()
         sounds.release(); Translate.close(); worker.shutdown()
         super.onDestroy()
     }
@@ -238,8 +247,7 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
         if (lang !in langs) lang = langs.first()
         val cls = info.inputType and InputType.TYPE_MASK_CLASS
         val variation = info.inputType and InputType.TYPE_MASK_VARIATION
-        val password = cls == InputType.TYPE_CLASS_TEXT && variation in setOf(InputType.TYPE_TEXT_VARIATION_PASSWORD,
-            InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD, InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD)
+        val password = isPasswordType(info.inputType)
         autoIncognito = password || (info.imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING) != 0
         field = when {
             cls == InputType.TYPE_CLASS_TEXT && (variation == InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS || variation == InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS) -> "email"
@@ -247,7 +255,11 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
             else -> "text"
         }
         noCorrect = field != "text" || password || (info.inputType and InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS) != 0
-        page = if (cls == InputType.TYPE_CLASS_NUMBER || cls == InputType.TYPE_CLASS_PHONE || cls == InputType.TYPE_CLASS_DATETIME) 1 else 0
+        page = when (cls) {
+            InputType.TYPE_CLASS_NUMBER, InputType.TYPE_CLASS_PHONE -> Layouts.PAGE_NUMPAD
+            InputType.TYPE_CLASS_DATETIME -> 1
+            else -> 0
+        }
         val action = info.imeOptions and EditorInfo.IME_MASK_ACTION
         val noAction = (info.imeOptions and EditorInfo.IME_FLAG_NO_ENTER_ACTION) != 0
         kv.enterIcon = when {
@@ -266,8 +278,10 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
+        runCatching { learnToken() }   // a number typed last, with no space or enter after it
         super.onFinishInputView(finishingInput)
         dicts.values.forEach { it.save() }
+        tokens.save()
     }
 
     override fun onUpdateSelection(os: Int, oe: Int, ns: Int, ne: Int, cs: Int, ce: Int) {
@@ -282,11 +296,17 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
     /** Email and web-address fields always get the Latin layout. */
     private val layoutLang get() = if (field != "text" && lang == "ar") (langs.firstOrNull { it != "ar" } ?: "en") else lang
     private val isLatin get() = layoutLang != "ar"
-    private fun password(): Boolean {
-        val t = currentInputEditorInfo?.inputType ?: return false
+    private fun password(): Boolean = isPasswordType(currentInputEditorInfo?.inputType ?: return false)
+
+    /** Text passwords and numeric PINs: nothing typed there is learned or suggested. */
+    private fun isPasswordType(t: Int): Boolean {
         val v = t and InputType.TYPE_MASK_VARIATION
-        return (t and InputType.TYPE_MASK_CLASS) == InputType.TYPE_CLASS_TEXT && v in setOf(InputType.TYPE_TEXT_VARIATION_PASSWORD,
-            InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD, InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD)
+        return when (t and InputType.TYPE_MASK_CLASS) {
+            InputType.TYPE_CLASS_TEXT -> v in setOf(InputType.TYPE_TEXT_VARIATION_PASSWORD,
+                InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD, InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD)
+            InputType.TYPE_CLASS_NUMBER -> v == InputType.TYPE_NUMBER_VARIATION_PASSWORD
+            else -> false
+        }
     }
 
     private fun learning() = !(incognito || autoIncognito)
@@ -304,6 +324,30 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
         if (before.length == t.length && t.isNotEmpty()) return null // punctuation right before
         if (before.isNotEmpty() && !isWordChar(before.last())) return null
         return before.takeLastWhile { isWordChar(it) }.ifEmpty { null }
+    }
+
+    /** The whitespace-free chunk before the cursor with quotes/brackets trimmed off the front: "(0100123" → "0100123". */
+    private fun currentToken(): String = textBefore(64).takeLastWhile { !it.isWhitespace() }.trimStart(*TOKEN_OPEN)
+
+    /** Remember the chunk just typed if it is a number or has digits/symbols in it (letters-only words go to the dictionary). */
+    private fun learnToken() {
+        if (!learning() || password()) return
+        val t = TokenStore.clean(textBefore(64).takeLastWhile { !it.isWhitespace() })
+        if (TokenStore.learnable(t)) tokens.learn(t)
+    }
+
+    /** The word before the one in [previousWord] (null when there is punctuation or nothing between them). */
+    private fun previousWord2(): String? {
+        var t = textBefore(160).dropLastWhile { isWordChar(it) }
+        fun take(): String? {
+            val before = t.dropLastWhile { it == ' ' }
+            if (before.length == t.length && t.isNotEmpty()) return null
+            if (before.isNotEmpty() && !isWordChar(before.last())) return null
+            val w = before.takeLastWhile { isWordChar(it) }
+            t = before.dropLast(w.length)
+            return w.ifEmpty { null }
+        }
+        return if (take() != null) take() else null
     }
 
     private fun commit(s: String) {
@@ -341,6 +385,7 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
     // ---------------------------------------------------------------- suggestions
     private fun updateSuggestions() {
         if (root == null) return
+        tokenSugg = emptySet()
         val d = dict(lang)
         val corr = lastCorrection
         bar.undoWord = if (lastDeleted != null) "تراجع"
@@ -358,12 +403,24 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
         }
         // Fields marked "no suggestions" (browser/search bars) still get word suggestions; only auto-correct is off there.
         if (password() && !trOn) { bar.suggestions = listOf("", "", ""); return }
-        val w = currentWord(); val prev = previousWord()
+        // Something with digits or symbols in it (a number, a code, an email…): offer what was typed like it before.
+        val tok = if (trOn || !learning()) "" else currentToken()
+        if (tok.isNotEmpty() && !TokenStore.isPlainWord(tok)) {
+            val m = tokens.matches(tok, 3)
+            if (m.isNotEmpty()) {
+                tokenSugg = m.toSet()
+                bar.suggestions = listOf(m.getOrElse(1) { "" }, m[0], m.getOrElse(2) { "" })
+                return
+            }
+            // a number with no match: nothing to offer (no next-word guesses in the middle of digits)
+            if (currentWord().isEmpty() && tok.any { it.isDigit() }) { bar.suggestions = listOf("", "", ""); return }
+        }
+        val w = currentWord(); val prev = previousWord(); val prev2 = previousWord2()
         val kw = emojiFor(lang)
         val list: List<String>
         if (w.isEmpty()) {
             // Nothing typed yet: what usually comes next, then your most used words, plus your most used emoji.
-            val p = d.predictions(prev, 2).toMutableList()
+            val p = d.predictions(prev, 2, prev2).toMutableList()
             if (p.size < 2) p += d.topWords(2 - p.size, p)
             // after a word like "حب" or "love", its emoji; otherwise your most used emoji
             val emoji = prev?.let { kw.find(it).firstOrNull() } ?: topEmoji().firstOrNull() ?: "😂"
@@ -383,7 +440,10 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
                 else -> listOf(c.getOrElse(1) { "" }, c[0], emoji ?: c.getOrElse(2) { "" })
             }
         }
-        bar.suggestions = list
+        // letters that start something saved with symbols in it ("c++", "abc123"): it takes the emoji slot
+        val tm = if (tok.isNotEmpty() && w == tok) tokens.matches(w, 1).firstOrNull() else null
+        if (tm != null && w.isNotEmpty()) { tokenSugg = setOf(tm); bar.suggestions = listOf(list[0], list[1], tm) }
+        else bar.suggestions = list
     }
 
     override fun onSuggestion(index: Int, word: String) {
@@ -391,6 +451,7 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
         sounds.play('k')
         val verbatim = word.length > 2 && word.startsWith("\"") && word.endsWith("\"")
         val w = if (verbatim) word.substring(1, word.length - 1) else word
+        if (w in tokenSugg) { acceptToken(w); return }
         val isEmoji = Character.isSurrogate(w[0]) || Character.getType(w.codePointAt(0)) == Character.OTHER_SYMBOL.toInt()
         if (isEmoji) {
             // emoji after a word: keep the word, put a space before the emoji when needed
@@ -398,14 +459,24 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
             commit(w); pushRecent(w); updateSuggestions(); return
         }
         if (field == "email" && w.startsWith("@")) { commit(w); updateSuggestions(); return }
-        val cur = currentWord(); val prev = previousWord()
+        val cur = currentWord(); val prev = previousWord(); val prev2 = previousWord2()
         val spaceAfter = !trOn && currentInputConnection?.getTextAfterCursor(1, 0)?.startsWith(" ") == true
         replaceBefore(cur.length, if (spaceAfter) w else "$w ")
         if (spaceAfter) currentInputConnection?.let { ic -> ic.commitText("", 1); sendDownUpKeyEvents(KeyEvent.KEYCODE_DPAD_RIGHT) }
         recentCorrections.remove(cur)
         taps.clear(); lastDeleted = null
-        if (learning()) dict(lang).learn(w, prev, if (verbatim) 2 else 1)
+        if (learning()) dict(lang).learn(w, prev, if (verbatim) 2 else 1, prev2)
         lastCorrection = null; lastAutoSpace = true
+        updateShiftAuto(); updateSuggestions()
+    }
+
+    private fun acceptToken(t: String) {
+        val cur = currentToken()
+        // number and web fields: no trailing space after a number or address
+        val space = field == "text" && !isNumberField()
+        replaceBefore(cur.length, if (space) "$t " else t)
+        tokens.learn(t)
+        taps.clear(); lastDeleted = null; lastCorrection = null; lastAutoSpace = space
         updateShiftAuto(); updateSuggestions()
     }
 
@@ -437,17 +508,17 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
     private fun autocorrectCurrent() {
         val w = currentWord()
         if (w.isEmpty()) return
-        val d = dict(lang); val prev = previousWord()
+        val d = dict(lang); val prev = previousWord(); val prev2 = previousWord2()
         val c = correctionFor(w, prev)
         taps.clear()
         if (c != null && c != w) {
             replaceBefore(w.length, c)
             lastCorrection = w to c
             recentCorrections[c] = w
-            if (learning()) d.learn(c, prev)
+            if (learning()) d.learn(c, prev, 1, prev2)
         } else {
             lastCorrection = null
-            if (learning()) d.learn(w, prev)
+            if (learning()) d.learn(w, prev, 1, prev2)
         }
     }
 
@@ -469,6 +540,7 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
                 if (out.length == 1 && isWordChar(out[0]) && out !in seps) taps += (if (text == null && tap != null) tap else listOf(out.lowercase() to 0f))
                 else if (out !in seps) taps.clear()
                 if (out in seps) {
+                    if (out in TOKEN_ENDERS) learnToken()
                     if (wasAutoSpace && textBefore(1) == " ") { replaceBefore(1, "$out "); lastCorrection = null }
                     else { autocorrectCurrent(); commit(out); if (lastCorrection != null) lastCorrection = null }
                 } else {
@@ -478,6 +550,7 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
                 if (shift == 1 && isLatin) { shift = 0; rebuildLayout() }
             }
             KT.SPACE -> {
+                learnToken()
                 val now = SystemClock.uptimeMillis()
                 val before = textBefore(2)
                 if (now - lastSpaceTime < 450 && before.length == 2 && before[1] == ' ' && isWordChar(before[0])) {
@@ -486,16 +559,17 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
                     autocorrectCurrent(); commit(" ")
                 }
                 lastSpaceTime = now
-                if (page != 0 && !isNumberField()) { page = 0; rebuildLayout() }
+                if ((page == 1 || page == 2) && !isNumberField()) { page = 0; rebuildLayout() }
             }
             KT.BACK -> {
                 val c = lastCorrection
                 if (c != null && textBefore(c.second.length + 1) == c.second + " ") onUndoCorrection() else { lastCorrection = null; deleteBack() }
             }
-            KT.ENTER -> onEnter()
+            KT.ENTER -> { learnToken(); onEnter() }
             KT.SHIFT -> { shift = if (shift == 0) 1 else 0; rebuildLayout(); return }
-            KT.SYM -> { page = if (page == 0) 1 else 0; rebuildLayout() }
-            KT.PAGE -> { page = if (page == 1) 2 else 1; rebuildLayout() }
+            KT.SYM -> { page = if (page == 0) 1 else 0; rebuildLayout() }   // letters <-> symbols; from the pad back to letters
+            KT.PAGE -> { page = if (page == 1) 2 else 1; rebuildLayout() }  // symbols 1 <-> 2; from the pad to symbols
+            KT.NUMPAD -> { page = Layouts.PAGE_NUMPAD; rebuildLayout() }
             KT.EMOJI -> showMode("emoji")
             KT.GLOBE -> switchLang(1)
             KT.SPACER -> {}

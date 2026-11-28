@@ -20,12 +20,15 @@ class Dictionary(val lang: String, private val dir: File, private val open: () -
     private val exact = HashMap<String, Int>()
     private val learned = HashMap<String, Int>()
     private val bigram = HashMap<String, HashMap<String, Int>>()
+    /** Two words of context: "see you" → soon. Key is "first second". */
+    private val trigram = HashMap<String, HashMap<String, Int>>()
     private val alphabet = Layouts.alphabet(lang)
     @Volatile var ready = false; private set
     private var dirty = 0
 
     private val learnedFile get() = File(dir, "learned_$lang.tsv")
     private val bigramFile get() = File(dir, "bigram_$lang.tsv")
+    private val trigramFile get() = File(dir, "trigram_$lang.tsv")
 
     fun load() {
         val w = ArrayList<String>(60000); val f = ArrayList<Int>(60000)
@@ -52,6 +55,9 @@ class Dictionary(val lang: String, private val dir: File, private val open: () -
             }
             if (bigramFile.exists()) bigramFile.forEachLine { l ->
                 val p = l.split('\t'); if (p.size == 3) bigram.getOrPut(p[0]) { HashMap() }[p[1]] = p[2].toIntOrNull() ?: 1
+            }
+            if (trigramFile.exists()) trigramFile.forEachLine { l ->
+                val p = l.split('\t'); if (p.size == 3) trigram.getOrPut(p[0]) { HashMap() }[p[1]] = p[2].toIntOrNull() ?: 1
             }
         }
         ready = true
@@ -239,17 +245,25 @@ class Dictionary(val lang: String, private val dir: File, private val open: () -
         return out
     }
 
-    fun predictions(prev: String?, n: Int = 3): List<String> {
+    /** Likely next words. With two words of context ([prev2] then [prev]) the three-word habits outrank the two-word ones. */
+    fun predictions(prev: String?, n: Int = 3, prev2: String? = null): List<String> {
         if (prev == null) return emptyList()
-        return bigram[prev]?.entries?.sortedByDescending { it.value }?.take(n)?.map { it.key } ?: emptyList()
+        val score = HashMap<String, Int>()
+        bigram[prev]?.forEach { (w, c) -> score[w] = c }
+        if (prev2 != null) trigram["$prev2 $prev"]?.forEach { (w, c) -> score[w] = (score[w] ?: 0) + c * 4 }
+        return score.entries.sortedByDescending { it.value }.take(n).map { it.key }
     }
 
-    fun learn(word: String, prev: String?, weight: Int = 1) {
+    fun learn(word: String, prev: String?, weight: Int = 1, prev2: String? = null) {
         if (word.isBlank() || word.length > 40 || word.any { it.isDigit() }) return
         learned[word] = (learned[word] ?: 0) + weight
         if (prev != null) {
             val m = bigram.getOrPut(prev) { HashMap() }
             m[word] = (m[word] ?: 0) + 1
+            if (prev2 != null) {
+                val t = trigram.getOrPut("$prev2 $prev") { HashMap() }
+                t[word] = (t[word] ?: 0) + 1
+            }
         }
         if (++dirty >= 25) save()
     }
@@ -259,19 +273,22 @@ class Dictionary(val lang: String, private val dir: File, private val open: () -
     @Synchronized fun save() {
         if (dirty == 0) return
         dirty = 0
-        val l = HashMap(learned); val b = bigram.mapValues { HashMap(it.value) }
+        val l = HashMap(learned); val b = bigram.mapValues { HashMap(it.value) }; val t3 = trigram.mapValues { HashMap(it.value) }
         Thread {
             runCatching {
                 learnedFile.writeText(l.entries.joinToString("\n") { "${it.key}\t${it.value}" })
                 bigramFile.writeText(b.entries.sortedByDescending { e -> e.value.values.sum() }.take(5000)
                     .flatMap { (p, m) -> m.entries.sortedByDescending { it.value }.take(12).map { "$p\t${it.key}\t${it.value}" } }
                     .joinToString("\n"))
+                trigramFile.writeText(t3.entries.sortedByDescending { e -> e.value.values.sum() }.take(5000)
+                    .flatMap { (p, m) -> m.entries.sortedByDescending { it.value }.take(8).map { "$p\t${it.key}\t${it.value}" } }
+                    .joinToString("\n"))
             }
         }.start()
     }
 
     fun clearLearned() {
-        learned.clear(); bigram.clear(); dirty = 0
-        learnedFile.delete(); bigramFile.delete()
+        learned.clear(); bigram.clear(); trigram.clear(); dirty = 0
+        learnedFile.delete(); bigramFile.delete(); trigramFile.delete()
     }
 }

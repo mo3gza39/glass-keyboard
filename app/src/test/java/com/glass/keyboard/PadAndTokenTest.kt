@@ -1,0 +1,83 @@
+package com.glass.keyboard
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+import java.nio.file.Files
+
+class NumberPadTest {
+    private val enter = Key(KT.ENTER, w = 140f, fn = true)
+
+    @Test fun padIsAsTallAndAsWideAsTheLetterKeyboard() {
+        for (lang in listOf("ar", "en")) {
+            val rows = Layouts.build(lang, Layouts.PAGE_NUMPAD, false, false, enter)
+            for (r in rows) {
+                val total = r.keys.sumOf { it.w.toDouble() } + Layouts.GAP * (r.keys.size - 1)
+                assertEquals(1058.0, total, 0.01)
+            }
+            val h = rows.sumOf { it.h.toDouble() } + Layouts.ROW_GAP * (rows.size - 1) + Layouts.TOP_PAD + Layouts.BOTTOM_PAD
+            assertEquals(Layouts.TOTAL_H.toDouble(), h, 0.01)
+        }
+    }
+
+    @Test fun padKeys() {
+        val keys = Layouts.build("ar", Layouts.PAGE_NUMPAD, false, false, enter).flatMap { it.keys }
+        assertEquals("0123456789", keys.filter { it.num && it.label[0].isDigit() }.map { it.label }.sorted().joinToString(""))
+        assertEquals(listOf("+", "-", "*", "/"), keys.single { it.span == 3 }.parts)
+        assertTrue(keys.any { it.type == KT.SYM && it.pill } && keys.any { it.type == KT.ENTER && it.pill })
+        assertTrue(keys.any { it.type == KT.PAGE } && keys.any { it.type == KT.SPACE } && keys.any { it.type == KT.BACK })
+    }
+
+    @Test fun symbolPagesLeadToThePad() {
+        for (page in 1..2) for (globe in listOf(false, true)) {
+            val bottom = Layouts.build("en", page, false, globe, enter).last()
+            assertTrue(bottom.keys.any { it.type == KT.NUMPAD })
+            assertEquals(1058.0, bottom.keys.sumOf { it.w.toDouble() } + Layouts.GAP * (bottom.keys.size - 1), 0.01)
+        }
+        assertTrue(Layouts.build("en", 0, false, false, enter).flatMap { it.keys }.none { it.type == KT.NUMPAD })
+    }
+}
+
+class TokenStoreTest {
+    private fun store() = TokenStore(Files.createTempDirectory("tk").toFile())
+
+    @Test fun whatIsWorthRemembering() {
+        for (t in listOf("01012345678", "٠١٠١٢٣٤٥", "a@b.com", "C++", "12:30", "3.5", "5kg")) assertTrue(t, TokenStore.learnable(t))
+        for (t in listOf("hello", "don't", "مرحبا", "5", "---", "")) assertFalse(t, TokenStore.learnable(t))
+        assertEquals("0100", TokenStore.clean("(0100"))
+        assertEquals("12", TokenStore.clean("12,"))
+    }
+
+    @Test fun suggestsByPrefixMostUsedFirst() {
+        val s = store()
+        s.learn("0109999"); s.learn("01012345678"); s.learn("01012345678"); s.learn("hello"); s.learn("5")
+        assertEquals(listOf("01012345678", "0109999"), s.matches("010", 3))
+        assertTrue(s.matches("01012345678", 3).isEmpty())
+        assertFalse(s.contains("hello") || s.contains("5"))
+        s.learn("a@b.com")
+        assertEquals(listOf("a@b.com"), s.matches("A@", 3))
+    }
+
+    @Test fun survivesRestartAndClears() {
+        val dir = Files.createTempDirectory("tk").toFile()
+        val s = TokenStore(dir); s.learn("123456"); s.save(); Thread.sleep(300)
+        val again = TokenStore(dir); again.load()
+        assertEquals(listOf("123456"), again.matches("12", 3))
+        TokenStore.clearAll(dir)
+        assertTrue(again.matches("12", 3).isEmpty())
+        assertFalse(File(dir, TokenStore.FILE).exists())
+    }
+}
+
+class TrigramTest {
+    @Test fun twoWordContextBeatsOne() {
+        val d = Dictionary("en", Files.createTempDirectory("kb").toFile()) { File("src/public/assets/dict_en.txt").inputStream() }.also { it.load() }
+        repeat(3) { d.learn("there", "you", 1, "see") }
+        d.learn("later", "you", 1, "call")
+        assertEquals("later", d.predictions("you", 1, "call").first())
+        assertEquals("there", d.predictions("you", 1, "see").first())
+        assertTrue(d.predictions("you", 2).isNotEmpty())
+    }
+}

@@ -223,8 +223,9 @@ class SettingsActivity : Activity() {
 
         section("الكتابة") {
             switchRow("التصحيح التلقائي", "بيصلّح الكلمة لما تدوس مسافة، وتقدر ترجّعها بزرار المسح", Prefs.AUTOCORRECT, true)
-            actionRow("امسح الكلمات اللي اتعلمها", "الكيبورد بيتعلم وإنت بتكتب، إلا في وضع التخفي وخانات الباسورد", null) {
+            actionRow("امسح الكلمات اللي اتعلمها", "الكيبورد بيتعلم الكلمات والأرقام والرموز وإنت بتكتب، إلا في وضع التخفي وخانات الباسورد", null) {
                 Prefs.ALL_LANGS.forEach { Dictionary(this@SettingsActivity, it).clearLearned() }
+                TokenStore.clearAll(this@SettingsActivity.filesDir)
                 Toast.makeText(this@SettingsActivity, "اتمسحت", Toast.LENGTH_SHORT).show()
             }
         }

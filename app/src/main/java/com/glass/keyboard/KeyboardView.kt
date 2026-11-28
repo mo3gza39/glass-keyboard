@@ -81,6 +81,11 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
             }
             y += (r.h + Layouts.ROW_GAP) * v
         }
+        // A tall key (number pad operators) reaches down to the bottom of the last row it covers.
+        for ((ri, r) in rows.withIndex()) for (k in r.keys) if (k.span > 1) {
+            val last = rows.getOrNull(ri + k.span - 1)?.keys?.firstOrNull() ?: continue
+            k.height = last.y + last.height - k.y
+        }
     }
 
     // Language switch: letters fade out of their keys, then the other language fades in. Keys don't move.
@@ -132,13 +137,14 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
             var col = if (k.fn) theme.fn else theme.key
             if (k in pressed && !hideLabels) col = if (theme.dark) blend(col, 0x33FFFFFF) else blend(col, 0x1A000000)
             if (incognitoTint) col = blend(col, if (theme.dark) 0x1A9B7BFF else 0x149B7BFF)
-            if (theme.glass) drawGlassKey(c, k, radius, u, k in pressed && !hideLabels)
+            val kr = if (k.pill) min(k.width, k.height) / 2 else radius
+            if (theme.glass) drawGlassKey(c, k, kr, u, k in pressed && !hideLabels)
             else if (theme.liquid) {
-                val rr = 22f * u
+                val rr = if (k.pill) kr else 22f * u
                 if (!theme.dark) { keyPaint.color = 0x12000000; c.drawRoundRect(RectF(rect.left, rect.top + 2.5f * u, rect.right, rect.bottom + 2.5f * u), rr, rr, keyPaint) }
                 keyPaint.color = col; c.drawRoundRect(rect, rr, rr, keyPaint)
             }
-            else { keyPaint.color = col; c.drawRoundRect(rect, radius, radius, keyPaint) }
+            else { keyPaint.color = col; c.drawRoundRect(rect, kr, kr, keyPaint) }
         }
         if (theme.glass && theme.dark) text.setShadowLayer(4f * u, 0f, 1.5f * u, 0x55000000) else text.clearShadowLayer()
         val layer = labelAlpha < 255
@@ -214,10 +220,21 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
                 val moving = touches.values.any { it.key === k && it.cursor }
                 text.textSize = 38f * u
                 if (moving) text.color = theme.acc
-                c.drawText(if (moving) "◀   ▶" else k.label, k.cx, k.y + k.height / 2 + 13f * u, text)
+                if (k.label == Layouts.SPACE_GLYPH && !moving) drawSpaceGlyph(c, k, u)
+                else c.drawText(if (moving) "◀   ▶" else k.label, k.cx, k.y + k.height / 2 + 13f * u, text)
             }
-            KT.SYM, KT.PAGE -> { text.textSize = (if (k.label.length > 3) 32f else 36f) * u; c.drawText(k.label, k.cx, k.y + k.height / 2 + 12f * u, text) }
+            KT.SYM, KT.PAGE, KT.NUMPAD -> {
+                text.textSize = (if (k.label.length > 3) 32f else 36f) * u * (if (k.pad) 1.12f else 1f)
+                c.drawText(k.label, k.cx, k.y + k.height / 2 + text.textSize * 0.34f, text)
+            }
             KT.CHAR -> {
+                if (k.parts.isNotEmpty()) { drawParts(c, k, u); return }
+                if (k.pad) {
+                    // number pad: big face centred in the key (digits larger than operators and punctuation)
+                    text.textSize = (if (k.label.length > 1) 44f else if (k.num && k.label[0].isDigit()) 74f else 62f) * u
+                    c.drawText(k.label, k.cx, k.y + k.height / 2 + text.textSize * 0.35f, text)
+                    return
+                }
                 if (k.num) { text.textSize = 43f * u; c.drawText(k.label, k.cx, k.y + k.height / 2 + 15f * u, text); return }
                 val label = k.label
                 if (k.hint != null && showHints) {
@@ -233,6 +250,28 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
             }
             else -> {}
         }
+    }
+
+    /** The open-box "space" sign of the number pad. */
+    private val glyph = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND }
+    private fun drawSpaceGlyph(c: Canvas, k: Key, u: Float) {
+        glyph.color = theme.fg; glyph.strokeWidth = 5.5f * u
+        val hw = 26f * u; val top = k.y + k.height / 2 - 6f * u; val bot = k.y + k.height / 2 + 9f * u
+        val path = android.graphics.Path().apply { moveTo(k.cx - hw, top); lineTo(k.cx - hw, bot); lineTo(k.cx + hw, bot); lineTo(k.cx + hw, top) }
+        c.drawPath(path, glyph)
+    }
+
+    /** A tall key with stacked symbols (+ - * /), evenly spaced; each one is its own tap zone. */
+    private fun drawParts(c: Canvas, k: Key, u: Float) {
+        text.textSize = 62f * u
+        val n = k.parts.size
+        k.parts.forEachIndexed { i, s -> c.drawText(s, k.cx, k.y + k.height * (i + 0.5f) / n + text.textSize * 0.35f, text) }
+    }
+
+    /** Which stacked symbol of a tall key a touch at height [y] lands on. */
+    private fun partAt(k: Key, y: Float): String {
+        val i = ((y - k.y) / k.height * k.parts.size).toInt().coerceIn(0, k.parts.size - 1)
+        return k.parts[i]
     }
 
     private fun drawPreview(c: Canvas, k: Key) {
@@ -266,6 +305,11 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
 
     private fun keyAt(x: Float, y: Float): Key? {
         val u = v
+        // Tall keys cover several rows, so they are hit-tested by their own rectangle first.
+        for (r in rows) for (k in r.keys) if (k.span > 1) {
+            val gx = Layouts.GAP * (width / Layouts.U_W) / 2
+            if (x >= k.x - gx && x < k.x + k.width + gx && y < k.y + k.height + Layouts.ROW_GAP * u / 2) return k
+        }
         var best: Key? = null
         for ((ri, r) in rows.withIndex()) {
             val k0 = r.keys.firstOrNull() ?: continue
@@ -359,6 +403,7 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
         when {
             p != null -> listener.onKey(t.key, p[t.sel])
             t.key.type == KT.SPACE && t.swipeDir != 0 -> listener.onSpaceSwipe(t.swipeDir)
+            t.key.parts.isNotEmpty() -> listener.onKey(t.key, partAt(t.key, t.y0))
             else -> {
                 if (t.key.type == KT.CHAR && !t.key.num && !t.key.fn) listener.onTapOptions(tapOptions(t.x0, t.y0))
                 listener.onKey(t.key)
@@ -389,7 +434,7 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
         if (!touches.containsValue(t)) return
         val k = t.key
         val list = k.alts.toMutableList()
-        t.cellW = max(k.width, 76f * u); t.cellH = k.height
+        t.cellW = max(k.width, 76f * u); t.cellH = min(k.height, Layouts.ROW_H * v)
         val total = t.cellW * list.size
         var left = k.x
         if (left + total > width - 2) left = k.x + k.width - total

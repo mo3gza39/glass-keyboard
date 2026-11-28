@@ -5,7 +5,7 @@ package com.glass.keyboard
  * screenshots the layout was measured from). Keys are 86u wide with 22u gaps, letter rows are
  * 98u tall, the number row 79u, and rows are 30u apart.
  */
-enum class KT { CHAR, SHIFT, BACK, SYM, PAGE, EMOJI, GLOBE, SPACE, ENTER, SPACER }
+enum class KT { CHAR, SHIFT, BACK, SYM, PAGE, NUMPAD, EMOJI, GLOBE, SPACE, ENTER, SPACER }
 
 class Key(
     val type: KT,
@@ -16,7 +16,15 @@ class Key(
     val w: Float = 86f,
     val fn: Boolean = false,
     val num: Boolean = false,
-    val big: Boolean = false   // Arabic glyphs: larger, different baseline
+    val big: Boolean = false,  // Arabic glyphs: larger, different baseline
+    /** Number pad keys: larger face, centred in a tall key. */
+    val pad: Boolean = false,
+    /** Fully rounded ends (the pills of the number pad). */
+    val pill: Boolean = false,
+    /** Tall key covering this many rows (the + - * / column of the number pad). */
+    val span: Int = 1,
+    /** Stacked tap zones of a tall key, top to bottom: each one types its own text. */
+    val parts: List<String> = emptyList()
 ) {
     var x = 0f; var y = 0f; var width = 0f; var height = 0f
     val cx get() = x + width / 2
@@ -33,6 +41,14 @@ object Layouts {
     const val TOP_PAD = 13f
     const val BOTTOM_PAD = 26f
     const val TOTAL_H = TOP_PAD + NUM_H + ROW_GAP * 4 + ROW_H * 4 + BOTTOM_PAD
+
+    /** Page ids: 0 letters, 1 symbols, 2 more symbols, 3 number pad. */
+    const val PAGE_NUMPAD = 3
+    /** Face of the pad's space key: drawn as a bracket by KeyboardView (not a font glyph). */
+    const val SPACE_GLYPH = "\u2423"
+    // The pad has four rows instead of five, so it is as tall as the letter keyboard: 3 x 134 + 99 = 79 + 4 x 98 + 30.
+    private const val PAD_H = 134f
+    private const val PAD_BOTTOM_H = 99f
 
     private val AR = listOf(
         listOf("ض" to listOf("١"), "ص" to listOf("٢"), "ث" to listOf("٣"), "ق" to listOf("٤"), "ف" to listOf("٥", "ڤ"),
@@ -70,8 +86,47 @@ object Layouts {
     fun alphabet(lang: String): String = if (lang == "ar") "ضصثقفغعهخحجشسيبلاتنمكطذءؤرىةوزظدأإآئ"
     else "abcdefghijklmnopqrstuvwxyz" + (ACC[lang]?.values?.flatten()?.joinToString("") ?: "")
 
+    /**
+     * Number pad: a tall + - * / column, 1-9 in the middle, % space backspace on the right,
+     * and a bottom row with the letters pill, comma, symbols, 0, =, dot and the enter pill.
+     * Column widths: 140 + 3 x 230 + 140 (+ 4 gaps) = the same 1058 as every other row.
+     */
+    private fun numpad(ar: Boolean): List<Row> {
+        val digitsAr = "\u0661\u0662\u0663\u0664\u0665\u0666\u0667\u0668\u0669\u0660"
+        fun digit(d: Int) = Key(KT.CHAR, d.toString(), alts = if (ar) listOf(digitsAr[(d + 9) % 10].toString()) else listOf(),
+            w = 230f, num = true, pad = true)
+        val colW = 140f
+        val rows = ArrayList<Row>()
+        rows += Row(listOf(
+            Key(KT.CHAR, "+", w = colW, fn = true, pad = true, span = 3, parts = listOf("+", "-", "*", "/")),
+            digit(1), digit(2), digit(3),
+            Key(KT.CHAR, "%", alts = listOf("\u2030", "\u00B0", "$", "\u20AC"), w = colW, fn = true, pad = true)
+        ), PAD_H)
+        rows += Row(listOf(
+            Key(KT.SPACER, w = colW),
+            digit(4), digit(5), digit(6),
+            Key(KT.SPACE, SPACE_GLYPH, out = " ", w = colW, fn = true, pad = true)
+        ), PAD_H)
+        rows += Row(listOf(
+            Key(KT.SPACER, w = colW),
+            digit(7), digit(8), digit(9),
+            Key(KT.BACK, w = colW, fn = true, pad = true)
+        ), PAD_H)
+        rows += Row(listOf(
+            Key(KT.SYM, if (ar) "\u0623\u0628\u062C" else "ABC", w = colW, fn = true, pad = true, pill = true),
+            Key(KT.CHAR, if (ar) "\u060C" else ",", alts = if (ar) listOf(",", "\u061B") else listOf(";", "\u060C"), w = 90f, fn = true, pad = true, num = true),
+            Key(KT.PAGE, "!?#", w = 118f, pad = true),
+            digit(0),
+            Key(KT.CHAR, "=", alts = listOf("\u2260", "\u2248", "<", ">"), w = 118f, pad = true, num = true),
+            Key(KT.CHAR, ".", alts = listOf(":", ",", "/"), w = 90f, fn = true, pad = true, num = true),
+            Key(KT.ENTER, w = colW, fn = true, pad = true, pill = true)
+        ), PAD_BOTTOM_H)
+        return rows
+    }
+
     fun build(lang: String, page: Int, shifted: Boolean, globe: Boolean, enter: Key, field: String = "text"): List<Row> {
         val ar = lang == "ar"
+        if (page == PAGE_NUMPAD) return numpad(ar)
         val rows = ArrayList<Row>()
         val digitsAr = "١٢٣٤٥٦٧٨٩٠"
         rows += Row("1234567890".mapIndexed { i, c ->
@@ -116,6 +171,9 @@ object Layouts {
         val symLabel = if (page != 0) (if (ar) "أبت" else "ABC") else (if (ar) "؟١٢٣" else "123")
         val bottom = ArrayList<Key>()
         bottom += Key(KT.SYM, symLabel, fn = true)
+        // Symbol pages get a key to the number pad; it takes its room from the space bar.
+        val padKey = (page == 1 || page == 2) && field == "text"
+        if (padKey) bottom += Key(KT.NUMPAD, "0-9", fn = true)
         bottom += Key(KT.EMOJI, fn = true)
         if (globe) bottom += Key(KT.GLOBE, fn = true)
         val web = field == "email" || field == "url"
@@ -128,7 +186,7 @@ object Layouts {
         } else {
             bottom += if (ar) Key(KT.CHAR, "،", hint = null, alts = listOf("؛", ","), fn = true)
             else Key(KT.CHAR, ",", alts = listOf(";", "،"), fn = true)
-            bottom += Key(KT.SPACE, Prefs.LANG_NAMES[lang] ?: lang, out = " ", w = if (globe) 356f else 464f)
+            bottom += Key(KT.SPACE, Prefs.LANG_NAMES[lang] ?: lang, out = " ", w = (if (globe) 356f else 464f) - (if (padKey) 108f else 0f))
             bottom += Key(KT.CHAR, ".", hint = if (ar) "؟!" else ",!?",
                 alts = if (ar) listOf("؟", "!", "ً", "،", ":") else listOf("?", "!", ",", "'", ":"), fn = true)
         }
