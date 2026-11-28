@@ -37,6 +37,15 @@ class NumberPadTest {
             assertEquals(1058.0, bottom.keys.sumOf { it.w.toDouble() } + Layouts.GAP * (bottom.keys.size - 1), 0.01)
         }
         assertTrue(Layouts.build("en", 0, false, false, enter).flatMap { it.keys }.none { it.type == KT.NUMPAD })
+        // the pad key sits right before the space bar
+        val keys = Layouts.build("ar", 1, false, false, enter).last().keys
+        assertEquals(KT.SPACE, keys[keys.indexOfFirst { it.type == KT.NUMPAD } + 1].type)
+    }
+
+    @Test fun arabicDotHasTashkeel() {
+        val dot = Layouts.build("ar", 0, false, false, enter).last().keys.single { it.label == "." }
+        for (m in listOf("َ", "ُ", "ِ", "ّ", "ْ", "ً", "ٌ", "ٍ")) assertTrue(m, m in dot.alts)
+        assertTrue(dot.alts.size <= 12)
     }
 }
 
@@ -79,5 +88,14 @@ class TrigramTest {
         assertEquals("later", d.predictions("you", 1, "call").first())
         assertEquals("there", d.predictions("you", 1, "see").first())
         assertTrue(d.predictions("you", 2).isNotEmpty())
+    }
+
+    @Test fun habitsBecomeOnePhrase() {
+        val d = Dictionary("ar", Files.createTempDirectory("kb").toFile()) { File("src/public/assets/dict_ar.txt").inputStream() }.also { it.load() }
+        repeat(4) { d.learn("شاء", "ان"); d.learn("الله", "شاء") }
+        assertEquals("شاء الله", d.extend("شاء"))
+        d.learn("غريبة", "شاء")   // a rare follower does not break the habit... and a weak habit stays a single word
+        assertEquals("شاء الله", d.extend("شاء"))
+        assertEquals("كلمة", d.extend("كلمة"))
     }
 }

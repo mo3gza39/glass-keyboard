@@ -254,6 +254,21 @@ class Dictionary(val lang: String, private val dir: File, private val open: () -
         return score.entries.sortedByDescending { it.value }.take(n).map { it.key }
     }
 
+    /**
+     * A habit that always runs on: after "شاء" you nearly always type "الله", so [first] becomes "شاء الله".
+     * Only follows a next word that was typed at least 3 times and makes up over 55% of what follows, up to [maxWords] words.
+     */
+    fun extend(first: String, maxWords: Int = 3): String {
+        val words = arrayListOf(first)
+        while (words.size < maxWords) {
+            val m = bigram[words.last()] ?: break
+            val best = m.entries.maxByOrNull { it.value } ?: break
+            if (best.value < 3 || best.value * 100 < m.values.sum() * 55 || best.key in words) break
+            words += best.key
+        }
+        return words.joinToString(" ")
+    }
+
     fun learn(word: String, prev: String?, weight: Int = 1, prev2: String? = null) {
         if (word.isBlank() || word.length > 40 || word.any { it.isDigit() }) return
         learned[word] = (learned[word] ?: 0) + weight

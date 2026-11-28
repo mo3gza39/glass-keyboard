@@ -299,7 +299,9 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
                 c.drawRoundRect(RectF(x, t.popY, x + t.cellW, t.popY + t.cellH), 18 * u, 18 * u, keyPaint)
                 text.color = if (theme.glass) theme.popSelFg else 0xFFFFFFFF.toInt()
             } else text.color = theme.fg
-            c.drawText(s, x + t.cellW / 2, t.popY + t.cellH / 2 + t.cellH * 0.17f, text)
+            // a lone Arabic diacritic is drawn on a tatweel so it is visible; the key still types only the mark
+            val shown = if (s.length == 1 && s[0] in 'ً'..'ْ') "ـ$s" else s
+            c.drawText(shown, x + t.cellW / 2, t.popY + t.cellH / 2 + t.cellH * 0.17f, text)
         }
     }
 

@@ -171,9 +171,8 @@ object Layouts {
         val symLabel = if (page != 0) (if (ar) "أبت" else "ABC") else (if (ar) "؟١٢٣" else "123")
         val bottom = ArrayList<Key>()
         bottom += Key(KT.SYM, symLabel, fn = true)
-        // Symbol pages get a key to the number pad; it takes its room from the space bar.
+        // Symbol pages get a key to the number pad, right next to the space bar (it takes its room from the bar).
         val padKey = (page == 1 || page == 2) && field == "text"
-        if (padKey) bottom += Key(KT.NUMPAD, "0-9", fn = true)
         bottom += Key(KT.EMOJI, fn = true)
         if (globe) bottom += Key(KT.GLOBE, fn = true)
         val web = field == "email" || field == "url"
@@ -186,9 +185,10 @@ object Layouts {
         } else {
             bottom += if (ar) Key(KT.CHAR, "،", hint = null, alts = listOf("؛", ","), fn = true)
             else Key(KT.CHAR, ",", alts = listOf(";", "،"), fn = true)
+            if (padKey) bottom += Key(KT.NUMPAD, "0-9", fn = true)
             bottom += Key(KT.SPACE, Prefs.LANG_NAMES[lang] ?: lang, out = " ", w = (if (globe) 356f else 464f) - (if (padKey) 108f else 0f))
             bottom += Key(KT.CHAR, ".", hint = if (ar) "؟!" else ",!?",
-                alts = if (ar) listOf("؟", "!", "ً", "،", ":") else listOf("?", "!", ",", "'", ":"), fn = true)
+                alts = if (ar) listOf("؟", "!", "،", ":", "ً", "ٌ", "ٍ", "َ", "ُ", "ِ", "ّ", "ْ") else listOf("?", "!", ",", "'", ":"), fn = true)
         }
         bottom += enter
         rows += Row(bottom, ROW_H)

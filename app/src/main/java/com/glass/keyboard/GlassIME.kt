@@ -42,6 +42,8 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
     private var langs = listOf("ar", "en")
     private var lang = "ar"
     private var page = 0
+    /** The last symbols or number-pad page you were on: the "123" key on the letters goes back to it. */
+    private var lastSymPage = 1
     private var shift = 0
     private var incognito = false
     private var autoIncognito = false
@@ -55,12 +57,14 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
     private lateinit var tokens: TokenStore
     /** Suggestions currently on the bar that came from [tokens]: tapping one replaces the whole chunk, not just its letters. */
     private var tokenSugg: Set<String> = emptySet()
+    /** The cursor is on a word the keyboard auto-corrected earlier: the suggestions offer the original, and replace the whole word. */
+    private var restoreAround = false
     private val emojiKw = HashMap<String, EmojiKeywords>()
     private var field = "text"          // text | email | url
     private var noCorrect = false       // email/url/no-suggestion fields: never auto-correct
     /** Words the keyboard auto-corrected recently: corrected → what you actually typed. */
     private val recentCorrections = object : LinkedHashMap<String, String>() {
-        override fun removeEldestEntry(e: MutableMap.MutableEntry<String, String>?) = size > 40
+        override fun removeEldestEntry(e: MutableMap.MutableEntry<String, String>?) = size > 300
     }
     private var lastCorrection: Pair<String, String>? = null
     private var lastAutoSpace = false
@@ -388,7 +392,7 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
     // ---------------------------------------------------------------- suggestions
     private fun updateSuggestions() {
         if (root == null) return
-        tokenSugg = emptySet()
+        tokenSugg = emptySet(); restoreAround = false
         val d = dict(lang)
         val corr = lastCorrection
         bar.undoWord = if (lastDeleted != null) "تراجع"
@@ -421,31 +425,36 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
         val w = currentWord(); val prev = previousWord(); val prev2 = previousWord2()
         val kw = emojiFor(lang)
         val list: List<String>
-        if (w.isEmpty()) {
+        // Cursor on (or inside) a word the keyboard corrected earlier, even a sentence ago: look at the whole word.
+        val after = if (trOn) "" else currentInputConnection?.getTextAfterCursor(32, 0)?.toString()?.takeWhile { isWordChar(it) } ?: ""
+        val full = w + after
+        val earlier = if (full.isNotEmpty()) recentCorrections[full] else null
+        if (earlier != null) restoreAround = true
+        if (w.isEmpty() && earlier == null) {
             // Nothing typed yet: what usually comes next, then your most used words, plus your most used emoji.
-            val p = d.predictions(prev, 2, prev2).toMutableList()
+            val p = d.predictions(prev, 2, prev2).map { d.extend(it) }.toMutableList()   // habits like "شاء الله" come as one suggestion
             if (p.size < 2) p += d.topWords(2 - p.size, p)
             // after a word like "حب" or "love", its emoji; otherwise your most used emoji
             val emoji = prev?.let { kw.find(it).firstOrNull() } ?: topEmoji().firstOrNull() ?: "😂"
             list = listOf(p.getOrElse(1) { "" }, p.getOrElse(0) { "" }, emoji)
         } else {
-            val c = d.candidates(w, prev, 3)
-            val original = recentCorrections[w]
-            val emoji = kw.find(w).firstOrNull()
-            val sc = correctionFor(w, prev)
+            val c = d.candidates(if (earlier != null) full else w, prev, 3)
+            val original = earlier
+            val emoji = kw.find(if (earlier != null) full else w).firstOrNull()
+            val sc = if (earlier != null) null else correctionFor(w, prev)
             list = when {
                 // the middle is always what space will write
                 original == null && sc != null && sc != w -> listOf("\"$w\"", sc, emoji ?: c.firstOrNull { it != sc && it != w } ?: "")
                 // back on a word the keyboard corrected: offer what you originally typed, in the middle
-                original != null -> listOf(c.firstOrNull { it != w && it != original } ?: "", "\"$original\"", emoji ?: w)
+                original != null -> listOf(c.firstOrNull { it != full && it != original } ?: "", "\"$original\"", emoji ?: full)
                 c.isEmpty() -> listOf("", w, emoji ?: "")
                 c[0] != w && c.none { it == w } && d.correction(w, prev) == null -> listOf("\"$w\"", c[0], emoji ?: c.getOrElse(1) { "" })
-                else -> listOf(c.getOrElse(1) { "" }, c[0], emoji ?: c.getOrElse(2) { "" })
+                else -> listOf(c.getOrElse(1) { "" }, d.extend(c[0]), emoji ?: c.getOrElse(2) { "" })
             }
         }
         // letters that start something saved with symbols in it ("c++", "abc123"): it takes the emoji slot
         val tm = if (tok.isNotEmpty() && w == tok) tokens.matches(w, 1).firstOrNull() else null
-        if (tm != null && w.isNotEmpty()) { tokenSugg = setOf(tm); bar.suggestions = listOf(list[0], list[1], tm) }
+        if (tm != null && w.isNotEmpty() && !restoreAround) { tokenSugg = setOf(tm); bar.suggestions = listOf(list[0], list[1], tm) }
         else bar.suggestions = list
     }
 
@@ -463,12 +472,25 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
         }
         if (field == "email" && w.startsWith("@")) { commit(w); updateSuggestions(); return }
         val cur = currentWord(); val prev = previousWord(); val prev2 = previousWord2()
+        if (restoreAround) {
+            // on an earlier corrected word: replace all of it (letters after the cursor too), no extra space
+            val tail = currentInputConnection?.getTextAfterCursor(32, 0)?.toString()?.takeWhile { isWordChar(it) } ?: ""
+            recentCorrections.remove(cur + tail)
+            currentInputConnection?.let { it.beginBatchEdit(); it.deleteSurroundingText(cur.length, tail.length); it.commitText(w, 1); it.endBatchEdit() }
+            taps.clear(); lastDeleted = null; lastCorrection = null; lastAutoSpace = false
+            if (learning()) dict(lang).learn(w, prev, 2, prev2)
+            updateShiftAuto(); updateSuggestions(); return
+        }
         val spaceAfter = !trOn && currentInputConnection?.getTextAfterCursor(1, 0)?.startsWith(" ") == true
         replaceBefore(cur.length, if (spaceAfter) w else "$w ")
         if (spaceAfter) currentInputConnection?.let { ic -> ic.commitText("", 1); sendDownUpKeyEvents(KeyEvent.KEYCODE_DPAD_RIGHT) }
         recentCorrections.remove(cur)
         taps.clear(); lastDeleted = null
-        if (learning()) dict(lang).learn(w, prev, if (verbatim) 2 else 1, prev2)
+        if (learning()) {
+            // a phrase suggestion ("شاء الله") teaches each of its words, in order
+            var p1 = prev; var p2 = prev2
+            for (part in w.split(' ').filter { it.isNotEmpty() }) { dict(lang).learn(part, p1, if (verbatim) 2 else 1, p2); p2 = p1; p1 = part }
+        }
         lastCorrection = null; lastAutoSpace = true
         updateShiftAuto(); updateSuggestions()
     }
@@ -562,7 +584,7 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
                     autocorrectCurrent(); commit(" ")
                 }
                 lastSpaceTime = now
-                if ((page == 1 || page == 2) && !isNumberField()) { page = 0; rebuildLayout() }
+                if ((page == 1 || page == 2) && !isNumberField()) { lastSymPage = page; page = 0; rebuildLayout() }
             }
             KT.BACK -> {
                 val c = lastCorrection
@@ -570,9 +592,10 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
             }
             KT.ENTER -> { learnToken(); onEnter() }
             KT.SHIFT -> { shift = if (shift == 0) 1 else 0; rebuildLayout(); return }
-            KT.SYM -> { page = if (page == 0) 1 else 0; rebuildLayout() }   // letters <-> symbols; from the pad back to letters
-            KT.PAGE -> { page = if (page == 1) 2 else 1; rebuildLayout() }  // symbols 1 <-> 2; from the pad to symbols
-            KT.NUMPAD -> { page = Layouts.PAGE_NUMPAD; rebuildLayout() }
+            // letters <-> whichever of symbols / number pad you used last
+            KT.SYM -> { if (page == 0) page = lastSymPage else { lastSymPage = page; page = 0 }; rebuildLayout() }
+            KT.PAGE -> { page = if (page == 1) 2 else 1; lastSymPage = page; rebuildLayout() }  // symbols 1 <-> 2; from the pad to symbols
+            KT.NUMPAD -> { page = Layouts.PAGE_NUMPAD; lastSymPage = page; rebuildLayout() }
             KT.EMOJI -> showMode("emoji")
             KT.GLOBE -> switchLang(1)
             KT.SPACER -> {}
