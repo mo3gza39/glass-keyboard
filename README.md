@@ -36,7 +36,9 @@
 ./gradlew assembleRelease
 ```
 
-الـ APK بيطلع في `app/build/outputs/apk/release/`. ولما ترفع tag زي `v2.1`، GitHub بيبني الـ APK ويعمل release لوحده.
+الـ APK بيطلع في `app/build/outputs/apk/release/`.
+
+**Release جديد:** غيّر `versionName` في `app/build.gradle.kts` واكتب الجديد في `RELEASE_NOTES.md` وارفع على `main`، وGitHub هيبني الـ APK وينشر release لوحده.
 
 ---
 

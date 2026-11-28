@@ -1,9 +1,11 @@
 name: Release APK
 
-# Push a tag like v1.1 and GitHub builds the APK and publishes it as a release.
+# Edit RELEASE_NOTES.md (and versionName in app/build.gradle.kts) on main:
+# GitHub builds the APK and publishes a release tagged v<versionName>.
 on:
   push:
-    tags: ["v*"]
+    branches: [main]
+    paths: [RELEASE_NOTES.md]
   workflow_dispatch:
 
 permissions:
@@ -19,20 +21,20 @@ jobs:
           distribution: temurin
           java-version: "17"
       - uses: android-actions/setup-android@v3
+      - name: Version
+        id: v
+        run: echo "name=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)" >> "$GITHUB_OUTPUT"
       - name: Build
         run: |
           chmod +x gradlew
           ./gradlew --no-daemon testDebugUnitTest assembleRelease
-          cp app/build/outputs/apk/release/app-release.apk Glass-Keyboard-${GITHUB_REF_NAME}.apk
+          cp app/build/outputs/apk/release/app-release.apk "Glass-Keyboard-v${{ steps.v.outputs.name }}.apk"
       - name: Publish release
-        if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
-          files: Glass-Keyboard-*.apk
+          tag_name: v${{ steps.v.outputs.name }}
+          name: Glass Keyboard ${{ steps.v.outputs.name }}
+          target_commitish: ${{ github.sha }}
           body_path: RELEASE_NOTES.md
-      - name: Keep APK (manual runs)
-        if: "!startsWith(github.ref, 'refs/tags/')"
-        uses: actions/upload-artifact@v4
-        with:
-          name: Glass-Keyboard
-          path: Glass-Keyboard-*.apk
+          make_latest: true
+          files: Glass-Keyboard-v*.apk
