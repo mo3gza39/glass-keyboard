@@ -296,7 +296,10 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
     /** Email and web-address fields always get the Latin layout. */
     private val layoutLang get() = if (field != "text" && lang == "ar") (langs.firstOrNull { it != "ar" } ?: "en") else lang
     private val isLatin get() = layoutLang != "ar"
-    private fun password(): Boolean = isPasswordType(currentInputEditorInfo?.inputType ?: return false)
+    private fun password(): Boolean {
+        val t = currentInputEditorInfo?.inputType ?: return false
+        return isPasswordType(t)
+    }
 
     /** Text passwords and numeric PINs: nothing typed there is learned or suggested. */
     private fun isPasswordType(t: Int): Boolean {
