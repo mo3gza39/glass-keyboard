@@ -231,6 +231,7 @@ class SettingsActivity : Activity() {
         section("عن التطبيق") {
             val ver = runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull() ?: "1.0"
             infoRow("الإصدار", ver)
+            infoRow("محرك التوقعات", "Lens: قاموس + نموذج لمس بيعرف صباعك نزل فين + بيتعلم من كتابتك + فاهم البادئات واللواحق العربي")
             infoRow("القواميس", "FrequencyWords (CC BY-SA 4.0) + كلماتك من SwiftKey")
             infoRow("الترجمة", "Google ML Kit على الجهاز")
             infoRow("بيانات الإيموجي", "Unicode · unicode-emoji-json (MIT)")

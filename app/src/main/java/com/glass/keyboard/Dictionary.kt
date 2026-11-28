@@ -5,6 +5,8 @@ import java.io.File
 import java.text.Normalizer
 
 /**
+ * Lens, the prediction engine.
+ *
  * Word list for one language (frequency 1..250, merged with the user's SwiftKey vocabulary),
  * plus what the keyboard learns while typing: word counts and which word follows which.
  */
