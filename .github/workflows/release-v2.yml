@@ -1,7 +1,6 @@
-name: Release APK
+name: Release v2
 
-# Edit RELEASE_NOTES.md (and versionName in app/build.gradle.kts) on main:
-# GitHub builds the APK and publishes a release tagged v<versionName>.
+# v2 (with your SwiftKey words): edit RELEASE_NOTES.md and v2Name in versions.properties.
 on:
   push:
     branches: [main]
@@ -22,19 +21,19 @@ jobs:
           java-version: "17"
       - name: Version
         id: v
-        run: echo "name=$(sed -n 's/.*versionName = "\(.*\)".*/\1/p' app/build.gradle.kts)" >> "$GITHUB_OUTPUT"
+        run: echo "name=$(sed -n 's/^v2Name=//p' versions.properties)" >> "$GITHUB_OUTPUT"
       - name: Build
         run: |
           echo "sdk.dir=$ANDROID_HOME" > local.properties
           chmod +x gradlew
-          ./gradlew --no-daemon assembleRelease
-          cp app/build/outputs/apk/release/app-release.apk "Glass-Keyboard-v${{ steps.v.outputs.name }}.apk"
+          ./gradlew --no-daemon assembleV2Release
+          cp app/build/outputs/apk/v2/release/app-v2-release.apk "Glass-Keyboard-v${{ steps.v.outputs.name }}.apk"
       - name: Publish release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ steps.v.outputs.name }}
-          name: Glass Keyboard ${{ steps.v.outputs.name }}
+          name: Glass Keyboard v${{ steps.v.outputs.name }}
           target_commitish: ${{ github.sha }}
           body_path: RELEASE_NOTES.md
           make_latest: true
-          files: Glass-Keyboard-v*.apk
+          files: "Glass-Keyboard-v${{ steps.v.outputs.name }}.apk"

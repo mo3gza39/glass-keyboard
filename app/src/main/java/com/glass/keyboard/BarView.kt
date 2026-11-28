@@ -18,6 +18,7 @@ class BarView(ctx: Context, private val cb: Callback) : View(ctx) {
         fun onSuggestion(index: Int, word: String)
         fun onUndoCorrection()
         fun onToggleSuggestions()
+        fun onClipOffer()
     }
 
     companion object {
@@ -49,6 +50,9 @@ class BarView(ctx: Context, private val cb: Callback) : View(ctx) {
     }
     var showSuggestions = true; set(v) { field = v; requestLayout(); invalidate() }
     var emojiFace: Typeface? = null
+    /** Text copied a moment ago, offered in the suggestion strip until you type or paste it. */
+    var clipOffer: String? = null
+        set(v) { if (v != null && v != field) popIn(); field = v; invalidate() }
 
     private val u get() = vScale(context, width)
     private val p = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -118,6 +122,24 @@ class BarView(ctx: Context, private val cb: Callback) : View(ctx) {
             return
         }
         if (theme.glass && theme.dark) tp.setShadowLayer(4f * u, 0f, 1.5f * u, 0x55000000) else tp.clearShadowLayer()
+        val offer = clipOffer
+        if (offer != null) {
+            val left = 80f * u; val right = width - 24f * u
+            r.set(left, top + 14 * u, right, top + SUGG_H * u - 14 * u)
+            c.saveLayerAlpha(null, (255 * pop.coerceIn(0f, 1f)).toInt())
+            p.color = theme.pill(); c.drawRoundRect(r, r.height() / 2, r.height() / 2, p)
+            val ic = icon(R.drawable.ic_clipboard); ic.setTint(theme.fg)
+            val isz = 44f * u; val ix = r.right - 30f * u - isz
+            ic.setBounds(ix.toInt(), (r.centerY() - isz / 2).toInt(), (ix + isz).toInt(), (r.centerY() + isz / 2).toInt()); ic.draw(c)
+            tp.typeface = bold; tp.textSize = 38f * u; tp.color = theme.fg; tp.textAlign = Paint.Align.RIGHT
+            var label = offer.replace('\n', ' ').trim()
+            val maxW = ix - r.left - 50f * u
+            if (tp.measureText(label) > maxW) { while (label.length > 1 && tp.measureText("$label…") > maxW) label = label.dropLast(1); label = "$label…" }
+            c.drawText(label, ix - 20f * u, r.centerY() + 13 * u, tp)
+            tp.textAlign = Paint.Align.CENTER
+            c.restore()
+            return
+        }
         val area0 = 80f * u; val sw = (width - area0) / 3f
         // faint dividers between the three suggestions
         p.color = theme.hint; p.alpha = 70; p.strokeWidth = maxOf(1f, 2f * u)
@@ -149,6 +171,7 @@ class BarView(ctx: Context, private val cb: Callback) : View(ctx) {
                 if (downY < TOOL_H * u) { tools.getOrNull((downX / (width / tools.size.toFloat())).toInt())?.let { cb.onTool(it.id) }; return true }
                 if (downX < 80f * u) { cb.onToggleSuggestions(); return true }
                 if (undoWord != null) { cb.onUndoCorrection(); return true }
+                if (clipOffer != null) { cb.onClipOffer(); return true }
                 val i = ((downX - 80f * u) / ((width - 80f * u) / 3f)).toInt()
                 suggestions.getOrNull(i)?.let { cb.onSuggestion(i, it) }
             }

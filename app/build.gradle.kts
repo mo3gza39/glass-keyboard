@@ -1,3 +1,7 @@
+import java.util.Properties
+
+val versions = Properties().apply { rootProject.file("versions.properties").inputStream().use { load(it) } }
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -9,8 +13,8 @@ android {
         applicationId = "com.glass.keyboard"
         minSdk = 28
         targetSdk = 35
-        versionCode = 3
-        versionName = "2.1"
+        versionCode = 1
+        versionName = "1"
         ndk { abiFilters += listOf("arm64-v8a") }
     }
     signingConfigs {
@@ -20,6 +24,21 @@ android {
             storePassword = "android"
             keyAlias = "androiddebugkey"
             keyPassword = "android"
+        }
+    }
+    // Two editions of the same keyboard; they install side by side.
+    flavorDimensions += "edition"
+    productFlavors {
+        create("v2") {
+            dimension = "edition"
+            versionCode = versions.getProperty("v2Code").toInt()
+            versionName = versions.getProperty("v2Name")
+        }
+        create("public") {
+            dimension = "edition"
+            applicationIdSuffix = ".build"
+            versionCode = versions.getProperty("buildNumber").toInt()
+            versionName = "Build " + versions.getProperty("buildNumber")
         }
     }
     buildTypes {

@@ -65,6 +65,22 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
     private var pendingTap: List<Pair<String, Float>>? = null
     /** Text removed by a backspace slide, offered back as "تراجع". */
     private var lastDeleted: String? = null
+    /** Copied text offered in the suggestion strip, and the last one you pasted or dismissed. */
+    private var clipOffer: String? = null
+    private var clipDone: String? = null
+
+    private fun refreshClipOffer() {
+        val c = clips.items.firstOrNull()
+        clipOffer = if (c != null && c.text != clipDone && System.currentTimeMillis() - c.time < 120_000 && !password()) c.text else null
+    }
+
+    override fun onClipOffer() {
+        val t = clipOffer ?: return
+        sounds.play('k')
+        commit(t)
+        clipDone = t; clipOffer = null; taps.clear()
+        updateShiftAuto(); updateSuggestions()
+    }
     private var lastSpaceTime = 0L
     private val enterKey = Key(KT.ENTER, w = 140f, fn = true)
     private val seps = setOf(".", ",", "!", "?", "؟", "،", ";", "؛", ":")
@@ -76,6 +92,7 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
         if (Build.VERSION.SDK_INT >= 33 && clip.description?.extras?.getBoolean(ClipDescription.EXTRA_IS_SENSITIVE) == true) return@OnPrimaryClipChangedListener
         val text = clip.getItemAt(0)?.coerceToText(this)?.toString() ?: return@OnPrimaryClipChangedListener
         clips.add(text)
+        main.post { refreshClipOffer(); updateSuggestions() }
     }
 
     override fun onCreate() {
@@ -239,6 +256,7 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
         }
         if (!restarting) { trOn = false; trBuf.clear(); trHolder.removeAllViews(); trBar = null }
         lastCorrection = null; lastAutoSpace = false
+        refreshClipOffer()
         applyTheme()
         shift = 0
         showMode("keys")
@@ -328,6 +346,7 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
         val cw = currentWord()
         if (taps.size > cw.length) while (taps.size > cw.length) taps.removeAt(taps.size - 1)
         else if (taps.size < cw.length) taps.clear()
+        bar.clipOffer = if (clipOffer != null && !trOn && mode == "keys" && currentWord().isEmpty() && lastDeleted == null) clipOffer else null
         if (!bar.showSuggestions) return
         if (field == "email" && !trOn) {
             // username typed, no @ yet → offer the common mail domains
@@ -440,6 +459,7 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
         val wasAutoSpace = lastAutoSpace
         lastAutoSpace = false
         lastDeleted = null
+        if (clipOffer != null) { clipDone = clipOffer; clipOffer = null }
         val tap = pendingTap; pendingTap = null
         when (k.type) {
             KT.CHAR -> {

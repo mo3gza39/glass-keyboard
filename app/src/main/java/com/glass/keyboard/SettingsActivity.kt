@@ -232,7 +232,8 @@ class SettingsActivity : Activity() {
             val ver = runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull() ?: "1.0"
             infoRow("الإصدار", ver)
             infoRow("محرك التوقعات", "Lens: قاموس + نموذج لمس بيعرف صباعك نزل فين + بيتعلم من كتابتك + فاهم البادئات واللواحق العربي")
-            infoRow("القواميس", "FrequencyWords (CC BY-SA 4.0)، وكلماتك بيتعلمها الكيبورد وإنت بتكتب")
+            infoRow("القواميس", if (packageName.endsWith(".build")) "FrequencyWords (CC BY-SA 4.0)، وكلماتك بيتعلمها الكيبورد وإنت بتكتب"
+                else "FrequencyWords (CC BY-SA 4.0) + كلماتك من SwiftKey")
             infoRow("الترجمة", "Google ML Kit على الجهاز")
             infoRow("بيانات الإيموجي", "Unicode · unicode-emoji-json (MIT)")
             infoRow("الخصوصية", "مفيش أي حاجة بتتبعت برّه الموبايل. النت بيستخدم بس لتنزيل لغات الترجمة.")
@@ -252,7 +253,7 @@ class SettingsActivity : Activity() {
         }
         row.addView(icon, LinearLayout.LayoutParams(dp(56), dp(56)))
         val texts = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(14), 0, dp(14), 0) }
-        texts.addView(TextView(this).apply { text = "Glass Keyboard"; textSize = 24f; setTextColor(fg); typeface = bold; textDirection = View.TEXT_DIRECTION_LTR; textAlignment = View.TEXT_ALIGNMENT_VIEW_START })
+        texts.addView(TextView(this).apply { text = getString(R.string.app_name); textSize = 24f; setTextColor(fg); typeface = bold; textDirection = View.TEXT_DIRECTION_LTR; textAlignment = View.TEXT_ALIGNMENT_VIEW_START })
         texts.addView(TextView(this).apply { text = "عربي · English · Français · Español · Deutsch"; textSize = 13f; setTextColor(muted) })
         row.addView(texts, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         col.addView(row)
