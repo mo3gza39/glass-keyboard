@@ -1,21 +1,22 @@
-<div align="center">
-<img width="1200" height="475" alt="GHBanner" src="https://ai.google.dev/static/site-assets/images/share-ais-513315318.png" />
-</div>
+# Glass Keyboard
 
-# Run and deploy your AI Studio app
+Personal Android keyboard (Arabic, English, French, Spanish, German).
 
-This contains everything you need to run your app locally.
+- SwiftKey-measured layout with number row, long-press symbol strips and key preview
+- Suggestions, touch-aware auto-correct (learns from typing), emoji by name
+- On-device translation (Google ML Kit) that works in any app
+- Clipboard history (7 days, pinning), incognito mode, customizable toolbar
+- Themes: auto / light / dark / glass / liquid, iOS & Modern key sounds, custom emoji fonts
 
-View your app in AI Studio: https://ai.studio/apps/1b3792b3-adcf-471d-b846-1f4c07f87018
+## Build
 
-## Run Locally
+Requires JDK 17+ and the Android SDK (platform 35, build-tools 35).
 
-**Prerequisites:**  [Android Studio](https://developer.android.com/studio)
+```
+echo "sdk.dir=/path/to/android-sdk" > local.properties
+gradle assembleRelease
+```
 
+The APK is written to `app/build/outputs/apk/release/app-release.apk`.
 
-1. Open Android Studio
-2. Select **Open** and choose the directory containing this project
-3. Allow Android Studio to fix any incompatibilities as it imports the project.
-4. Create a file named `.env` in the project directory and set `GEMINI_API_KEY` in that file to your Gemini API key (see `.env.example` for an example)
-5. Remove this line from the app's `build.gradle.kts` file: `signingConfig = signingConfigs.getByName("debugConfig")`
-6. Run the app on an emulator or physical device
+Created by saeed & claude

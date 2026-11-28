@@ -1,0 +1,463 @@
+package com.glass.keyboard
+
+import android.app.Activity
+import android.content.Intent
+import android.graphics.BitmapFactory
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.provider.OpenableColumns
+import android.provider.Settings
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.view.WindowInsets
+import android.view.WindowInsetsController
+import android.view.inputmethod.InputMethodManager
+import android.widget.EditText
+import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.SeekBar
+import android.widget.Switch
+import android.widget.TextView
+import android.widget.Toast
+
+@Suppress("DEPRECATION")
+class SettingsActivity : Activity() {
+    private val prefs by lazy { Prefs.of(this) }
+    private lateinit var col: LinearLayout
+    private var scrollY = 0
+    private var scroll: ScrollView? = null
+    private var dark = false
+    /** null = the main page (list of headings); otherwise the heading whose page is open. */
+    private var page: String? = null
+    private var catBox: LinearLayout? = null
+    private val pages = linkedMapOf(
+        "الشكل" to (R.drawable.ic_theme to "الثيم، الخلفية الزجاجية، معاينة الحروف"),
+        "الصوت والاهتزاز" to (R.drawable.ic_sound to "صوت iOS أو Modern، العلو، الاهتزاز"),
+        "اللغات" to (R.drawable.ic_globe to "اللغات المفعّلة، السحب على المسافة"),
+        "الكتابة" to (R.drawable.ic_edit to "التصحيح التلقائي، الكلمات اللي اتعلمها"),
+        "الإيموجي" to (R.drawable.ic_emoji to "خطوط الإيموجي"),
+        "الترجمة" to (R.drawable.ic_translate to "تنزيل اللغات للترجمة من غير نت"),
+        "عن التطبيق" to (R.drawable.ic_info to "الإصدار والمصادر والخصوصية"),
+    )
+
+    private val bg get() = if (dark) Color.rgb(16, 17, 20) else Color.rgb(242, 243, 245)
+    private val card get() = if (dark) Color.rgb(28, 30, 34) else Color.WHITE
+    private val fg get() = if (dark) Color.rgb(236, 238, 242) else Color.rgb(24, 26, 31)
+    private val muted get() = if (dark) Color.rgb(150, 156, 168) else Color.rgb(104, 110, 122)
+    private val divider get() = if (dark) Color.rgb(44, 47, 54) else Color.rgb(230, 232, 236)
+    private val chip get() = if (dark) Color.rgb(42, 45, 52) else Color.rgb(234, 236, 240)
+    private val acc get() = if (dark) Color.rgb(108, 155, 255) else Color.rgb(47, 111, 236)
+    private val good get() = if (dark) Color.rgb(96, 200, 140) else Color.rgb(28, 140, 80)
+    private val semi = Typeface.create(Typeface.DEFAULT, 600, false)
+    private val bold = Typeface.create(Typeface.DEFAULT, 700, false)
+    private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
+
+    companion object {
+        const val PICK_BG = 1; const val PICK_FONT = 2
+        /** name, direct download link, size shown to the user */
+        val REMOTE_FONTS = listOf(
+            Triple("iOS 18.4", "https://drive.usercontent.google.com/download?id=1YBfbI4g0deiXQJRorv2X3CH52gkiCxIR&export=download&confirm=t", "45 ميجا"),
+            Triple("Google Noto", "https://drive.usercontent.google.com/download?id=1qnEjDcRa4Xw4k4FzoFS1CKgRA2vTixPq&export=download&confirm=t", "10 ميجا"),
+        )
+    }
+
+    private var downloading = false
+
+    private fun downloadFont(name: String, url: String, file: java.io.File, row: LinearLayout) {
+        if (downloading) return
+        downloading = true
+        val sub = row.findViewWithTag<TextView>("sub")
+        sub.visibility = View.VISIBLE
+        sub.text = "بيبدأ التنزيل…"
+        Thread {
+            val tmp = java.io.File(cacheDir, "font.part")
+            val ok = runCatching {
+                var conn = java.net.URL(url).openConnection() as java.net.HttpURLConnection
+                conn.instanceFollowRedirects = true; conn.connectTimeout = 20000; conn.readTimeout = 30000
+                if (conn.responseCode !in 200..299) error("HTTP ${conn.responseCode}")
+                val total = conn.contentLengthLong
+                conn.inputStream.use { inp -> tmp.outputStream().use { out ->
+                    val buf = ByteArray(64 * 1024); var done = 0L; var last = -1
+                    while (true) {
+                        val n = inp.read(buf); if (n < 0) break
+                        out.write(buf, 0, n); done += n
+                        val pct = if (total > 0) (done * 100 / total).toInt() else -1
+                        if (pct != last) { last = pct; runOnUiThread { sub.text = if (pct >= 0) "بينزّل… $pct%" else "بينزّل… ${done / 1048576} ميجا" } }
+                    }
+                } }
+                conn.disconnect()
+                Typeface.createFromFile(tmp)   // make sure it really is a font
+                tmp.copyTo(file, overwrite = true)
+            }.isSuccess
+            tmp.delete()
+            runOnUiThread {
+                downloading = false
+                if (ok) { prefs.edit().putString("emoji_font", file.name).apply(); Toast.makeText(this, "$name اتنزل واتختار", Toast.LENGTH_SHORT).show(); build() }
+                else sub.text = "التنزيل فشل. اتأكد من النت وجرّب تاني."
+            }
+        }.start()
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        dark = (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES
+        window.decorView.layoutDirection = View.LAYOUT_DIRECTION_RTL
+        if (Build.VERSION.SDK_INT >= 30) {
+            window.setDecorFitsSystemWindows(false)
+            val light = if (dark) 0 else WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+            window.insetsController?.setSystemBarsAppearance(light, WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS)
+        } else {
+            window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_LAYOUT_STABLE or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
+                (if (dark) 0 else View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR)
+        }
+    }
+
+    override fun onResume() { super.onResume(); build() }
+
+    // ------------------------------------------------------------------ page
+    private fun build() {
+        scrollY = scroll?.scrollY ?: 0
+        val sv = ScrollView(this).apply { setBackgroundColor(bg); isFillViewport = true; clipToPadding = false }
+        col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; layoutDirection = View.LAYOUT_DIRECTION_RTL }
+        sv.addView(col)
+        sv.setOnApplyWindowInsetsListener { v, insets ->
+            val (t, b) = if (Build.VERSION.SDK_INT >= 30) insets.getInsets(WindowInsets.Type.systemBars()).let { it.top to it.bottom }
+            else insets.systemWindowInsetTop to insets.systemWindowInsetBottom
+            col.setPadding(dp(16), t + dp(12), dp(16), b + dp(28)); insets
+        }
+        setContentView(sv)
+        scroll = sv
+        sv.post { sv.scrollTo(0, scrollY) }
+        catBox = null
+
+        if (page == null) header() else pageHeader(page!!)
+
+        val imm = getSystemService(InputMethodManager::class.java)
+        val enabled = imm.enabledInputMethodList.any { it.packageName == packageName }
+        val current = Settings.Secure.getString(contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD)?.startsWith(packageName) == true
+
+        section("التشغيل") {
+            actionRow("فعّل الكيبورد", "من إعدادات أندرويد للكيبوردات", if (enabled) "✓" else null) {
+                startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
+            }
+            actionRow("اختاره ككيبورد أساسي", null, if (current) "✓" else null) { imm.showInputMethodPicker() }
+            add(EditText(this@SettingsActivity).apply {
+                hint = "جرّب الكتابة هنا"; setTextColor(fg); setHintTextColor(muted); textSize = 16f
+                background = round(chip, dp(10).toFloat()); setPadding(dp(14), dp(12), dp(14), dp(12))
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { setMargins(dp(14), dp(10), dp(14), dp(14)) }, divider = false)
+        }
+
+        section("الشكل") {
+            segmentRow("الثيم", listOf("auto" to "تلقائي", "light" to "فاتح", "dark" to "غامق", "glass" to "زجاجي", "liquid" to "Liquid"), prefs.getString(Prefs.THEME, "auto")) {
+                prefs.edit().putString(Prefs.THEME, it).apply(); build()
+            }
+            val hasBg = Glass.bgFile(this@SettingsActivity).exists()
+            actionRow(if (hasBg) "غيّر صورة الخلفية الزجاجية" else "اختار صورة للخلفية الزجاجية", "الصورة بتتعمل عليها blur تحت الزراير", null) {
+                startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("image/*"), PICK_BG)
+            }
+            if (hasBg) actionRow("ارجع للخلفية الافتراضية", null, null) { Glass.bgFile(this@SettingsActivity).delete(); build() }
+            switchRow("الرموز الصغيرة على الحروف", "زي % و # و ١ فوق كل حرف. بتفضل موجودة بالضغط المطوّل", Prefs.HINTS, true)
+            switchRow("Blur حقيقي ورا الكيبورد", "لثيم Liquid، على أندرويد ١٢ وطالع لو الموبايل بيدعمه", Prefs.REAL_BLUR, true)
+            switchRow("معاينة الحرف فوق الزرار", null, Prefs.POPUP, true)
+        }
+
+        section("الصوت والاهتزاز") {
+            segmentRow("صوت الضغط", listOf("ios" to "iOS", "modern" to "Modern", "off" to "بدون"), prefs.getString(Prefs.SOUND, "ios")) {
+                prefs.edit().putString(Prefs.SOUND, it).apply(); build()
+            }
+            sliderRow("علو الصوت", Prefs.VOLUME, 60)
+            switchRow("اهتزاز مع الضغط", null, Prefs.HAPTIC, false)
+            note("الصوت مش بيشتغل والموبايل على الصامت أو الهزاز.")
+        }
+
+        section("اللغات") {
+            switchRow("السحب على المسافة لتغيير اللغة", "لو شغال زرار 🌐 بيختفي", Prefs.SWIPE, true)
+            val on = Prefs.enabledLangs(prefs).toMutableList()
+            Prefs.ALL_LANGS.forEach { l ->
+                switchRowRaw(Prefs.LANG_NAMES[l]!!, null, l in on) { c ->
+                    if (c) on.add(l) else on.remove(l)
+                    if (on.isEmpty()) { on.add(l); build(); return@switchRowRaw }
+                    prefs.edit().putString(Prefs.LANGS, Prefs.ALL_LANGS.filter { it in on }.joinToString(",")).apply()
+                }
+            }
+        }
+
+        section("الإيموجي") {
+            val active = Glass.activeEmojiFont(this@SettingsActivity)
+            emojiRow("إيموجي الموبايل", null, active == null, null) { prefs.edit().putString("emoji_font", "").apply(); build() }
+            Glass.emojiFonts(this@SettingsActivity).forEach { f ->
+                val face = runCatching { Typeface.createFromFile(f) }.getOrNull()
+                emojiRow(f.nameWithoutExtension, face, active?.name == f.name, f.name) { prefs.edit().putString("emoji_font", f.name).apply(); build() }
+            }
+            // Ready-made fonts you can download straight into the keyboard.
+            REMOTE_FONTS.forEach { (name, url, size) ->
+                val file = java.io.File(Glass.emojiDir(this@SettingsActivity), "$name.ttf")
+                if (file.exists()) return@forEach
+                val row = actionRow("نزّل $name", "الحجم $size · محتاج نت", "↓") {}
+                row.setOnClickListener { downloadFont(name, url, file, row) }
+            }
+            actionRow("ضيف خط إيموجي من الموبايل", "أي خط إيموجي ‎.ttf‎: iOS أو Samsung أو WhatsApp أو غيرهم", "+") {
+                startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), PICK_FONT)
+            }
+            note("الخط ده بيغيّر شكل الإيموجي جوه الكيبورد بس. اللي بيستقبل الرسالة بيشوفها بخط موبايله.")
+        }
+
+        section("الترجمة") {
+            val status = actionRow("نزّل لغات الترجمة", "مرة واحدة، حوالي ٣٠ ميجا لكل لغة، وبعدها بتشتغل من غير نت", "↓") {}
+            status.setOnClickListener {
+                val sub = status.findViewWithTag<TextView>("sub")
+                sub.text = "بينزّل…"
+                Translate.downloadAll(Prefs.enabledLangs(prefs)) { ok, fail ->
+                    sub.text = if (fail == 0) "اللغات نزلت ✓ الترجمة جاهزة من غير نت" else "نزل $ok ومنزلش $fail. اتأكد من النت وجرّب تاني."
+                }
+            }
+        }
+
+        section("الكتابة") {
+            switchRow("التصحيح التلقائي", "بيصلّح الكلمة لما تدوس مسافة، وتقدر ترجّعها بزرار المسح", Prefs.AUTOCORRECT, true)
+            actionRow("امسح الكلمات اللي اتعلمها", "الكيبورد بيتعلم وإنت بتكتب، إلا في وضع التخفي وخانات الباسورد", null) {
+                Prefs.ALL_LANGS.forEach { Dictionary(this@SettingsActivity, it).clearLearned() }
+                Toast.makeText(this@SettingsActivity, "اتمسحت", Toast.LENGTH_SHORT).show()
+            }
+        }
+
+        section("عن التطبيق") {
+            val ver = runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull() ?: "1.0"
+            infoRow("الإصدار", ver)
+            infoRow("القواميس", "FrequencyWords (CC BY-SA 4.0) + كلماتك من SwiftKey")
+            infoRow("الترجمة", "Google ML Kit على الجهاز")
+            infoRow("بيانات الإيموجي", "Unicode · unicode-emoji-json (MIT)")
+            infoRow("الخصوصية", "مفيش أي حاجة بتتبعت برّه الموبايل. النت بيستخدم بس لتنزيل لغات الترجمة.")
+            add(TextView(this@SettingsActivity).apply {
+                text = "Created by saeed & claude"; textSize = 14f; setTextColor(muted); typeface = semi
+                gravity = Gravity.CENTER; textDirection = View.TEXT_DIRECTION_LTR; setPadding(dp(16), dp(18), dp(16), dp(18))
+            })
+        }
+    }
+
+    private fun header() {
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(4), dp(8), dp(4), dp(8)) }
+        val icon = FrameLayout(this).apply {
+            background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(Color.rgb(123, 92, 255), Color.rgb(75, 107, 216), Color.rgb(24, 196, 181))).apply { cornerRadius = dp(16).toFloat() }
+            addView(ImageView(this@SettingsActivity).apply { setImageResource(R.drawable.ic_launcher_fg); scaleType = ImageView.ScaleType.CENTER_CROP },
+                FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        }
+        row.addView(icon, LinearLayout.LayoutParams(dp(56), dp(56)))
+        val texts = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(14), 0, dp(14), 0) }
+        texts.addView(TextView(this).apply { text = "Glass Keyboard"; textSize = 24f; setTextColor(fg); typeface = bold; textDirection = View.TEXT_DIRECTION_LTR; textAlignment = View.TEXT_ALIGNMENT_VIEW_START })
+        texts.addView(TextView(this).apply { text = "عربي · English · Français · Español · Deutsch"; textSize = 13f; setTextColor(muted) })
+        row.addView(texts, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        col.addView(row)
+    }
+
+    // ------------------------------------------------------------------ building blocks
+    private fun round(c: Int, r: Float) = GradientDrawable().apply { setColor(c); cornerRadius = r }
+
+    private inner class Section(val box: LinearLayout) {
+        private var count = 0
+        fun add(v: View, lp: LinearLayout.LayoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT), divider: Boolean = true) {
+            if (count > 0 && divider) box.addView(View(this@SettingsActivity).apply { setBackgroundColor(this@SettingsActivity.divider) },
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 1).apply { marginStart = dp(16) })
+            box.addView(v, lp); count++
+        }
+
+        private fun rowBase(title: String, sub: String?): Pair<LinearLayout, LinearLayout> {
+            val r = LinearLayout(this@SettingsActivity).apply {
+                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; minimumHeight = dp(56)
+                setPadding(dp(16), dp(10), dp(16), dp(10))
+            }
+            val t = LinearLayout(this@SettingsActivity).apply { orientation = LinearLayout.VERTICAL }
+            t.addView(TextView(this@SettingsActivity).apply { text = title; textSize = 16f; setTextColor(fg); tag = "title" })
+            t.addView(TextView(this@SettingsActivity).apply { text = sub ?: ""; textSize = 13f; setTextColor(muted); tag = "sub"; visibility = if (sub == null) View.GONE else View.VISIBLE })
+            r.addView(t, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            return r to t
+        }
+
+        fun actionRow(title: String, sub: String?, trailing: String?, click: () -> Unit): LinearLayout {
+            val (r, t) = rowBase(title, sub)
+            (t.getChildAt(0) as TextView).setTextColor(acc)
+            t.getChildAt(1).visibility = View.VISIBLE.takeIf { sub != null } ?: View.GONE
+            if (trailing != null) r.addView(TextView(this@SettingsActivity).apply {
+                text = trailing; textSize = 18f; typeface = semi; setTextColor(if (trailing == "✓") good else muted); setPadding(dp(12), 0, 0, 0)
+            })
+            r.setOnClickListener { click() }
+            r.background = android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x22000000), null, null)
+            add(r); return r
+        }
+
+        fun switchRowRaw(title: String, sub: String?, on: Boolean, change: (Boolean) -> Unit) {
+            val (r, _) = rowBase(title, sub)
+            val sw = Switch(this@SettingsActivity).apply { isChecked = on; setOnCheckedChangeListener { _, c -> change(c) } }
+            r.addView(sw)
+            r.setOnClickListener { sw.toggle() }
+            add(r)
+        }
+
+        fun switchRow(title: String, sub: String?, key: String, def: Boolean) =
+            switchRowRaw(title, sub, prefs.getBoolean(key, def)) { prefs.edit().putBoolean(key, it).apply() }
+
+        fun segmentRow(title: String, opts: List<Pair<String, String>>, current: String?, pick: (String) -> Unit) {
+            val box = LinearLayout(this@SettingsActivity).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(12), dp(16), dp(14)) }
+            box.addView(TextView(this@SettingsActivity).apply { text = title; textSize = 16f; setTextColor(fg) })
+            val seg = LinearLayout(this@SettingsActivity).apply { orientation = LinearLayout.HORIZONTAL; background = round(chip, dp(10).toFloat()); setPadding(dp(3), dp(3), dp(3), dp(3)) }
+            opts.forEach { (id, label) ->
+                val on = id == current
+                seg.addView(TextView(this@SettingsActivity).apply {
+                    text = label; textSize = 14f; gravity = Gravity.CENTER; typeface = if (on) semi else Typeface.DEFAULT
+                    setTextColor(if (on) Color.WHITE else fg)
+                    background = if (on) round(acc, dp(8).toFloat()) else null
+                    setPadding(dp(4), dp(8), dp(4), dp(8))
+                    setOnClickListener { pick(id) }
+                }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            }
+            box.addView(seg, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(10) })
+            add(box)
+        }
+
+        fun sliderRow(title: String, key: String, def: Int) {
+            val box = LinearLayout(this@SettingsActivity).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(12), dp(16), dp(8)) }
+            box.addView(TextView(this@SettingsActivity).apply { text = title; textSize = 16f; setTextColor(fg) })
+            box.addView(SeekBar(this@SettingsActivity).apply {
+                max = 100; progress = prefs.getInt(key, def)
+                setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                    override fun onProgressChanged(s: SeekBar?, p: Int, u: Boolean) { prefs.edit().putInt(key, p).apply() }
+                    override fun onStartTrackingTouch(s: SeekBar?) {}
+                    override fun onStopTrackingTouch(s: SeekBar?) {}
+                })
+            })
+            add(box)
+        }
+
+        fun emojiRow(name: String, face: Typeface?, selected: Boolean, file: String?, pick: () -> Unit) {
+            val (r, t) = rowBase(name, null)
+            t.addView(TextView(this@SettingsActivity).apply { text = "😀 🥹 😂 ❤️ 🔥 👍"; textSize = 20f; if (face != null) typeface = face; setPadding(0, dp(4), 0, 0) })
+            if (file != null) r.addView(TextView(this@SettingsActivity).apply {
+                text = "✕"; textSize = 16f; setTextColor(muted); setPadding(dp(12), dp(8), dp(12), dp(8))
+                setOnClickListener {
+                    java.io.File(Glass.emojiDir(this@SettingsActivity), file).delete()
+                    if (prefs.getString("emoji_font", "") == file) prefs.edit().putString("emoji_font", "").apply()
+                    build()
+                }
+            })
+            r.addView(TextView(this@SettingsActivity).apply {
+                text = if (selected) "●" else "○"; textSize = 20f; setTextColor(if (selected) acc else muted); setPadding(dp(8), 0, 0, 0)
+            })
+            r.setOnClickListener { pick() }
+            add(r)
+        }
+
+        fun infoRow(title: String, value: String) {
+            val box = LinearLayout(this@SettingsActivity).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(12), dp(16), dp(12)) }
+            box.addView(TextView(this@SettingsActivity).apply { text = title; textSize = 13f; setTextColor(muted) })
+            box.addView(TextView(this@SettingsActivity).apply { text = value; textSize = 15f; setTextColor(fg); setPadding(0, dp(2), 0, 0) })
+            add(box)
+        }
+
+        fun note(s: String) = add(TextView(this@SettingsActivity).apply { text = s; textSize = 13f; setTextColor(muted); setPadding(dp(16), dp(10), dp(16), dp(12)) })
+    }
+
+    private fun pageHeader(title: String) {
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(4), dp(4), dp(4)) }
+        row.addView(ImageView(this).apply {
+            setImageDrawable(getDrawable(R.drawable.ic_back)!!.mutate().apply { setTint(fg) })
+            setPadding(dp(10), dp(10), dp(10), dp(10))
+            background = round(card, dp(22).toFloat())
+            setOnClickListener { page = null; scrollY = 0; scroll?.scrollTo(0, 0); build() }
+        }, LinearLayout.LayoutParams(dp(44), dp(44)))
+        row.addView(TextView(this).apply { text = title; textSize = 22f; setTextColor(fg); typeface = bold; setPadding(dp(14), 0, dp(14), 0) })
+        col.addView(row)
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() {
+        if (page != null) { page = null; build() } else super.onBackPressed()
+    }
+
+    private fun categoryRow(title: String) {
+        val box = catBox ?: LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; background = round(card, dp(16).toFloat()); clipToOutline = true
+            col.addView(View(this@SettingsActivity), LinearLayout.LayoutParams(1, dp(18)))
+            col.addView(this)
+        }.also { catBox = it }
+        if (box.childCount > 0) box.addView(View(this).apply { setBackgroundColor(divider) },
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 1).apply { marginStart = dp(64) })
+        val (icon, sub) = pages[title] ?: (R.drawable.ic_settings to "")
+        val r = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; minimumHeight = dp(64)
+            setPadding(dp(14), dp(10), dp(14), dp(10))
+            background = android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x22000000), null, null)
+            setOnClickListener { page = title; scrollY = 0; build(); scroll?.scrollTo(0, 0) }
+        }
+        r.addView(FrameLayout(this).apply {
+            background = round(acc, dp(10).toFloat())
+            addView(ImageView(this@SettingsActivity).apply { setImageDrawable(getDrawable(icon)!!.mutate().apply { setTint(Color.WHITE) }) },
+                FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER))
+        }, LinearLayout.LayoutParams(dp(36), dp(36)))
+        val t = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(14), 0, dp(8), 0) }
+        t.addView(TextView(this).apply { text = title; textSize = 16f; setTextColor(fg) })
+        t.addView(TextView(this).apply { text = sub; textSize = 12f; setTextColor(muted) })
+        r.addView(t, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        r.addView(ImageView(this).apply { setImageDrawable(getDrawable(R.drawable.ic_back)!!.mutate().apply { setTint(muted) }); rotation = 180f },
+            LinearLayout.LayoutParams(dp(18), dp(18)))
+        box.addView(r)
+    }
+
+    private fun section(title: String, fill: Section.() -> Unit) {
+        // The main page shows "التشغيل" in full and every other heading as a row that opens its own page.
+        if (page == null && title != "التشغيل") { categoryRow(title); return }
+        if (page != null && page != title) return
+        if (page != null) {
+            val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; background = round(card, dp(16).toFloat()); clipToOutline = true }
+            Section(box).fill()
+            col.addView(View(this), LinearLayout.LayoutParams(1, dp(14)))
+            col.addView(box)
+            return
+        }
+        col.addView(TextView(this).apply { text = title; textSize = 13f; setTextColor(muted); typeface = semi; setPadding(dp(8), dp(22), dp(8), dp(8)) })
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; background = round(card, dp(16).toFloat()); clipToOutline = true }
+        Section(box).fill()
+        col.addView(box)
+    }
+
+    // ------------------------------------------------------------------ file pickers
+    private fun displayName(uri: Uri): String =
+        contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+            if (c.moveToFirst()) c.getString(0) else null
+        } ?: "emoji.ttf"
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        val uri = data?.data ?: return
+        if (resultCode != RESULT_OK) return
+        when (requestCode) {
+            PICK_BG -> Thread {
+                val ok = runCatching {
+                    val opts = BitmapFactory.Options().apply { inSampleSize = 4 }
+                    val bmp = contentResolver.openInputStream(uri)!!.use { BitmapFactory.decodeStream(it, null, opts) }!!
+                    val blurred = Glass.makeBlurred(bmp)
+                    Glass.bgFile(this).outputStream().use { blurred.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+                    prefs.edit().putString(Prefs.THEME, "glass").apply()
+                }.isSuccess
+                runOnUiThread { Toast.makeText(this, if (ok) "الخلفية اتغيّرت" else "مقدرتش أفتح الصورة", Toast.LENGTH_SHORT).show(); build() }
+            }.start()
+            PICK_FONT -> {
+                val name = displayName(uri).replace(Regex("[^A-Za-z0-9._ -]"), "_").let { if (it.contains('.')) it else "$it.ttf" }
+                val f = java.io.File(Glass.emojiDir(this), name)
+                val ok = runCatching {
+                    contentResolver.openInputStream(uri)!!.use { i -> f.outputStream().use { i.copyTo(it) } }
+                    Typeface.createFromFile(f)
+                }.isSuccess
+                if (ok) prefs.edit().putString("emoji_font", f.name).apply() else f.delete()
+                Toast.makeText(this, if (ok) "الخط اتضاف واتختار" else "الملف ده مش خط صالح", Toast.LENGTH_SHORT).show()
+                build()
+            }
+        }
+    }
+}

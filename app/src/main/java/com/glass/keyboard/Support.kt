@@ -1,0 +1,239 @@
+package com.glass.keyboard
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.RadialGradient
+import android.graphics.Shader
+import android.graphics.Typeface
+import android.media.AudioAttributes
+import android.media.AudioManager
+import android.media.SoundPool
+import com.google.mlkit.common.model.DownloadConditions
+import com.google.mlkit.nl.translate.TranslateLanguage
+import com.google.mlkit.nl.translate.Translation
+import com.google.mlkit.nl.translate.Translator
+import com.google.mlkit.nl.translate.TranslatorOptions
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+
+/** Key sounds: standard, delete and space for the iOS and Modern sets. */
+class Sounds(private val ctx: Context) {
+    private val pool = SoundPool.Builder().setMaxStreams(6).setAudioAttributes(
+        AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
+    ).build()
+    private val ids = mapOf(
+        "ios_k" to pool.load(ctx, R.raw.ios_k, 1), "ios_d" to pool.load(ctx, R.raw.ios_d, 1), "ios_s" to pool.load(ctx, R.raw.ios_s, 1),
+        "mod_k" to pool.load(ctx, R.raw.mod_k, 1), "mod_d" to pool.load(ctx, R.raw.mod_d, 1), "mod_s" to pool.load(ctx, R.raw.mod_s, 1)
+    )
+    private val am = ctx.getSystemService(AudioManager::class.java)
+
+    /** kind: 'k' key, 'd' delete, 's' space */
+    fun play(kind: Char) {
+        val p = Prefs.of(ctx)
+        val set = p.getString(Prefs.SOUND, "ios") ?: "ios"
+        if (set == "off" || am?.ringerMode != AudioManager.RINGER_MODE_NORMAL) return
+        val v = p.getInt(Prefs.VOLUME, 60) / 100f
+        ids["${if (set == "ios") "ios" else "mod"}_$kind"]?.let { pool.play(it, v, v, 1, 0, 1f) }
+    }
+
+    fun release() = pool.release()
+}
+
+/** Clipboard history. Unpinned items are removed after 7 days. */
+class ClipStore(ctx: Context) {
+    class Clip(val text: String, val time: Long, var pinned: Boolean)
+    private val file = File(ctx.filesDir, "clips.json")
+    val items = ArrayList<Clip>()
+    private val week = 7L * 24 * 3600 * 1000
+
+    init {
+        runCatching {
+            val a = JSONArray(file.readText())
+            for (i in 0 until a.length()) a.getJSONObject(i).let { items += Clip(it.getString("t"), it.getLong("d"), it.optBoolean("p")) }
+        }
+        purge()
+    }
+
+    fun purge() {
+        val now = System.currentTimeMillis()
+        if (items.removeAll { !it.pinned && now - it.time > week }) save()
+    }
+
+    fun add(text: String) {
+        if (text.isBlank()) return
+        val old = items.firstOrNull { it.text == text }
+        items.remove(old)
+        items.add(0, Clip(text, System.currentTimeMillis(), old?.pinned ?: false))
+        while (items.count { !it.pinned } > 60) items.remove(items.last { !it.pinned })
+        save()
+    }
+
+    fun remove(c: Clip) { items.remove(c); save() }
+    fun togglePin(c: Clip) { c.pinned = !c.pinned; save() }
+
+    fun sorted(): List<Clip> = items.filter { it.pinned } + items.filter { !it.pinned }
+
+    private fun save() {
+        val a = JSONArray()
+        items.forEach { a.put(JSONObject().put("t", it.text).put("d", it.time).put("p", it.pinned)) }
+        runCatching { file.writeText(a.toString()) }
+    }
+
+    fun ageLabel(c: Clip): String {
+        if (c.pinned) return "مثبّت"
+        val m = (System.currentTimeMillis() - c.time) / 60000
+        val left = 7 - (m / 1440)
+        return when {
+            m < 1 -> "دلوقتي"
+            m < 60 -> "من $m دقيقة"
+            m < 1440 -> "من ${m / 60} ساعة"
+            left <= 1 -> "بيتمسح بكرة"
+            else -> "من ${m / 1440} يوم"
+        }
+    }
+}
+
+/** On-device translation (ML Kit). Models download once per language. */
+object Translate {
+    private val code = mapOf("ar" to TranslateLanguage.ARABIC, "en" to TranslateLanguage.ENGLISH, "fr" to TranslateLanguage.FRENCH,
+        "es" to TranslateLanguage.SPANISH, "de" to TranslateLanguage.GERMAN)
+    private val cache = HashMap<String, Translator>()
+
+    private fun get(from: String, to: String): Translator = cache.getOrPut("$from>$to") {
+        Translation.getClient(TranslatorOptions.Builder().setSourceLanguage(code[from]!!).setTargetLanguage(code[to]!!).build())
+    }
+
+    fun translate(from: String, to: String, text: String, onReady: (String?, Boolean) -> Unit) {
+        val t = get(from, to)
+        t.downloadModelIfNeeded(DownloadConditions.Builder().build())
+            .addOnSuccessListener { t.translate(text).addOnSuccessListener { onReady(it, false) }.addOnFailureListener { onReady(null, false) } }
+            .addOnFailureListener { onReady(null, true) }
+    }
+
+    fun downloadAll(langs: List<String>, done: (Int, Int) -> Unit) {
+        var ok = 0; var fail = 0
+        val others = langs.filter { it != "en" }
+        if (others.isEmpty()) { done(0, 0); return }
+        others.forEach { l ->
+            get(l, "en").downloadModelIfNeeded(DownloadConditions.Builder().build())
+                .addOnSuccessListener { ok++; if (ok + fail == others.size) done(ok, fail) }
+                .addOnFailureListener { fail++; if (ok + fail == others.size) done(ok, fail) }
+        }
+    }
+
+    fun close() { cache.values.forEach { it.close() }; cache.clear() }
+}
+
+object Glass {
+    fun bgFile(c: Context) = File(c.filesDir, "glass_bg.png")
+    /** Imported emoji fonts (any style: iOS, Samsung, WhatsApp, …). The chosen one is stored in prefs; empty = the phone's own emoji. */
+    fun emojiDir(c: Context) = File(c.filesDir, "emoji_fonts").apply { mkdirs() }
+    fun emojiFonts(c: Context): List<File> = emojiDir(c).listFiles()?.filter { it.isFile }?.sortedBy { it.name } ?: emptyList()
+    fun activeEmojiFont(c: Context): File? =
+        Prefs.of(c).getString("emoji_font", "")?.takeIf { it.isNotEmpty() }?.let { File(emojiDir(c), it) }?.takeIf { it.exists() }
+
+    fun emojiTypeface(c: Context): Typeface? = activeEmojiFont(c)?.let { runCatching { Typeface.createFromFile(it) }.getOrNull() }
+
+    /** Background for the glass theme: the user's blurred picture, or a default colour field. */
+    fun background(c: Context, w: Int, h: Int, dark: Boolean = true): Bitmap {
+        val f = bgFile(c)
+        if (f.exists()) android.graphics.BitmapFactory.decodeFile(f.path)?.let { return it }
+        val bw = 270; val bh = maxOf(160, (bw.toFloat() * h / maxOf(1, w)).toInt())
+        val b = Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888)
+        val cv = Canvas(b)
+        cv.drawColor(if (dark) Color.rgb(18, 20, 40) else Color.rgb(226, 230, 245))
+        val p = Paint(Paint.ANTI_ALIAS_FLAG)
+        fun blob(x: Float, y: Float, r: Float, col: Int) {
+            p.shader = RadialGradient(x * bw, y * bh, r * bw, col, col and 0x00FFFFFF, Shader.TileMode.CLAMP)
+            cv.drawRect(0f, 0f, bw.toFloat(), bh.toFloat(), p)
+        }
+        if (dark) { blob(0.18f, 0.3f, 0.55f, 0xFF3B2A8C.toInt()); blob(0.82f, 0.25f, 0.55f, 0xFF0E5A73.toInt()); blob(0.55f, 0.95f, 0.6f, 0xFF5A1E5E.toInt()) }
+        else { blob(0.18f, 0.3f, 0.55f, 0xFFFFC7A8.toInt()); blob(0.82f, 0.2f, 0.6f, 0xFFC9B8FF.toInt()); blob(0.6f, 0.95f, 0.6f, 0xFFA8EDE4.toInt()) }
+        return b
+    }
+
+    /** Scales the picture down and blurs it (box blur, 3 passes ≈ gaussian). */
+    fun makeBlurred(src: Bitmap): Bitmap {
+        val w = 360; val h = maxOf(1, (src.height * w.toFloat() / src.width).toInt())
+        val s = Bitmap.createScaledBitmap(src, w, h, true).copy(Bitmap.Config.ARGB_8888, true)
+        val px = IntArray(w * h); s.getPixels(px, 0, w, 0, 0, w, h)
+        repeat(3) { boxBlur(px, w, h, 16) }
+        // a little more colour; the day/night scrim is added on top when the keyboard draws
+        for (i in px.indices) {
+            val c = px[i]
+            var r = (c shr 16 and 255).toFloat(); var g = (c shr 8 and 255).toFloat(); var b = (c and 255).toFloat()
+            val l = 0.3f * r + 0.59f * g + 0.11f * b
+            r = l + (r - l) * 1.2f; g = l + (g - l) * 1.2f; b = l + (b - l) * 1.2f
+            val rr = r.toInt().coerceIn(0, 255); val gg = g.toInt().coerceIn(0, 255); val bb = b.toInt().coerceIn(0, 255)
+            px[i] = (0xFF shl 24) or (rr shl 16) or (gg shl 8) or bb
+        }
+        s.setPixels(px, 0, w, 0, 0, w, h)
+        return s
+    }
+
+    private fun boxBlur(px: IntArray, w: Int, h: Int, r: Int) {
+        val tmp = IntArray(px.size)
+        fun pass(src: IntArray, dst: IntArray, len: Int, lines: Int, step: Int, lineStep: Int) {
+            for (l in 0 until lines) {
+                var sr = 0; var sg = 0; var sb = 0
+                val base = l * lineStep
+                for (i in -r..r) { val c = src[base + i.coerceIn(0, len - 1) * step]; sr += c shr 16 and 255; sg += c shr 8 and 255; sb += c and 255 }
+                val d = 2 * r + 1
+                for (i in 0 until len) {
+                    dst[base + i * step] = (0xFF shl 24) or ((sr / d) shl 16) or ((sg / d) shl 8) or (sb / d)
+                    val a = src[base + (i + r + 1).coerceAtMost(len - 1) * step]; val b = src[base + (i - r).coerceAtLeast(0) * step]
+                    sr += (a shr 16 and 255) - (b shr 16 and 255); sg += (a shr 8 and 255) - (b shr 8 and 255); sb += (a and 255) - (b and 255)
+                }
+            }
+        }
+        pass(px, tmp, w, h, 1, w)
+        pass(tmp, px, h, w, w, 1)
+    }
+}
+
+/** Emoji by name: "حب" → ❤️, "love" → ❤️ (Unicode CLDR keywords + Egyptian additions). */
+class EmojiKeywords(private val ctx: Context, private val lang: String) {
+    private val map = HashMap<String, List<String>>()
+    @Volatile private var ready = false
+
+    private fun key(s: String): String {
+        val b = StringBuilder()
+        for (ch in s.lowercase()) when (ch) {
+            'أ', 'إ', 'آ', 'ٱ' -> b.append('ا'); 'ة' -> b.append('ه'); 'ى' -> b.append('ي')
+            in '\u064B'..'\u0652', 'ـ' -> {}
+            else -> b.append(ch)
+        }
+        return b.toString()
+    }
+
+    private var keys: Array<String> = emptyArray()
+
+    fun load() {
+        runCatching {
+            ctx.assets.open("emoji_kw_$lang.tsv").bufferedReader().useLines { lines ->
+                lines.forEach { l -> val t = l.indexOf('\t'); if (t > 0) map[key(l.substring(0, t))] = l.substring(t + 1).split(' ') }
+            }
+        }
+        keys = map.keys.sorted().toTypedArray()
+        ready = true
+    }
+
+    /** Exact name first; otherwise the best emoji whose name starts with what you typed so far ("ضح" → 😂). */
+    fun find(word: String): List<String> {
+        if (!ready || word.length < 2) return emptyList()
+        val k = key(word)
+        map[k]?.let { return it }
+        if (k.length < 3) return emptyList()
+        var lo = 0; var hi = keys.size
+        while (lo < hi) { val m = (lo + hi) ushr 1; if (keys[m] < k) lo = m + 1 else hi = m }
+        var best: String? = null
+        var i = lo
+        while (i < keys.size && keys[i].startsWith(k) && i - lo < 200) { if (best == null || keys[i].length < best.length) best = keys[i]; i++ }
+        return best?.let { map[it] } ?: emptyList()
+    }
+}

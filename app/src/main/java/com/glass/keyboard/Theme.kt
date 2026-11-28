@@ -1,0 +1,72 @@
+package com.glass.keyboard
+
+import android.content.Context
+import android.content.SharedPreferences
+import android.content.res.Configuration
+
+object Prefs {
+    fun of(c: Context): SharedPreferences = c.getSharedPreferences("glass", Context.MODE_PRIVATE)
+    const val THEME = "theme"        // auto | light | dark | glass
+    const val SOUND = "sound"        // ios | modern | off
+    const val VOLUME = "volume"      // 0..100
+    const val HAPTIC = "haptic"
+    const val SWIPE = "swipe_space"  // true: swipe on space switches language, globe hidden
+    const val LANGS = "langs"        // comma list of enabled language ids
+    const val LANG = "lang"          // current language id
+    const val TR_TO = "tr_to"
+    const val SUGG = "sugg"
+    const val POPUP = "key_popup"
+    const val AUTOCORRECT = "autocorrect"
+    const val HINTS = "key_hints"      // small symbols on the keys
+    const val REAL_BLUR = "real_blur"  // Liquid: blur what is behind the keyboard (Android 12+, when the phone allows it)
+
+    val ALL_LANGS = listOf("ar", "en", "fr", "es", "de")
+    val LANG_NAMES = mapOf("ar" to "العربية", "en" to "English", "fr" to "Français", "es" to "Español", "de" to "Deutsch")
+    val LANG_AR_NAMES = mapOf("ar" to "عربي", "en" to "إنجليزي", "fr" to "فرنسي", "es" to "إسباني", "de" to "ألماني")
+
+    fun enabledLangs(p: SharedPreferences): List<String> {
+        val l = (p.getString(LANGS, null) ?: ALL_LANGS.joinToString(",")).split(",").filter { it in ALL_LANGS }
+        return l.ifEmpty { listOf("ar", "en") }
+    }
+}
+
+class KbTheme(
+    val name: String,
+    val bg: Int, val bar: Int, val key: Int, val fn: Int, val fg: Int, val hint: Int,
+    val line: Int, val acc: Int, val pop: Int, val popSelFg: Int, val glass: Boolean, val dark: Boolean,
+    /** Glass only: how opaque the frosted keys are (letter keys; function keys get ~60% of it). */
+    val glassBase: Float = 0f,
+    /** Liquid: floating panel, flat soft keys, regular-weight letters, capsule toolbar. */
+    val liquid: Boolean = false
+) {
+    companion object {
+        val LIGHT = KbTheme("light", 0xFFD8D8D8.toInt(), 0xFFFAFAFA.toInt(), 0xFFFAFAFA.toInt(), 0xFFEDEDED.toInt(),
+            0xFF2B2B2B.toInt(), 0xFF9B9B9B.toInt(), 0x1F000000, 0xFF3B8CF5.toInt(), 0xFFFAFAFA.toInt(), 0xFFFFFFFF.toInt(), false, false)
+        val DARK = KbTheme("dark", 0xFF141416.toInt(), 0xFF1F1F22.toInt(), 0xFF3A3A3E.toInt(), 0xFF2A2A2E.toInt(),
+            0xFFF2F2F2.toInt(), 0xFF8E8E93.toInt(), 0x1AFFFFFF, 0xFF5AA0FF.toInt(), 0xFF4A4A4F.toInt(), 0xFFFFFFFF.toInt(), false, true)
+        /** Night glass: dark scrim over the picture, smoky keys, white letters. */
+        val GLASS = KbTheme("glass", 0x66000000, 0x26000000, 0x29FFFFFF, 0x14FFFFFF,
+            0xFFFFFFFF.toInt(), 0xB3FFFFFF.toInt(), 0x33FFFFFF, 0xFFFFFFFF.toInt(), 0xF0202230.toInt(), 0xFF202230.toInt(), true, true, 0.13f)
+        /** Day glass: light frosted scrim, milky keys, dark letters. */
+        val GLASS_LIGHT = KbTheme("glass", 0x59FFFFFF, 0x4DFFFFFF, 0x8CFFFFFF.toInt(), 0x59FFFFFF,
+            0xFF1C1D22.toInt(), 0x99000000.toInt(), 0x80FFFFFF.toInt(), 0xFF2F6FEC.toInt(), 0xF5FFFFFF.toInt(), 0xFFFFFFFF.toInt(), true, false, 0.50f)
+
+        /** Liquid, night: smoky panel, soft translucent keys. */
+        val LIQUID = KbTheme("liquid", 0xB3141418.toInt(), 0x33FFFFFF, 0x2EFFFFFF, 0x17FFFFFF,
+            0xFFFFFFFF.toInt(), 0x8CFFFFFF.toInt(), 0x1AFFFFFF, 0xFF0A84FF.toInt(), 0xF22C2C32.toInt(), 0xFFFFFFFF.toInt(), false, true, liquid = true)
+        /** Liquid, day: milky panel, near-white keys, dark letters. */
+        val LIQUID_LIGHT = KbTheme("liquid", 0xB8EEF0F5.toInt(), 0x8CFFFFFF.toInt(), 0xE6FFFFFF.toInt(), 0x80D5D8E0.toInt(),
+            0xFF1C1C1E.toInt(), 0x8A3C3C43.toInt(), 0x14000000, 0xFF0A84FF.toInt(), 0xFAFFFFFF.toInt(), 0xFFFFFFFF.toInt(), false, false, liquid = true)
+
+        fun current(c: Context): KbTheme {
+            val sysDark = (c.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+            return when (Prefs.of(c).getString(Prefs.THEME, "auto")) {
+                "light" -> LIGHT
+                "dark" -> DARK
+                "glass" -> if (sysDark) GLASS else GLASS_LIGHT
+                "liquid" -> if (sysDark) LIQUID else LIQUID_LIGHT
+                else -> if (sysDark) DARK else LIGHT
+            }
+        }
+    }
+}

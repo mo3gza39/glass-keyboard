@@ -1,0 +1,275 @@
+package com.glass.keyboard
+
+import android.content.Context
+import java.io.File
+import java.text.Normalizer
+
+/**
+ * Word list for one language (frequency 1..250, merged with the user's SwiftKey vocabulary),
+ * plus what the keyboard learns while typing: word counts and which word follows which.
+ */
+class Dictionary(val lang: String, private val dir: File, private val open: () -> java.io.InputStream) {
+    constructor(ctx: Context, lang: String) : this(lang, ctx.filesDir, { ctx.assets.open("dict_$lang.txt") })
+    private var words: Array<String> = emptyArray()
+    private var freq = IntArray(0)
+    private var sortedNorm: Array<String> = emptyArray()
+    private var sortedIdx = IntArray(0)
+    private val byNorm = HashMap<String, IntArray>()
+    private val exact = HashMap<String, Int>()
+    private val learned = HashMap<String, Int>()
+    private val bigram = HashMap<String, HashMap<String, Int>>()
+    private val alphabet = Layouts.alphabet(lang)
+    @Volatile var ready = false; private set
+    private var dirty = 0
+
+    private val learnedFile get() = File(dir, "learned_$lang.tsv")
+    private val bigramFile get() = File(dir, "bigram_$lang.tsv")
+
+    fun load() {
+        val w = ArrayList<String>(60000); val f = ArrayList<Int>(60000)
+        open().bufferedReader().useLines { lines ->
+            lines.forEach { line ->
+                val t = line.indexOf('\t')
+                if (t > 0) { w += line.substring(0, t); f += line.substring(t + 1).toIntOrNull() ?: 1 }
+            }
+        }
+        words = w.toTypedArray(); freq = f.toIntArray()
+        val norms = Array(words.size) { norm(words[it]) }
+        val tmp = HashMap<String, ArrayList<Int>>()
+        for (i in words.indices) {
+            tmp.getOrPut(norms[i]) { ArrayList(1) }.add(i)
+            exact.putIfAbsent(words[i].lowercase(), i)
+        }
+        tmp.forEach { (k, v) -> byNorm[k] = v.toIntArray() }
+        val order = words.indices.sortedBy { norms[it] }
+        sortedIdx = order.toIntArray()
+        sortedNorm = Array(order.size) { norms[order[it]] }
+        runCatching {
+            if (learnedFile.exists()) learnedFile.forEachLine { l ->
+                val p = l.split('\t'); if (p.size == 2) learned[p[0]] = p[1].toIntOrNull() ?: 1
+            }
+            if (bigramFile.exists()) bigramFile.forEachLine { l ->
+                val p = l.split('\t'); if (p.size == 3) bigram.getOrPut(p[0]) { HashMap() }[p[1]] = p[2].toIntOrNull() ?: 1
+            }
+        }
+        ready = true
+    }
+
+    fun norm(s: String): String {
+        val b = StringBuilder(s.length)
+        val low = s.lowercase()
+        if (lang == "ar") {
+            for (c in low) when (c) {
+                'أ', 'إ', 'آ', 'ٱ' -> b.append('ا'); 'ة' -> b.append('ه'); 'ى', 'ئ' -> b.append('ي'); 'ؤ' -> b.append('و')
+                in 'ً'..'ْ', 'ـ' -> {}
+                else -> b.append(c)
+            }
+        } else {
+            val d = Normalizer.normalize(low, Normalizer.Form.NFD)
+            for (c in d) if (Character.getType(c) != Character.NON_SPACING_MARK.toInt() && c != '\'' && c != '’') b.append(c)
+            return b.toString().replace("ß", "ss").replace("œ", "oe").replace("æ", "ae")
+        }
+        return b.toString()
+    }
+
+    private fun known(w: String): Boolean = exact.containsKey(w.lowercase()) || (learned[w] ?: 0) >= 2
+
+    private fun score(word: String, idx: Int, prev: String?): Int {
+        var s = if (idx >= 0) freq[idx] else 120
+        val l = learned[word] ?: 0
+        if (l > 0) s += minOf(40 + l * 12, 140)
+        if (prev != null) bigram[prev]?.get(word)?.let { s += 80 + minOf(it * 15, 120) }
+        return s
+    }
+
+    private fun prefixExists(p: String): Boolean { val i = lowerBound(p); return i < sortedNorm.size && sortedNorm[i].startsWith(p) }
+
+    private fun lm(word: String, idx: Int, prev: String?) = score(word, idx, prev) / 30.0
+
+    /**
+     * Touch-aware decoding: given where each letter tap landed (nearby letters with log-probabilities),
+     * find the dictionary words of the same length that best explain the taps, weighted by how common they are.
+     */
+    fun spatial(taps: List<List<Pair<String, Float>>>, prev: String?, beam: Int = 48): List<Pair<String, Double>> {
+        if (!ready || taps.isEmpty() || taps.size > 20) return emptyList()
+        var cur = listOf("" to 0.0)
+        for (opts in taps) {
+            val next = HashMap<String, Double>()
+            for ((p, s) in cur) for ((c, lp) in opts) {
+                val np = p + norm(c)
+                val ns = s + lp
+                if ((next[np] ?: Double.NEGATIVE_INFINITY) < ns && prefixExists(np)) next[np] = ns
+            }
+            if (next.isEmpty()) return emptyList()
+            cur = next.entries.sortedByDescending { it.value }.take(beam).map { it.key to it.value }
+        }
+        val out = HashMap<String, Double>()
+        for ((n, s) in cur) byNorm[n]?.let { ids ->
+            val best = ids.maxByOrNull { score(words[it], it, prev) }!!
+            out[words[best]] = s + lm(words[best], best, prev)
+        }
+        // learned words not in the word list
+        for ((w, c) in learned) {
+            if (c < 2 || w.length != taps.size || exact.containsKey(w.lowercase())) continue
+            var s = 0.0; var ok = true
+            for (i in w.indices) {
+                val o = taps[i].firstOrNull { norm(it.first) == norm(w[i].toString()) }
+                if (o == null) { ok = false; break }
+                s += o.second
+            }
+            if (ok) out[w] = s + lm(w, -1, prev)
+        }
+        return out.entries.sortedByDescending { it.value }.take(5).map { it.key to it.value }
+    }
+
+    /** Spatial auto-correction: a different word only when it explains the taps clearly better than what was typed. */
+    fun spatialCorrection(typed: String, taps: List<List<Pair<String, Float>>>, prev: String?): String? {
+        if ((learned[typed] ?: 0) >= 2 || taps.size != typed.length) return null
+        val res = spatial(taps, prev)
+        if (res.isEmpty()) return null
+        val idx = exact[typed.lowercase()]
+        var own = 0.0
+        for (i in typed.indices) own += taps[i].firstOrNull { norm(it.first) == norm(typed[i].toString()) }?.second?.toDouble() ?: -4.5
+        own += if (idx != null) lm(typed, idx, prev) else if (lang == "ar" && arabicParts(norm(typed))) 2.6 else 1.2
+        val (best, bs) = res[0]
+        if (norm(best) == norm(typed)) return null
+        val margin = if (idx != null || (lang == "ar" && arabicParts(norm(typed)))) 3.0 else 0.4
+        return if (bs - own > margin) matchCase(typed, best) else null
+    }
+
+    private fun lowerBound(p: String): Int {
+        var lo = 0; var hi = sortedNorm.size
+        while (lo < hi) { val m = (lo + hi) ushr 1; if (sortedNorm[m] < p) lo = m + 1 else hi = m }
+        return lo
+    }
+
+    private val normAlphabet by lazy { alphabet.map { norm(it.toString()) }.filter { it.length == 1 }.toSet() }
+
+    /** One-letter edits. Arabic corrections only swap or replace letters: adding or removing one breaks words with attached pronouns (كيفك → يفك). */
+    private fun edits1(w: String, correcting: Boolean = false): Set<String> {
+        val out = HashSet<String>()
+        val a = normAlphabet
+        val keepEnd = correcting && lang == "ar"
+        for (i in 0..w.length) {
+            if (i < w.length && !keepEnd) out += w.removeRange(i, i + 1)
+            if (i < w.length - 1) out += w.substring(0, i) + w[i + 1] + w[i] + w.substring(i + 2)
+            for (c in a) {
+                if (i < w.length && !(keepEnd && i == w.length - 1 && w[i] in "كهي")) out += w.substring(0, i) + c + w.substring(i + 1)
+                if (!keepEnd) out += w.substring(0, i) + c + w.substring(i)
+            }
+        }
+        out.remove(w)
+        return out
+    }
+
+    private fun matchCase(typed: String, w: String): String =
+        if (lang != "ar" && typed.isNotEmpty() && typed[0].isUpperCase()) w.replaceFirstChar { it.uppercase() } else w
+
+    /** Up to [n] best candidates for the partially typed word, best first. */
+    fun candidates(typed: String, prev: String?, n: Int = 3): List<String> {
+        if (!ready || typed.isEmpty()) return emptyList()
+        val p = norm(typed)
+        val best = HashMap<String, Int>()
+        fun put(w: String, s: Int) { if ((best[w] ?: Int.MIN_VALUE) < s) best[w] = s }
+        var i = lowerBound(p); var scanned = 0
+        while (i < sortedNorm.size && sortedNorm[i].startsWith(p) && scanned < 12000) {
+            val idx = sortedIdx[i]; val w = words[idx]
+            var s = score(w, idx, prev)
+            if (sortedNorm[i].length == p.length) s += 60 else s -= (sortedNorm[i].length - p.length) * 2
+            put(w, s); i++; scanned++
+        }
+        for ((w, c) in learned) if (c > 0 && norm(w).startsWith(p)) put(w, score(w, exact[w.lowercase()] ?: -1, prev) + if (norm(w) == p) 60 else 0)
+        if (p.length >= 3) for (e in edits1(p)) byNorm[e]?.forEach { idx -> put(words[idx], score(words[idx], idx, prev) - 45) }
+        return best.entries.sortedByDescending { it.value }.take(n).map { matchCase(typed, it.key) }
+    }
+
+    /** The word to auto-correct [typed] to when the user finishes it, or null to keep it. */
+    fun correction(typed: String, prev: String?): String? {
+        if (!ready || typed.isEmpty() || typed.any { it.isDigit() }) return null
+        if (lang == "en" && typed == "i") return "I"
+        val p = norm(typed)
+        val own = exact[typed.lowercase()]
+        if ((learned[typed] ?: 0) >= 2) return null
+        if (own != null) {
+            // A rare word that is one letter away from a much more common one is most likely a typo.
+            if (lang == "ar" || freq[own] >= 100 || p.length < 4) return null
+            var bw: String? = null; var bs = freq[own] + 90
+            for (e in edits1(p, true)) byNorm[e]?.forEach { idx -> val s = score(words[idx], idx, prev); if (s > bs) { bs = s; bw = words[idx] } }
+            return bw?.let { matchCase(typed, it) }
+        }
+        // Same word up to normalisation. In Arabic only the alef/hamza forms are fixed; ه/ة and ي/ى are left as typed.
+        fun alef(x: String) = x.map { if (it in "أإآٱ") 'ا' else it }.joinToString("")
+        byNorm[p]?.filter { lang != "ar" || alef(words[it]) == alef(typed) }
+            ?.maxByOrNull { score(words[it], it, prev) }?.let { return matchCase(typed, words[it]) }
+        if (lang == "ar" && (byNorm.containsKey(p) || arabicParts(p))) return null
+        learned.keys.firstOrNull { (learned[it] ?: 0) >= 2 && norm(it) == p }?.let { return it }
+        if (p.length < 3) return null
+        var bestW: String? = null; var bestS = if (lang == "ar") 165 else 95
+        for (e in edits1(p, true)) byNorm[e]?.forEach { idx ->
+            val s = score(words[idx], idx, prev)
+            if (s > bestS) { bestS = s; bestW = words[idx] }
+        }
+        return bestW?.let { matchCase(typed, it) }
+    }
+
+    private val arPrefixes = listOf("", "و", "ف", "ب", "ل", "ال", "وال", "بال", "فال", "لل", "ولل", "وب", "ح", "ه", "بي", "هي", "حي", "مي", "ما")
+    private val arSuffixes = listOf("", "ك", "ه", "ها", "هم", "كم", "كو", "ني", "نا", "ي", "ين", "ون", "ات", "وا", "ت", "تي", "يه", "ش", "لك", "له", "لي", "لها", "لهم")
+
+    /** True when the word is a known word plus common Arabic/Egyptian prefixes and suffixes (كيفك = كيف + ك). */
+    private fun arabicParts(p: String): Boolean {
+        for (pre in arPrefixes) {
+            if (!p.startsWith(pre)) continue
+            for (suf in arSuffixes) {
+                if (pre.isEmpty() && suf.isEmpty()) continue
+                if (!p.endsWith(suf) || p.length - pre.length - suf.length < 2) continue
+                if (byNorm.containsKey(p.substring(pre.length, p.length - suf.length))) return true
+            }
+        }
+        return false
+    }
+
+    /** Most used words: what the user types most, then the language's most common words. */
+    fun topWords(n: Int, exclude: Collection<String> = emptyList()): List<String> {
+        val out = ArrayList<String>()
+        learned.entries.filter { it.value >= 2 }.sortedByDescending { it.value }.forEach { if (out.size < n && it.key !in exclude) out += it.key }
+        var i = 0
+        while (out.size < n && i < words.size) { val w = words[i++]; if (w !in exclude && w !in out && w.length > 1) out += w }
+        return out
+    }
+
+    fun predictions(prev: String?, n: Int = 3): List<String> {
+        if (prev == null) return emptyList()
+        return bigram[prev]?.entries?.sortedByDescending { it.value }?.take(n)?.map { it.key } ?: emptyList()
+    }
+
+    fun learn(word: String, prev: String?, weight: Int = 1) {
+        if (word.isBlank() || word.length > 40 || word.any { it.isDigit() }) return
+        learned[word] = (learned[word] ?: 0) + weight
+        if (prev != null) {
+            val m = bigram.getOrPut(prev) { HashMap() }
+            m[word] = (m[word] ?: 0) + 1
+        }
+        if (++dirty >= 25) save()
+    }
+
+    fun forget(word: String) { learned.remove(word); dirty++ }
+
+    @Synchronized fun save() {
+        if (dirty == 0) return
+        dirty = 0
+        val l = HashMap(learned); val b = bigram.mapValues { HashMap(it.value) }
+        Thread {
+            runCatching {
+                learnedFile.writeText(l.entries.joinToString("\n") { "${it.key}\t${it.value}" })
+                bigramFile.writeText(b.entries.sortedByDescending { e -> e.value.values.sum() }.take(5000)
+                    .flatMap { (p, m) -> m.entries.sortedByDescending { it.value }.take(12).map { "$p\t${it.key}\t${it.value}" } }
+                    .joinToString("\n"))
+            }
+        }.start()
+    }
+
+    fun clearLearned() {
+        learned.clear(); bigram.clear(); dirty = 0
+        learnedFile.delete(); bigramFile.delete()
+    }
+}

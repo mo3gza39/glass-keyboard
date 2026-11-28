@@ -1,0 +1,158 @@
+package com.glass.keyboard
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.RectF
+import android.graphics.Typeface
+import android.graphics.drawable.Drawable
+import android.view.MotionEvent
+import android.view.View
+
+/** Toolbar (110u) and suggestion strip (104u), measured from the SwiftKey screenshots. */
+@SuppressLint("ViewConstructor")
+class BarView(ctx: Context, private val cb: Callback) : View(ctx) {
+    interface Callback {
+        fun onTool(id: String)
+        fun onSuggestion(index: Int, word: String)
+        fun onUndoCorrection()
+        fun onToggleSuggestions()
+    }
+
+    companion object {
+        const val TOOL_H = 110f
+        const val SUGG_H = 104f
+    }
+
+    var theme: KbTheme = KbTheme.LIGHT; set(v) { field = v; invalidate() }
+    var tools: List<Tool> = Tools.DEFAULT.mapNotNull { Tools.get(it) } + Tools.MORE; set(v) { field = v; invalidate() }
+    var activeIds: Set<String> = emptySet(); set(v) { field = v; invalidate() }
+    var suggestions: List<String> = emptyList(); set(v) { field = v; invalidate() }
+    var centerIndex = 1
+    var undoWord: String? = null
+        set(v) {
+            if (v != null && v != field) popIn()
+            field = v; invalidate()
+        }
+    private var pop = 1f
+    private var popAnim: android.animation.ValueAnimator? = null
+
+    /** The undo pill grows in with a small overshoot when a word gets auto-corrected. */
+    private fun popIn() {
+        popAnim?.cancel()
+        popAnim = android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 260; interpolator = android.view.animation.OvershootInterpolator(2.2f)
+            addUpdateListener { pop = it.animatedValue as Float; invalidate() }
+            start()
+        }
+    }
+    var showSuggestions = true; set(v) { field = v; requestLayout(); invalidate() }
+    var emojiFace: Typeface? = null
+
+    private val u get() = vScale(context, width)
+    private val p = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val tp = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
+    private val bold = Typeface.create(Typeface.DEFAULT, 700, false)
+    private val icons = HashMap<Int, Drawable>()
+    private val r = RectF()
+    private var downX = 0f; private var downY = 0f
+
+    override fun onMeasure(wSpec: Int, hSpec: Int) {
+        val w = MeasureSpec.getSize(wSpec)
+        val units = TOOL_H + if (showSuggestions) SUGG_H else 34f
+        setMeasuredDimension(w, (vScale(context, w) * units).toInt())
+    }
+
+    private fun icon(id: Int) = icons.getOrPut(id) { context.getDrawable(id)!!.mutate() }
+
+    override fun onDraw(c: Canvas) {
+        val u = u
+        p.color = theme.bar
+        if (theme.liquid) {
+            // floating capsule toolbar
+            r.set(18f * u, 12f * u, width - 18f * u, TOOL_H * u - 8f * u)
+            c.drawRoundRect(r, r.height() / 2, r.height() / 2, p)
+        } else c.drawRect(0f, 0f, width.toFloat(), TOOL_H * u, p)
+        val n = tools.size
+        val slot = width / n.toFloat(); val sz = 58f * u
+        for (i in 0 until n) {
+            val cx = slot * i + slot / 2; val cy = TOOL_H * u / 2
+            val on = tools[i].id in activeIds
+            if (on) {
+                p.color = theme.acc
+                r.set(cx - 50 * u, cy - 42 * u, cx + 50 * u, cy + 42 * u)
+                c.drawRoundRect(r, 20 * u, 20 * u, p)
+            }
+            val d = icon(tools[i].icon)
+            d.setTint(if (on) (if (theme.glass || theme.liquid) theme.popSelFg else theme.bar) else theme.fg)
+            d.setBounds((cx - sz / 2).toInt(), (cy - sz / 2).toInt(), (cx + sz / 2).toInt(), (cy + sz / 2).toInt())
+            d.draw(c)
+        }
+        // suggestion strip
+        val top = TOOL_H * u
+        val chevCx = 35f * u; val chevCy = top + (if (showSuggestions) SUGG_H else 34f) * u / 2
+        p.style = Paint.Style.STROKE; p.strokeWidth = 2.5f * u * 1.5f; p.color = theme.fg; p.alpha = 190
+        if (showSuggestions) c.drawCircle(chevCx, chevCy, 27f * u, p)
+        p.style = Paint.Style.FILL; p.alpha = 255
+        val cd = icon(R.drawable.ic_chevron); cd.setTint(theme.fg)
+        val cs = (if (showSuggestions) 30f else 40f) * u
+        c.save()
+        if (!showSuggestions) c.rotate(180f, chevCx, chevCy)
+        cd.setBounds((chevCx - cs / 2).toInt(), (chevCy - cs / 2).toInt(), (chevCx + cs / 2).toInt(), (chevCy + cs / 2).toInt()); cd.draw(c)
+        c.restore()
+        if (!showSuggestions) return
+
+        val undo = undoWord
+        if (undo != null) {
+            tp.typeface = bold; tp.textSize = 40f * u; tp.color = theme.fg
+            val label = "↶  $undo"
+            val tw = tp.measureText(label) + 80 * u
+            r.set(width / 2f - tw / 2, top + 14 * u, width / 2f + tw / 2, top + SUGG_H * u - 14 * u)
+            c.saveLayerAlpha(null, (255 * pop.coerceIn(0f, 1f)).toInt())
+            val sc = 0.6f + 0.4f * pop; c.scale(sc, sc, r.centerX(), r.centerY())
+            p.color = theme.pill(); c.drawRoundRect(r, r.height() / 2, r.height() / 2, p)
+            p.style = Paint.Style.STROKE; p.strokeWidth = 2.5f * u; p.color = theme.hint; c.drawRoundRect(r, r.height() / 2, r.height() / 2, p); p.style = Paint.Style.FILL
+            c.drawText(label, width / 2f, r.centerY() + 14 * u, tp)
+            c.restore()
+            return
+        }
+        if (theme.glass && theme.dark) tp.setShadowLayer(4f * u, 0f, 1.5f * u, 0x55000000) else tp.clearShadowLayer()
+        val area0 = 80f * u; val sw = (width - area0) / 3f
+        // faint dividers between the three suggestions
+        p.color = theme.hint; p.alpha = 70; p.strokeWidth = maxOf(1f, 2f * u)
+        val dTop = top + SUGG_H * u * 0.3f; val dBot = top + SUGG_H * u * 0.7f
+        for (i in 1..2) { val x = area0 + sw * i; c.drawLine(x, dTop, x, dBot, p) }
+        p.alpha = 255
+        tp.typeface = bold
+        suggestions.take(3).forEachIndexed { i, s ->
+            if (s.isEmpty()) return@forEachIndexed
+            val cx = area0 + sw * i + sw / 2
+            val emoji = s.codePointAt(0).let { Character.getType(it) == Character.OTHER_SYMBOL.toInt() || Character.isSurrogate(s[0]) }
+            tp.typeface = if (emoji && emojiFace != null) emojiFace else bold
+            tp.textSize = (if (emoji) 50f else 46f) * u
+            tp.color = theme.fg
+            var label = s
+            while (tp.measureText(label) > sw - 20 * u && label.length > 2) label = label.dropLast(2) + "…"
+            c.drawText(label, cx, top + SUGG_H * u / 2 + 16 * u, tp)
+        }
+    }
+
+    private fun KbTheme.pill() = if (glass) 0x29FFFFFF else if (dark) 0xFF2A2A2E.toInt() else 0xFFD0D0D0.toInt()
+
+    @SuppressLint("ClickableViewAccessibility")
+    override fun onTouchEvent(e: MotionEvent): Boolean {
+        when (e.action) {
+            MotionEvent.ACTION_DOWN -> { downX = e.x; downY = e.y }
+            MotionEvent.ACTION_UP -> {
+                val u = u
+                if (downY < TOOL_H * u) { tools.getOrNull((downX / (width / tools.size.toFloat())).toInt())?.let { cb.onTool(it.id) }; return true }
+                if (downX < 80f * u) { cb.onToggleSuggestions(); return true }
+                if (undoWord != null) { cb.onUndoCorrection(); return true }
+                val i = ((downX - 80f * u) / ((width - 80f * u) / 3f)).toInt()
+                suggestions.getOrNull(i)?.let { cb.onSuggestion(i, it) }
+            }
+        }
+        return true
+    }
+}

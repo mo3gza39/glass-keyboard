@@ -1,0 +1,698 @@
+package com.glass.keyboard
+
+import android.content.ClipDescription
+import android.content.ClipboardManager
+import android.content.Intent
+import android.inputmethodservice.InputMethodService
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import android.text.InputType
+import android.view.HapticFeedbackConstants
+import android.view.KeyEvent
+import android.view.View
+import android.view.ViewGroup
+import android.view.WindowInsets
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
+import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.Toast
+import java.util.concurrent.Executors
+
+class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
+    private val main = Handler(Looper.getMainLooper())
+    private val worker = Executors.newSingleThreadExecutor()
+    private val prefs by lazy { Prefs.of(this) }
+    private lateinit var sounds: Sounds
+    private lateinit var clips: ClipStore
+    private var theme = KbTheme.LIGHT
+
+    private var root: FrameLayout? = null
+    private lateinit var bgImage: ImageView
+    private lateinit var column: LinearLayout
+    private lateinit var bar: BarView
+    private lateinit var trHolder: FrameLayout
+    private lateinit var content: FrameLayout
+    private lateinit var kv: KeyboardView
+    private var trBar: TranslateBar? = null
+
+    private var langs = listOf("ar", "en")
+    private var lang = "ar"
+    private var page = 0
+    private var shift = 0
+    private var incognito = false
+    private var autoIncognito = false
+    private var mode = "keys"
+    private var trOn = false
+    private val trBuf = StringBuilder()
+    private var trTo = "en"
+    private var trSeq = 0
+    private val dicts = HashMap<String, Dictionary>()
+    private val emojiKw = HashMap<String, EmojiKeywords>()
+    private var field = "text"          // text | email | url
+    private var noCorrect = false       // email/url/no-suggestion fields: never auto-correct
+    /** Words the keyboard auto-corrected recently: corrected → what you actually typed. */
+    private val recentCorrections = object : LinkedHashMap<String, String>() {
+        override fun removeEldestEntry(e: MutableMap.MutableEntry<String, String>?) = size > 40
+    }
+    private var lastCorrection: Pair<String, String>? = null
+    private var lastAutoSpace = false
+    /** Where each letter of the current word was tapped (see KeyboardView.tapOptions). */
+    private val taps = ArrayList<List<Pair<String, Float>>>()
+    private var pendingTap: List<Pair<String, Float>>? = null
+    /** Text removed by a backspace slide, offered back as "تراجع". */
+    private var lastDeleted: String? = null
+    private var lastSpaceTime = 0L
+    private val enterKey = Key(KT.ENTER, w = 140f, fn = true)
+    private val seps = setOf(".", ",", "!", "?", "؟", "،", ";", "؛", ":")
+
+    private val clipListener = ClipboardManager.OnPrimaryClipChangedListener {
+        if (incognito || autoIncognito) return@OnPrimaryClipChangedListener
+        val cm = getSystemService(ClipboardManager::class.java) ?: return@OnPrimaryClipChangedListener
+        val clip = runCatching { cm.primaryClip }.getOrNull() ?: return@OnPrimaryClipChangedListener
+        if (Build.VERSION.SDK_INT >= 33 && clip.description?.extras?.getBoolean(ClipDescription.EXTRA_IS_SENSITIVE) == true) return@OnPrimaryClipChangedListener
+        val text = clip.getItemAt(0)?.coerceToText(this)?.toString() ?: return@OnPrimaryClipChangedListener
+        clips.add(text)
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        sounds = Sounds(this)
+        clips = ClipStore(this)
+        getSystemService(ClipboardManager::class.java)?.addPrimaryClipChangedListener(clipListener)
+        langs = Prefs.enabledLangs(prefs)
+        lang = prefs.getString(Prefs.LANG, langs.first())?.takeIf { it in langs } ?: langs.first()
+        trTo = prefs.getString(Prefs.TR_TO, if (lang == "en") "ar" else "en") ?: "en"
+        dict(lang)
+    }
+
+    override fun onDestroy() {
+        getSystemService(ClipboardManager::class.java)?.removePrimaryClipChangedListener(clipListener)
+        dicts.values.forEach { it.save() }
+        sounds.release(); Translate.close(); worker.shutdown()
+        super.onDestroy()
+    }
+
+    private fun emojiFor(l: String): EmojiKeywords = emojiKw.getOrPut(l) {
+        EmojiKeywords(this, l).also { k -> worker.execute { runCatching { k.load() } } }
+    }
+
+    private fun dict(l: String): Dictionary = dicts.getOrPut(l) {
+        Dictionary(this, l).also { d -> worker.execute { runCatching { d.load() }; main.post { updateSuggestions() } } }
+    }
+
+    override fun onEvaluateFullscreenMode() = false
+
+    // ---------------------------------------------------------------- views
+    override fun onCreateInputView(): View {
+        val r = FrameLayout(this).apply { clipChildren = false; clipToPadding = false }
+        bgImage = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
+        column = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; clipChildren = false; clipToPadding = false }
+        bar = BarView(this, this)
+        trHolder = FrameLayout(this)
+        content = FrameLayout(this).apply { clipChildren = false; clipToPadding = false }
+        kv = KeyboardView(this, this)
+        column.addView(bar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        column.addView(trHolder, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        column.addView(content, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        r.addView(bgImage, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        r.addView(column, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        r.setOnApplyWindowInsetsListener { v, insets ->
+            val b = if (Build.VERSION.SDK_INT >= 30) insets.getInsets(WindowInsets.Type.navigationBars()).bottom
+            else @Suppress("DEPRECATION") insets.systemWindowInsetBottom
+            column.setPadding(0, 0, 0, b); insets
+        }
+        root = r
+        applyTheme()
+        showMode("keys")
+        return r
+    }
+
+    private fun applyTheme() {
+        val r = root ?: return
+        theme = KbTheme.current(this)
+        bar.theme = theme; kv.theme = theme
+        bar.emojiFace = Glass.emojiTypeface(this)
+        bar.showSuggestions = prefs.getBoolean(Prefs.SUGG, true)
+        kv.showPreview = prefs.getBoolean(Prefs.POPUP, true)
+        kv.showHints = prefs.getBoolean(Prefs.HINTS, true)
+        val liquidBlur = theme.liquid && setWindowBlur(prefs.getBoolean(Prefs.REAL_BLUR, true))
+        if (!theme.liquid) setWindowBlur(false)
+        // Liquid floats: rounded top corners on the whole keyboard
+        val radius = if (theme.liquid) 28f * resources.displayMetrics.density else 0f
+        r.outlineProvider = object : android.view.ViewOutlineProvider() {
+            override fun getOutline(v: View, o: android.graphics.Outline) { o.setRoundRect(0, 0, v.width, v.height + radius.toInt(), radius) }
+        }
+        r.clipToOutline = theme.liquid
+        if (theme.liquid) {
+            if (liquidBlur) { bgImage.setImageDrawable(null); bgImage.visibility = View.GONE; r.setBackgroundColor(0) }
+            else {
+                val w = resources.displayMetrics.widthPixels
+                bgImage.setImageBitmap(Glass.background(this, w, (w * 0.75f).toInt(), theme.dark))
+                bgImage.visibility = View.VISIBLE; r.setBackgroundColor(0)
+            }
+            column.setBackgroundColor(theme.bg)
+        } else if (theme.glass) {
+            val w = resources.displayMetrics.widthPixels
+            bgImage.setImageBitmap(Glass.background(this, w, (w * 0.75f).toInt(), theme.dark))
+            bgImage.visibility = View.VISIBLE
+            r.setBackgroundColor(0xFF2A2A40.toInt())
+            column.setBackgroundColor(theme.bg)
+        } else {
+            bgImage.setImageDrawable(null); bgImage.visibility = View.GONE
+            r.setBackgroundColor(theme.bg); column.background = null
+        }
+        if (trOn) buildTrBar()
+    }
+
+    /** Real blur of whatever is behind the keyboard window (Android 12+, only when the phone has it switched on). */
+    private fun setWindowBlur(on: Boolean): Boolean {
+        if (Build.VERSION.SDK_INT < 31) return false
+        val w = window?.window ?: return false
+        val wm = getSystemService(android.view.WindowManager::class.java)
+        val ok = on && wm?.isCrossWindowBlurEnabled == true
+        runCatching { w.setBackgroundBlurRadius(if (ok) (36 * resources.displayMetrics.density).toInt() else 0) }
+        return ok
+    }
+
+    private fun panelHeight(): Int {
+        val w = resources.displayMetrics.widthPixels
+        return (vScale(this, w) * Layouts.TOTAL_H).toInt()
+    }
+
+    private fun showMode(m: String) {
+        mode = m
+        content.removeAllViews()
+        val lp = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, panelHeight())
+        when (m) {
+            "emoji" -> content.addView(EmojiPanel(this, theme, Glass.emojiTypeface(this), recentEmoji(),
+                { e -> commit(e); pushRecent(e) }, { showMode("keys") }, { deleteBack() }), lp)
+            "clip" -> content.addView(ClipPanel(this, theme, clips) { t -> commit(t); showMode("keys") }, lp)
+            "qs" -> content.addView(QuickSettingsPanel(this, theme, {
+                applyTheme(); rebuildLayout(); showMode("qs"); sounds.play('k')
+            }, { openSettings() }), lp)
+            "more" -> content.addView(MorePanel(this, theme, Tools.bar(prefs), { runTool(it, fromPanel = true) }) { ids ->
+                Tools.setBar(prefs, ids); refreshToolbar()
+            }, lp)
+            else -> { mode = "keys"; content.addView(kv, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)) }
+        }
+        refreshToolbar()
+    }
+
+    private fun refreshToolbar() {
+        if (root == null) return
+        bar.tools = Tools.bar(prefs).mapNotNull { Tools.get(it) } + Tools.MORE
+        bar.activeIds = buildSet {
+            if (mode == "qs") add("settings"); if (mode == "clip") add("clip"); if (mode == "emoji") add("emoji"); if (mode == "more") add("more")
+            if (trOn) add("translate"); if (incognito || autoIncognito) add("incognito")
+        }
+    }
+
+    // ---------------------------------------------------------------- lifecycle
+    override fun onStartInputView(info: EditorInfo, restarting: Boolean) {
+        super.onStartInputView(info, restarting)
+        if (root == null) return
+        langs = Prefs.enabledLangs(prefs)
+        if (lang !in langs) lang = langs.first()
+        val cls = info.inputType and InputType.TYPE_MASK_CLASS
+        val variation = info.inputType and InputType.TYPE_MASK_VARIATION
+        val password = cls == InputType.TYPE_CLASS_TEXT && variation in setOf(InputType.TYPE_TEXT_VARIATION_PASSWORD,
+            InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD, InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD)
+        autoIncognito = password || (info.imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING) != 0
+        field = when {
+            cls == InputType.TYPE_CLASS_TEXT && (variation == InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS || variation == InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS) -> "email"
+            cls == InputType.TYPE_CLASS_TEXT && variation == InputType.TYPE_TEXT_VARIATION_URI -> "url"
+            else -> "text"
+        }
+        noCorrect = field != "text" || password || (info.inputType and InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS) != 0
+        page = if (cls == InputType.TYPE_CLASS_NUMBER || cls == InputType.TYPE_CLASS_PHONE || cls == InputType.TYPE_CLASS_DATETIME) 1 else 0
+        val action = info.imeOptions and EditorInfo.IME_MASK_ACTION
+        val noAction = (info.imeOptions and EditorInfo.IME_FLAG_NO_ENTER_ACTION) != 0
+        kv.enterIcon = when {
+            noAction -> R.drawable.ic_enter
+            action == EditorInfo.IME_ACTION_SEARCH -> R.drawable.ic_search
+            action == EditorInfo.IME_ACTION_SEND || action == EditorInfo.IME_ACTION_GO -> R.drawable.ic_send
+            else -> R.drawable.ic_enter
+        }
+        if (!restarting) { trOn = false; trBuf.clear(); trHolder.removeAllViews(); trBar = null }
+        lastCorrection = null; lastAutoSpace = false
+        applyTheme()
+        shift = 0
+        showMode("keys")
+        updateShiftAuto(); rebuildLayout(); updateSuggestions()
+    }
+
+    override fun onFinishInputView(finishingInput: Boolean) {
+        super.onFinishInputView(finishingInput)
+        dicts.values.forEach { it.save() }
+    }
+
+    override fun onUpdateSelection(os: Int, oe: Int, ns: Int, ne: Int, cs: Int, ce: Int) {
+        super.onUpdateSelection(os, oe, ns, ne, cs, ce)
+        selStart = ns; selEnd = ne
+        if (trOn) return
+        main.removeCallbacks(selRefresh); main.postDelayed(selRefresh, 30)
+    }
+    private val selRefresh = Runnable { updateShiftAuto(); updateSuggestions() }
+
+    // ---------------------------------------------------------------- text helpers
+    /** Email and web-address fields always get the Latin layout. */
+    private val layoutLang get() = if (field != "text" && lang == "ar") (langs.firstOrNull { it != "ar" } ?: "en") else lang
+    private val isLatin get() = layoutLang != "ar"
+    private fun password(): Boolean {
+        val t = currentInputEditorInfo?.inputType ?: return false
+        val v = t and InputType.TYPE_MASK_VARIATION
+        return (t and InputType.TYPE_MASK_CLASS) == InputType.TYPE_CLASS_TEXT && v in setOf(InputType.TYPE_TEXT_VARIATION_PASSWORD,
+            InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD, InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD)
+    }
+
+    private fun learning() = !(incognito || autoIncognito)
+
+    private fun textBefore(n: Int): String =
+        if (trOn) trBuf.toString().takeLast(n) else currentInputConnection?.getTextBeforeCursor(n, 0)?.toString() ?: ""
+
+    private fun isWordChar(c: Char) = c.isLetter() || c == '\'' || c == '’' || c in 'ً'..'ْ'
+
+    private fun currentWord(): String = textBefore(48).takeLastWhile { isWordChar(it) }.trimStart('\'', '’')
+
+    private fun previousWord(): String? {
+        val t = textBefore(96).dropLastWhile { isWordChar(it) }
+        val before = t.dropLastWhile { it == ' ' }
+        if (before.length == t.length && t.isNotEmpty()) return null // punctuation right before
+        if (before.isNotEmpty() && !isWordChar(before.last())) return null
+        return before.takeLastWhile { isWordChar(it) }.ifEmpty { null }
+    }
+
+    private fun commit(s: String) {
+        if (trOn) { trBuf.append(s); refreshTr() } else currentInputConnection?.commitText(s, 1)
+    }
+
+    private fun replaceBefore(len: Int, s: String) {
+        if (trOn) { trBuf.setLength(maxOf(0, trBuf.length - len)); trBuf.append(s); refreshTr(); return }
+        currentInputConnection?.let { it.beginBatchEdit(); it.deleteSurroundingText(len, 0); it.commitText(s, 1); it.endBatchEdit() }
+    }
+
+    private fun deleteBack() {
+        if (trOn) {
+            if (trBuf.isNotEmpty()) { val cp = trBuf.codePointBefore(trBuf.length); trBuf.setLength(trBuf.length - Character.charCount(cp)) }
+            refreshTr(); return
+        }
+        val ic = currentInputConnection ?: return
+        if (!ic.getSelectedText(0).isNullOrEmpty()) ic.commitText("", 1) else sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL)
+    }
+
+    private fun rebuildLayout() {
+        if (root == null) return
+        kv.rows = Layouts.build(layoutLang, page, shift > 0 && isLatin, !prefs.getBoolean(Prefs.SWIPE, true), enterKey, field)
+        kv.shiftState = if (isLatin) shift else 0
+    }
+
+    private fun updateShiftAuto() {
+        if (!isLatin || page != 0 || shift == 2 || root == null) return
+        val want = if (trOn) trBuf.isEmpty() || trBuf.trimEnd().lastOrNull()?.let { it in ".!?" } == true && trBuf.endsWith(" ")
+        else (currentInputConnection?.getCursorCapsMode(currentInputEditorInfo?.inputType ?: 0) ?: 0) != 0
+        val ns = if (want) 1 else 0
+        if (ns != shift) { shift = ns; rebuildLayout() }
+    }
+
+    // ---------------------------------------------------------------- suggestions
+    private fun updateSuggestions() {
+        if (root == null) return
+        val d = dict(lang)
+        val corr = lastCorrection
+        bar.undoWord = if (lastDeleted != null) "تراجع"
+            else if (corr != null && textBefore(corr.second.length + 1) == corr.second + " ") corr.first else null
+        val cw = currentWord()
+        if (taps.size > cw.length) while (taps.size > cw.length) taps.removeAt(taps.size - 1)
+        else if (taps.size < cw.length) taps.clear()
+        if (!bar.showSuggestions) return
+        if (field == "email" && !trOn) {
+            // username typed, no @ yet → offer the common mail domains
+            val tail = textBefore(64).takeLastWhile { !it.isWhitespace() }
+            bar.suggestions = if (tail.isNotEmpty() && '@' !in tail) listOf("@yahoo.com", "@gmail.com", "@hotmail.com") else listOf("", "", "")
+            return
+        }
+        // Fields marked "no suggestions" (browser/search bars) still get word suggestions; only auto-correct is off there.
+        if (password() && !trOn) { bar.suggestions = listOf("", "", ""); return }
+        val w = currentWord(); val prev = previousWord()
+        val kw = emojiFor(lang)
+        val list: List<String>
+        if (w.isEmpty()) {
+            // Nothing typed yet: what usually comes next, then your most used words, plus your most used emoji.
+            val p = d.predictions(prev, 2).toMutableList()
+            if (p.size < 2) p += d.topWords(2 - p.size, p)
+            // after a word like "حب" or "love", its emoji; otherwise your most used emoji
+            val emoji = prev?.let { kw.find(it).firstOrNull() } ?: topEmoji().firstOrNull() ?: "😂"
+            list = listOf(p.getOrElse(1) { "" }, p.getOrElse(0) { "" }, emoji)
+        } else {
+            val c = d.candidates(w, prev, 3)
+            val original = recentCorrections[w]
+            val emoji = kw.find(w).firstOrNull()
+            val sc = correctionFor(w, prev)
+            list = when {
+                // the middle is always what space will write
+                original == null && sc != null && sc != w -> listOf("\"$w\"", sc, emoji ?: c.firstOrNull { it != sc && it != w } ?: "")
+                // back on a word the keyboard corrected: offer what you originally typed, in the middle
+                original != null -> listOf(c.firstOrNull { it != w && it != original } ?: "", "\"$original\"", emoji ?: w)
+                c.isEmpty() -> listOf("", w, emoji ?: "")
+                c[0] != w && c.none { it == w } && d.correction(w, prev) == null -> listOf("\"$w\"", c[0], emoji ?: c.getOrElse(1) { "" })
+                else -> listOf(c.getOrElse(1) { "" }, c[0], emoji ?: c.getOrElse(2) { "" })
+            }
+        }
+        bar.suggestions = list
+    }
+
+    override fun onSuggestion(index: Int, word: String) {
+        if (word.isBlank()) return
+        sounds.play('k')
+        val verbatim = word.length > 2 && word.startsWith("\"") && word.endsWith("\"")
+        val w = if (verbatim) word.substring(1, word.length - 1) else word
+        val isEmoji = Character.isSurrogate(w[0]) || Character.getType(w.codePointAt(0)) == Character.OTHER_SYMBOL.toInt()
+        if (isEmoji) {
+            // emoji after a word: keep the word, put a space before the emoji when needed
+            if (textBefore(1).let { it.isNotEmpty() && isWordChar(it[0]) }) commit(" ")
+            commit(w); pushRecent(w); updateSuggestions(); return
+        }
+        if (field == "email" && w.startsWith("@")) { commit(w); updateSuggestions(); return }
+        val cur = currentWord(); val prev = previousWord()
+        val spaceAfter = !trOn && currentInputConnection?.getTextAfterCursor(1, 0)?.startsWith(" ") == true
+        replaceBefore(cur.length, if (spaceAfter) w else "$w ")
+        if (spaceAfter) currentInputConnection?.let { ic -> ic.commitText("", 1); sendDownUpKeyEvents(KeyEvent.KEYCODE_DPAD_RIGHT) }
+        recentCorrections.remove(cur)
+        taps.clear(); lastDeleted = null
+        if (learning()) dict(lang).learn(w, prev, if (verbatim) 2 else 1)
+        lastCorrection = null; lastAutoSpace = true
+        updateShiftAuto(); updateSuggestions()
+    }
+
+    override fun onUndoCorrection() {
+        lastDeleted?.let { commit(it); lastDeleted = null; taps.clear(); updateSuggestions(); return }
+        val c = lastCorrection ?: return
+        replaceBefore(c.second.length + 1, c.first)
+        if (learning()) dict(lang).learn(c.first, null, 2)
+        recentCorrections.remove(c.second)
+        lastCorrection = null; updateSuggestions()
+    }
+
+    override fun onToggleSuggestions() {
+        prefs.edit().putBoolean(Prefs.SUGG, !bar.showSuggestions).apply()
+        bar.showSuggestions = !bar.showSuggestions
+        updateSuggestions()
+    }
+
+    /** What space would turn [w] into: touch-aware first, then spelling edits. */
+    private fun correctionFor(w: String, prev: String?): String? {
+        if (page != 0 || noCorrect || !prefs.getBoolean(Prefs.AUTOCORRECT, true)) return null
+        val d = dict(lang)
+        if (taps.size == w.length && taps.isNotEmpty()) d.spatialCorrection(w, taps, prev)?.let { return it }
+        return d.correction(w, prev)
+    }
+
+    override fun onTapOptions(options: List<Pair<String, Float>>) { pendingTap = options }
+
+    private fun autocorrectCurrent() {
+        val w = currentWord()
+        if (w.isEmpty()) return
+        val d = dict(lang); val prev = previousWord()
+        val c = correctionFor(w, prev)
+        taps.clear()
+        if (c != null && c != w) {
+            replaceBefore(w.length, c)
+            lastCorrection = w to c
+            recentCorrections[c] = w
+            if (learning()) d.learn(c, prev)
+        } else {
+            lastCorrection = null
+            if (learning()) d.learn(w, prev)
+        }
+    }
+
+    // ---------------------------------------------------------------- keys
+    override fun onKeyDown(k: Key) {
+        sounds.play(when (k.type) { KT.BACK -> 'd'; KT.SPACE -> 's'; else -> 'k' })
+        if (prefs.getBoolean(Prefs.HAPTIC, false)) kv.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+    }
+
+    override fun onKey(k: Key, text: String?) {
+        val wasAutoSpace = lastAutoSpace
+        lastAutoSpace = false
+        lastDeleted = null
+        val tap = pendingTap; pendingTap = null
+        when (k.type) {
+            KT.CHAR -> {
+                val out = text ?: k.out
+                if (out.length == 1 && isWordChar(out[0]) && out !in seps) taps += (if (text == null && tap != null) tap else listOf(out.lowercase() to 0f))
+                else if (out !in seps) taps.clear()
+                if (out in seps) {
+                    if (wasAutoSpace && textBefore(1) == " ") { replaceBefore(1, "$out "); lastCorrection = null }
+                    else { autocorrectCurrent(); commit(out); if (lastCorrection != null) lastCorrection = null }
+                } else {
+                    lastCorrection = null
+                    commit(out)
+                }
+                if (shift == 1 && isLatin) { shift = 0; rebuildLayout() }
+            }
+            KT.SPACE -> {
+                val now = SystemClock.uptimeMillis()
+                val before = textBefore(2)
+                if (now - lastSpaceTime < 450 && before.length == 2 && before[1] == ' ' && isWordChar(before[0])) {
+                    replaceBefore(1, ". "); lastCorrection = null
+                } else {
+                    autocorrectCurrent(); commit(" ")
+                }
+                lastSpaceTime = now
+                if (page != 0 && !isNumberField()) { page = 0; rebuildLayout() }
+            }
+            KT.BACK -> {
+                val c = lastCorrection
+                if (c != null && textBefore(c.second.length + 1) == c.second + " ") onUndoCorrection() else { lastCorrection = null; deleteBack() }
+            }
+            KT.ENTER -> onEnter()
+            KT.SHIFT -> { shift = if (shift == 0) 1 else 0; rebuildLayout(); return }
+            KT.SYM -> { page = if (page == 0) 1 else 0; rebuildLayout() }
+            KT.PAGE -> { page = if (page == 1) 2 else 1; rebuildLayout() }
+            KT.EMOJI -> showMode("emoji")
+            KT.GLOBE -> switchLang(1)
+            KT.SPACER -> {}
+        }
+        updateShiftAuto()
+        updateSuggestions()
+    }
+
+    private fun isNumberField(): Boolean {
+        val cls = (currentInputEditorInfo?.inputType ?: 0) and InputType.TYPE_MASK_CLASS
+        return cls == InputType.TYPE_CLASS_NUMBER || cls == InputType.TYPE_CLASS_PHONE
+    }
+
+    override fun onBackRepeat(count: Int) {
+        lastCorrection = null
+        if (count > 14) deleteWordBack() else deleteBack()
+        sounds.play('d')
+    }
+
+    /** Length of the last [n] words (with the spaces/punctuation after them) at the end of [t]. */
+    private fun tailWords(t: String, n: Int): Int {
+        var i = t.length
+        repeat(n) {
+            while (i > 0 && t[i - 1].isWhitespace()) i--
+            if (i > 0 && !isWordChar(t[i - 1])) { while (i > 0 && !isWordChar(t[i - 1]) && !t[i - 1].isWhitespace()) i-- }
+            else while (i > 0 && isWordChar(t[i - 1])) i--
+        }
+        return t.length - i
+    }
+
+    private fun deleteWordBack() {
+        val t = textBefore(64)
+        val n = tailWords(t, 1).coerceAtLeast(1)
+        if (trOn) { trBuf.setLength(maxOf(0, trBuf.length - n)); refreshTr() } else currentInputConnection?.deleteSurroundingText(n, 0)
+    }
+
+    private var selAnchor = -1
+    private var selLen = 0
+    private var selText = ""
+    private var selStart = 0; private var selEnd = 0
+
+    override fun onBackSelect(words: Int) {
+        sounds.play('d')
+        if (trOn) { selText = trBuf.toString(); selAnchor = words; return }
+        val ic = currentInputConnection ?: return
+        if (selAnchor < 0) { selAnchor = selEnd; selText = ic.getTextBeforeCursor(3000, 0)?.toString() ?: "" }
+        val len = tailWords(selText, words)
+        selLen = len
+        ic.setSelection(selAnchor - len, selAnchor)
+    }
+
+    override fun onBackSelectDone(cancel: Boolean) {
+        if (trOn) {
+            if (!cancel && selAnchor > 0) { val n = tailWords(trBuf.toString(), selAnchor); lastDeleted = trBuf.takeLast(n).toString(); trBuf.setLength(trBuf.length - n); refreshTr() }
+            selAnchor = -1; return
+        }
+        val ic = currentInputConnection
+        if (ic != null && selAnchor >= 0) {
+            if (cancel) ic.setSelection(selAnchor, selAnchor)
+            else { lastDeleted = selText.takeLast(selLen).ifEmpty { null }; ic.commitText("", 1) }
+        }
+        taps.clear()
+        selAnchor = -1; lastCorrection = null
+        updateSuggestions()
+    }
+
+    override fun onSpaceSwipe(dir: Int) = switchLang(dir)
+
+    override fun onCursorMove(dir: Int) {
+        if (trOn) return
+        lastCorrection = null
+        sendDownUpKeyEvents(if (dir < 0) KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_RIGHT)
+    }
+
+    override fun onShiftDouble() { if (isLatin) { shift = 2; rebuildLayout() } }
+
+    private fun switchLang(dir: Int) {
+        if (langs.size < 2) return
+        val i = (langs.indexOf(lang) + dir + langs.size) % langs.size
+        lang = langs[i]
+        prefs.edit().putString(Prefs.LANG, lang).apply()
+        dict(lang); page = 0; shift = 0
+        if (trTo == lang) trTo = langs.firstOrNull { it != lang } ?: "en"
+        kv.animateChange(dir) { rebuildLayout() }
+        updateShiftAuto(); updateSuggestions()
+        if (trOn) { buildTrBar(); refreshTr() }
+    }
+
+    private fun onEnter() {
+        if (trOn) { sendTranslation(); return }
+        val info = currentInputEditorInfo ?: return
+        val ic = currentInputConnection ?: return
+        val action = info.imeOptions and EditorInfo.IME_MASK_ACTION
+        if ((info.imeOptions and EditorInfo.IME_FLAG_NO_ENTER_ACTION) != 0 || action == EditorInfo.IME_ACTION_NONE || action == EditorInfo.IME_ACTION_UNSPECIFIED)
+            sendKeyChar('\n')
+        else ic.performEditorAction(action)
+    }
+
+    // ---------------------------------------------------------------- toolbar
+    override fun onTool(id: String) = runTool(id, fromPanel = false)
+
+    /** Runs a toolbar / ⋯ panel action. */
+    private fun runTool(id: String, fromPanel: Boolean) {
+        sounds.play('k')
+        val ic = currentInputConnection
+        fun key(code: Int, meta: Int = 0) {
+            val t = SystemClock.uptimeMillis()
+            ic?.sendKeyEvent(KeyEvent(t, t, KeyEvent.ACTION_DOWN, code, 0, meta))
+            ic?.sendKeyEvent(KeyEvent(t, t, KeyEvent.ACTION_UP, code, 0, meta))
+        }
+        val ctrl = KeyEvent.META_CTRL_ON or KeyEvent.META_CTRL_LEFT_ON
+        when (id) {
+            "settings" -> showMode(if (mode == "qs") "keys" else "qs")
+            "clip" -> showMode(if (mode == "clip") "keys" else "clip")
+            "emoji" -> showMode(if (mode == "emoji") "keys" else "emoji")
+            "more" -> showMode(if (mode == "more") "keys" else "more")
+            "translate" -> {
+                trOn = !trOn; trBuf.clear()
+                if (trOn) { if (trTo == lang) trTo = langs.firstOrNull { it != lang } ?: "en"; buildTrBar(); refreshTr() }
+                else { trHolder.removeAllViews(); trBar = null }
+                if (mode != "keys") showMode("keys")
+                shift = 0; updateShiftAuto(); rebuildLayout(); updateSuggestions()
+            }
+            "incognito" -> {
+                incognito = !incognito
+                Toast.makeText(this, if (incognito) "وضع التخفي شغال: مفيش تعلّم ولا حفظ في الحافظة" else "وضع التخفي اتقفل", Toast.LENGTH_SHORT).show()
+            }
+            "switch" -> getSystemService(InputMethodManager::class.java)?.showInputMethodPicker()
+            "select_all" -> ic?.performContextMenuAction(android.R.id.selectAll)
+            "copy" -> { ic?.performContextMenuAction(android.R.id.copy); if (fromPanel) showMode("keys") }
+            "cut" -> { ic?.performContextMenuAction(android.R.id.cut); if (fromPanel) showMode("keys") }
+            "paste" -> { ic?.performContextMenuAction(android.R.id.paste); if (fromPanel) showMode("keys") }
+            "home" -> key(KeyEvent.KEYCODE_MOVE_HOME)
+            "end" -> key(KeyEvent.KEYCODE_MOVE_END)
+            "left" -> key(KeyEvent.KEYCODE_DPAD_LEFT)
+            "right" -> key(KeyEvent.KEYCODE_DPAD_RIGHT)
+            "undo" -> key(KeyEvent.KEYCODE_Z, ctrl)
+            "redo" -> key(KeyEvent.KEYCODE_Y, ctrl)
+            "theme" -> {
+                val order = listOf("light", "dark", "glass", "liquid")
+                val cur = KbTheme.current(this).name
+                prefs.edit().putString(Prefs.THEME, order[(order.indexOf(cur) + 1) % order.size]).apply()
+                applyTheme(); rebuildLayout(); showMode(mode)
+            }
+            "app_settings" -> openSettings()
+            "hide" -> requestHideSelf(0)
+        }
+        refreshToolbar()
+        updateSuggestions()
+    }
+
+    private fun openSettings() {
+        startActivity(Intent(this, SettingsActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        requestHideSelf(0)
+    }
+
+    // ---------------------------------------------------------------- translation
+    private fun buildTrBar() {
+        trHolder.removeAllViews()
+        trBar = TranslateBar(this, theme, {
+            val opts = langs.filter { it != lang }.ifEmpty { Prefs.ALL_LANGS.filter { it != lang } }
+            trTo = opts[(opts.indexOf(trTo) + 1) % opts.size]
+            prefs.edit().putString(Prefs.TR_TO, trTo).apply()
+            buildTrBar(); refreshTr()
+        }, { sendTranslation() })
+        trBar!!.langs.text = "${Prefs.LANG_AR_NAMES[lang]}  ←  ${Prefs.LANG_AR_NAMES[trTo]} ▾"
+        trHolder.addView(trBar)
+    }
+
+    private fun refreshTr() {
+        val b = trBar ?: return
+        b.src.text = trBuf
+        val text = trBuf.toString().trim()
+        val seq = ++trSeq
+        if (text.isEmpty()) { b.dst.text = ""; b.status.text = ""; return }
+        b.status.text = "بيترجم…"
+        main.postDelayed({
+            if (seq != trSeq) return@postDelayed
+            Translate.translate(lang, trTo, text) { res, needsModel ->
+                if (seq != trSeq) return@translate
+                b.dst.text = res ?: ""
+                b.status.text = when {
+                    res != null -> ""
+                    needsModel -> "محتاج نت أول مرة علشان ينزّل اللغة"
+                    else -> "الترجمة مش شغالة دلوقتي"
+                }
+            }
+        }, 300)
+    }
+
+    private fun sendTranslation() {
+        val out = trBar?.dst?.text?.toString().orEmpty()
+        if (out.isEmpty()) return
+        currentInputConnection?.commitText(out, 1)
+        trBuf.clear(); refreshTr()
+        updateShiftAuto(); updateSuggestions()
+    }
+
+    // ---------------------------------------------------------------- emoji
+    private fun recentEmoji(): List<String> = prefs.getString("recent_emoji", "")!!.split('\u0001').filter { it.isNotEmpty() }
+
+    /** Emoji ordered by how often you use them (recent ones break ties). */
+    private fun topEmoji(): List<String> {
+        val counts = prefs.getString("emoji_counts", "")!!.split('\u0001').mapNotNull {
+            val i = it.lastIndexOf(':'); if (i > 0) it.substring(0, i) to (it.substring(i + 1).toIntOrNull() ?: 0) else null
+        }.toMap()
+        val recent = recentEmoji()
+        return (counts.keys + recent).distinct().sortedWith(compareByDescending<String> { counts[it] ?: 0 }.thenBy { recent.indexOf(it).let { i -> if (i < 0) 999 else i } })
+    }
+
+    private fun pushRecent(e: String) {
+        if (learning()) {
+            val counts = prefs.getString("emoji_counts", "")!!.split('\u0001').filter { it.isNotEmpty() }.associate {
+                val i = it.lastIndexOf(':'); it.substring(0, i) to (it.substring(i + 1).toIntOrNull() ?: 0)
+            }.toMutableMap()
+            counts[e] = (counts[e] ?: 0) + 1
+            prefs.edit().putString("emoji_counts", counts.entries.sortedByDescending { it.value }.take(60).joinToString("\u0001") { "${it.key}:${it.value}" }).apply()
+        }
+        val l = (listOf(e) + recentEmoji().filter { it != e }).take(32)
+        prefs.edit().putString("recent_emoji", l.joinToString("\u0001")).apply()
+    }
+}
