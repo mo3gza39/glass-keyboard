@@ -107,20 +107,21 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
     }
 
     override fun onDraw(c: Canvas) {
-        val u = v
         // Long-press on space: the letters disappear while the finger moves the cursor.
         val hide = touches.values.any { it.cursor }
         drawKeys(c, hide)
         if (hide) return
         touches.values.forEach { t ->
             val p = t.popup
-            if (p != null) drawPopup(c, t, p, u)
-            else if (showPreview && t.key.type == KT.CHAR && !t.key.num && !t.key.fn) drawPreview(c, t.key, u)
+            if (p != null) drawPopup(c, t, p)
+            else if (showPreview && t.key.type == KT.CHAR && !t.key.num && !t.key.fn) drawPreview(c, t.key)
         }
     }
 
+    // Sizes (text, icons, radii, strokes) use the horizontal unit so they never outgrow a key's fixed
+    // width; only row height/spacing follows the user's keyboard-height setting (vScale/`v`).
     private fun drawKeys(c: Canvas, hideLabels: Boolean) {
-        val u = v
+        val u = u
         val radius = 15f * u
         linePaint.strokeWidth = max(1f, 1.2f * u * 2)
         linePaint.color = theme.line
@@ -234,7 +235,8 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
         }
     }
 
-    private fun drawPreview(c: Canvas, k: Key, u: Float) {
+    private fun drawPreview(c: Canvas, k: Key) {
+        val u = u
         val w = k.width * 1.25f; val hh = k.height * 1.15f
         val l = min(max(2f, k.cx - w / 2), width - w - 2f); val t = k.y - hh - k.height * 0.12f
         rect.set(l, t, l + w, t + hh)
@@ -245,7 +247,8 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
         c.drawText(label, rect.centerX(), rect.centerY() + hh * 0.2f, text)
     }
 
-    private fun drawPopup(c: Canvas, t: Touch, p: List<String>, u: Float) {
+    private fun drawPopup(c: Canvas, t: Touch, p: List<String>) {
+        val u = u
         rect.set(t.popX, t.popY, t.popX + t.cellW * p.size, t.popY + t.cellH)
         keyPaint.color = 0x40000000; c.drawRoundRect(RectF(rect.left, rect.top + 4 * u, rect.right, rect.bottom + 4 * u), 18 * u, 18 * u, keyPaint)
         keyPaint.color = theme.pop; c.drawRoundRect(rect, 18 * u, 18 * u, keyPaint)

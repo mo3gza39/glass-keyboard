@@ -57,7 +57,11 @@ class BarView(ctx: Context, private val cb: Callback) : View(ctx) {
     var incognito: Boolean = false; set(v) { field = v; invalidate() }
     private val glassesIcon by lazy { context.getDrawable(R.drawable.ic_incognito)!!.mutate() }
 
+    // `u` (height-scaled) sizes the bar's own height, following the keyboard-height setting.
+    // `hu` (fixed, horizontal) sizes everything else (icons, text, radii, margins) so nothing
+    // outgrows the screen width or looks tiny/huge as the height setting changes.
     private val u get() = vScale(context, width)
+    private val hu get() = width / Layouts.U_W
     private val p = Paint(Paint.ANTI_ALIAS_FLAG)
     private val tp = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
     private val bold = Fonts.w(700)
@@ -74,22 +78,22 @@ class BarView(ctx: Context, private val cb: Callback) : View(ctx) {
     private fun icon(id: Int) = icons.getOrPut(id) { context.getDrawable(id)!!.mutate() }
 
     override fun onDraw(c: Canvas) {
-        val u = u
+        val u = u; val hu = hu
         p.color = theme.bar
         if (theme.liquid) {
             // floating capsule toolbar
-            r.set(18f * u, 12f * u, width - 18f * u, TOOL_H * u - 8f * u)
+            r.set(18f * hu, 12f * u, width - 18f * hu, TOOL_H * u - 8f * u)
             c.drawRoundRect(r, r.height() / 2, r.height() / 2, p)
         } else c.drawRect(0f, 0f, width.toFloat(), TOOL_H * u, p)
         val n = tools.size
-        val slot = width / n.toFloat(); val sz = 58f * u
+        val slot = width / n.toFloat(); val sz = 58f * hu
         for (i in 0 until n) {
             val cx = slot * i + slot / 2; val cy = TOOL_H * u / 2
             val on = tools[i].id in activeIds
             if (on) {
                 p.color = theme.acc
-                r.set(cx - 50 * u, cy - 42 * u, cx + 50 * u, cy + 42 * u)
-                c.drawRoundRect(r, 20 * u, 20 * u, p)
+                r.set(cx - 50 * hu, cy - 42 * hu, cx + 50 * hu, cy + 42 * hu)
+                c.drawRoundRect(r, 20 * hu, 20 * hu, p)
             }
             val d = icon(tools[i].icon)
             d.setTint(if (on) (if (theme.glass || theme.liquid) theme.popSelFg else theme.bar) else theme.fg)
@@ -98,45 +102,48 @@ class BarView(ctx: Context, private val cb: Callback) : View(ctx) {
         }
         if (!showSuggestions) return
         val top = TOOL_H * u
+        val bandH = SUGG_H * u
+        val pad = minOf(14f * hu, bandH * 0.22f)
 
         val undo = undoWord
         if (undo != null && !incognito) {
-            tp.typeface = bold; tp.textSize = 40f * u; tp.color = theme.fg
+            tp.typeface = bold; tp.textSize = 40f * hu; tp.color = theme.fg
             val label = "↶  $undo"
-            val tw = tp.measureText(label) + 80 * u
-            r.set(width / 2f - tw / 2, top + 14 * u, width / 2f + tw / 2, top + SUGG_H * u - 14 * u)
+            val tw = tp.measureText(label) + 80 * hu
+            r.set(width / 2f - tw / 2, top + pad, width / 2f + tw / 2, top + bandH - pad)
             c.saveLayerAlpha(null, (255 * pop.coerceIn(0f, 1f)).toInt())
             val sc = 0.6f + 0.4f * pop; c.scale(sc, sc, r.centerX(), r.centerY())
             p.color = theme.pill(); c.drawRoundRect(r, r.height() / 2, r.height() / 2, p)
-            p.style = Paint.Style.STROKE; p.strokeWidth = 2.5f * u; p.color = theme.hint; c.drawRoundRect(r, r.height() / 2, r.height() / 2, p); p.style = Paint.Style.FILL
-            c.drawText(label, width / 2f, r.centerY() + 14 * u, tp)
+            p.style = Paint.Style.STROKE; p.strokeWidth = 2.5f * hu; p.color = theme.hint; c.drawRoundRect(r, r.height() / 2, r.height() / 2, p); p.style = Paint.Style.FILL
+            c.drawText(label, width / 2f, r.centerY() + 14 * hu, tp)
             c.restore()
             return
         }
-        if (theme.glass && theme.dark) tp.setShadowLayer(4f * u, 0f, 1.5f * u, 0x55000000) else tp.clearShadowLayer()
-        if (incognito) { drawIncognitoStrip(c, top, u); return }
+        if (theme.glass && theme.dark) tp.setShadowLayer(4f * hu, 0f, 1.5f * hu, 0x55000000) else tp.clearShadowLayer()
+        if (incognito) { drawIncognitoStrip(c, top, bandH, hu); return }
         val offer = clipOffer
         if (offer != null) {
-            val left = 24f * u; val right = width - 24f * u
-            r.set(left, top + 14 * u, right, top + SUGG_H * u - 14 * u)
+            val left = 24f * hu; val right = width - 24f * hu
+            r.set(left, top + pad, right, top + bandH - pad)
             c.saveLayerAlpha(null, (255 * pop.coerceIn(0f, 1f)).toInt())
             p.color = theme.pill(); c.drawRoundRect(r, r.height() / 2, r.height() / 2, p)
             val ic = icon(R.drawable.ic_clipboard); ic.setTint(theme.fg)
-            val isz = 44f * u; val ix = r.right - 30f * u - isz
+            val isz = 44f * hu; val ix = r.right - 30f * hu - isz
             ic.setBounds(ix.toInt(), (r.centerY() - isz / 2).toInt(), (ix + isz).toInt(), (r.centerY() + isz / 2).toInt()); ic.draw(c)
-            tp.typeface = bold; tp.textSize = 38f * u; tp.color = theme.fg; tp.textAlign = Paint.Align.RIGHT
+            tp.typeface = bold; tp.textSize = 38f * hu; tp.color = theme.fg; tp.textAlign = Paint.Align.RIGHT
             var label = offer.replace('\n', ' ').trim()
-            val maxW = ix - r.left - 50f * u
+            val maxW = ix - r.left - 50f * hu
             if (tp.measureText(label) > maxW) { while (label.length > 1 && tp.measureText("$label…") > maxW) label = label.dropLast(1); label = "$label…" }
-            c.drawText(label, ix - 20f * u, r.centerY() + 13 * u, tp)
+            c.drawText(label, ix - 20f * hu, r.centerY() + 13 * hu, tp)
             tp.textAlign = Paint.Align.CENTER
             c.restore()
             return
         }
-        val area0 = 24f * u; val sw = (width - area0 * 2) / 3f
+        val area0 = 24f * hu; val sw = (width - area0 * 2) / 3f
+        val cy = top + bandH / 2
         // faint dividers between the three suggestions
-        p.color = theme.hint; p.alpha = 70; p.strokeWidth = maxOf(1f, 2f * u)
-        val dTop = top + SUGG_H * u * 0.3f; val dBot = top + SUGG_H * u * 0.7f
+        p.color = theme.hint; p.alpha = 70; p.strokeWidth = maxOf(1f, 2f * hu)
+        val dTop = top + bandH * 0.3f; val dBot = top + bandH * 0.7f
         for (i in 1..2) { val x = area0 + sw * i; c.drawLine(x, dTop, x, dBot, p) }
         p.alpha = 255
         tp.typeface = bold
@@ -145,21 +152,22 @@ class BarView(ctx: Context, private val cb: Callback) : View(ctx) {
             val cx = area0 + sw * i + sw / 2
             val emoji = s.codePointAt(0).let { Character.getType(it) == Character.OTHER_SYMBOL.toInt() || Character.isSurrogate(s[0]) }
             tp.typeface = if (emoji && emojiFace != null) emojiFace else bold
-            tp.textSize = (if (emoji) 50f else 46f) * u
+            tp.textSize = (if (emoji) 50f else 46f) * hu
             tp.color = theme.fg
             var label = s
-            while (tp.measureText(label) > sw - 20 * u && label.length > 2) label = label.dropLast(2) + "…"
-            c.drawText(label, cx, top + SUGG_H * u / 2 + 16 * u, tp)
+            while (tp.measureText(label) > sw - 20 * hu && label.length > 2) label = label.dropLast(2) + "…"
+            c.drawText(label, cx, cy + 16 * hu, tp)
         }
     }
 
     private fun KbTheme.pill() = if (glass) 0x29FFFFFF else if (dark) 0xFF2A2A2E.toInt() else 0xFFD0D0D0.toInt()
 
     /** Incognito: two suggestion slots, and the last slot always reminds you it's on (tap to turn it off). */
-    private fun drawIncognitoStrip(c: Canvas, top: Float, u: Float) {
+    private fun drawIncognitoStrip(c: Canvas, top: Float, bandH: Float, u: Float) {
         val area0 = 24f * u; val sw = (width - area0 * 2) / 3f
+        val cy = top + bandH / 2
         p.color = theme.hint; p.alpha = 70; p.strokeWidth = maxOf(1f, 2f * u)
-        val dTop = top + SUGG_H * u * 0.3f; val dBot = top + SUGG_H * u * 0.7f
+        val dTop = top + bandH * 0.3f; val dBot = top + bandH * 0.7f
         for (i in 1..2) { val x = area0 + sw * i; c.drawLine(x, dTop, x, dBot, p) }
         p.alpha = 255
         tp.typeface = bold
@@ -172,10 +180,10 @@ class BarView(ctx: Context, private val cb: Callback) : View(ctx) {
             tp.color = theme.fg
             var label = s
             while (tp.measureText(label) > sw - 20 * u && label.length > 2) label = label.dropLast(2) + "…"
-            c.drawText(label, cx, top + SUGG_H * u / 2 + 16 * u, tp)
+            c.drawText(label, cx, cy + 16 * u, tp)
         }
         // reserved last slot: glasses + "تخفي"
-        val rcx = area0 + sw * 2 + sw / 2; val cy = top + SUGG_H * u / 2
+        val rcx = area0 + sw * 2 + sw / 2
         tp.typeface = bold; tp.textSize = 38f * u; tp.color = theme.incogAccent()
         val label = "تخفي"
         val tw = tp.measureText(label)
@@ -195,18 +203,18 @@ class BarView(ctx: Context, private val cb: Callback) : View(ctx) {
         when (e.action) {
             MotionEvent.ACTION_DOWN -> { downX = e.x; downY = e.y }
             MotionEvent.ACTION_UP -> {
-                val u = u
+                val u = u; val hu = hu
                 if (downY < TOOL_H * u) { tools.getOrNull((downX / (width / tools.size.toFloat())).toInt())?.let { cb.onTool(it.id) }; return true }
                 if (!showSuggestions) return true
                 if (incognito) {
-                    val area0 = 24f * u; val sw = (width - area0 * 2) / 3f
+                    val area0 = 24f * hu; val sw = (width - area0 * 2) / 3f
                     val i = ((downX - area0) / sw).toInt()
                     if (i == 2) cb.onTool("incognito") else suggestions.getOrNull(i)?.let { cb.onSuggestion(i, it) }
                     return true
                 }
                 if (undoWord != null) { cb.onUndoCorrection(); return true }
                 if (clipOffer != null) { cb.onClipOffer(); return true }
-                val area0 = 24f * u
+                val area0 = 24f * hu
                 val i = ((downX - area0) / ((width - area0 * 2) / 3f)).toInt()
                 suggestions.getOrNull(i)?.let { cb.onSuggestion(i, it) }
             }

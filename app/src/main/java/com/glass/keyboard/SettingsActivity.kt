@@ -253,9 +253,9 @@ class SettingsActivity : Activity() {
     private fun header() {
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(4), dp(8), dp(4), dp(8)) }
         val icon = FrameLayout(this).apply {
-            background = round(Color.parseColor("#0E1014"), dp(16).toFloat())
-            addView(ImageView(this@SettingsActivity).apply { setImageResource(R.drawable.ic_brand_mark); scaleType = ImageView.ScaleType.FIT_CENTER },
-                FrameLayout.LayoutParams(dp(40), dp(40), Gravity.CENTER))
+            background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(Color.rgb(123, 92, 255), Color.rgb(75, 107, 216), Color.rgb(24, 196, 181))).apply { cornerRadius = dp(16).toFloat() }
+            addView(ImageView(this@SettingsActivity).apply { setImageResource(R.drawable.ic_launcher_fg); scaleType = ImageView.ScaleType.CENTER_CROP },
+                FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         }
         row.addView(icon, LinearLayout.LayoutParams(dp(56), dp(56)))
         val texts = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(14), 0, dp(14), 0) }
