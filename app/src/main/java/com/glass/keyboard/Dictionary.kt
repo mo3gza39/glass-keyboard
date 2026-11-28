@@ -7,7 +7,7 @@ import java.text.Normalizer
 /**
  * Lens, the prediction engine.
  *
- * Word list for one language (frequency 1..250, merged with the user's SwiftKey vocabulary),
+ * Word list for one language (frequency 1..250, from public subtitle frequency lists),
  * plus what the keyboard learns while typing: word counts and which word follows which.
  */
 class Dictionary(val lang: String, private val dir: File, private val open: () -> java.io.InputStream) {
