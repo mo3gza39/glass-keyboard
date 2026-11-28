@@ -26,6 +26,7 @@ object Tools {
         Tool("theme", R.drawable.ic_theme, "غيّر الثيم"),
         Tool("app_settings", R.drawable.ic_sliders, "كل الإعدادات"),
         Tool("hide", R.drawable.ic_hide, "إخفاء الكيبورد"),
+        Tool("toggle_sugg", R.drawable.ic_chevron, "إخفاء/إظهار شريط الاقتراحات"),
     )
     val MORE = Tool("more", R.drawable.ic_more, "المزيد")
     val DEFAULT = listOf("settings", "clip", "translate", "incognito", "emoji", "switch")

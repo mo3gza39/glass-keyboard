@@ -36,11 +36,8 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
     var enterIcon = R.drawable.ic_enter; set(v) { field = v; invalidate() }
     var showPreview = true
     var showHints = true; set(v) { field = v; invalidate() }
-    /** Incognito: smudge every letter so someone looking over your shoulder can't read the keys. */
-    var blurLabels = false
-        set(v) { if (field == v) return; field = v
-            setLayerType(if (v) LAYER_TYPE_SOFTWARE else LAYER_TYPE_NONE, null); invalidate() }
-    private val blurFilter = android.graphics.BlurMaskFilter(1f, android.graphics.BlurMaskFilter.Blur.NORMAL)
+    /** Incognito: a gentle purple tint on the keys, letters stay fully readable. */
+    var incognitoTint = false; set(v) { field = v; invalidate() }
     private val regular = Fonts.w(400)
 
     private val u get() = width / Layouts.U_W
@@ -118,7 +115,7 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
         touches.values.forEach { t ->
             val p = t.popup
             if (p != null) drawPopup(c, t, p, u)
-            else if (showPreview && !blurLabels && t.key.type == KT.CHAR && !t.key.num && !t.key.fn) drawPreview(c, t.key, u)
+            else if (showPreview && t.key.type == KT.CHAR && !t.key.num && !t.key.fn) drawPreview(c, t.key, u)
         }
     }
 
@@ -133,6 +130,7 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
             rect.set(k.x, k.y, k.x + k.width, k.y + k.height)
             var col = if (k.fn) theme.fn else theme.key
             if (k in pressed && !hideLabels) col = if (theme.dark) blend(col, 0x33FFFFFF) else blend(col, 0x1A000000)
+            if (incognitoTint) col = blend(col, if (theme.dark) 0x1A9B7BFF else 0x149B7BFF)
             if (theme.glass) drawGlassKey(c, k, radius, u, k in pressed && !hideLabels)
             else if (theme.liquid) {
                 val rr = 22f * u
@@ -142,7 +140,6 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
             else { keyPaint.color = col; c.drawRoundRect(rect, radius, radius, keyPaint) }
         }
         if (theme.glass && theme.dark) text.setShadowLayer(4f * u, 0f, 1.5f * u, 0x55000000) else text.clearShadowLayer()
-        text.maskFilter = if (blurLabels) android.graphics.BlurMaskFilter(maxOf(2f, u * 7f), android.graphics.BlurMaskFilter.Blur.NORMAL) else null
         val layer = labelAlpha < 255
         if (layer) c.saveLayerAlpha(null, labelAlpha)
         for (r in rows) for (k in r.keys) {
@@ -150,7 +147,6 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
             if (!hideLabels || k.type == KT.SPACE) drawKeyFace(c, k, u)
         }
         if (layer) c.restore()
-        text.maskFilter = null
     }
 
     /** Glass key: frosted fill with a soft top sheen, a light rim brighter at the top, and a faint shadow. */

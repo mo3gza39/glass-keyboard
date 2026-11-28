@@ -238,9 +238,14 @@ class SettingsActivity : Activity() {
             infoRow("الترجمة", "Google ML Kit على الجهاز")
             infoRow("بيانات الإيموجي", "Unicode · unicode-emoji-json (MIT)")
             infoRow("الخصوصية", "مفيش أي حاجة بتتبعت برّه الموبايل. النت بيستخدم بس لتنزيل لغات الترجمة.")
-            add(TextView(this@SettingsActivity).apply {
-                text = "Created by saeed & claude"; textSize = 14f; setTextColor(muted); typeface = semi
-                gravity = Gravity.CENTER; textDirection = View.TEXT_DIRECTION_LTR; setPadding(dp(16), dp(18), dp(16), dp(18))
+            add(LinearLayout(this@SettingsActivity).apply {
+                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER; layoutDirection = View.LAYOUT_DIRECTION_LTR
+                setPadding(dp(16), dp(18), dp(16), dp(18))
+                addView(ImageView(this@SettingsActivity).apply { setImageResource(R.drawable.ic_brand_mark) }, LinearLayout.LayoutParams(dp(20), dp(20)))
+                addView(TextView(this@SettingsActivity).apply {
+                    text = "Created by saeed & claude"; textSize = 14f; setTextColor(muted); typeface = semi
+                    setPadding(dp(8), 0, 0, 0)
+                })
             })
         }
     }
@@ -248,9 +253,9 @@ class SettingsActivity : Activity() {
     private fun header() {
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(4), dp(8), dp(4), dp(8)) }
         val icon = FrameLayout(this).apply {
-            background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(Color.rgb(123, 92, 255), Color.rgb(75, 107, 216), Color.rgb(24, 196, 181))).apply { cornerRadius = dp(16).toFloat() }
-            addView(ImageView(this@SettingsActivity).apply { setImageResource(R.drawable.ic_launcher_fg); scaleType = ImageView.ScaleType.CENTER_CROP },
-                FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+            background = round(Color.parseColor("#0E1014"), dp(16).toFloat())
+            addView(ImageView(this@SettingsActivity).apply { setImageResource(R.drawable.ic_brand_mark); scaleType = ImageView.ScaleType.FIT_CENTER },
+                FrameLayout.LayoutParams(dp(40), dp(40), Gravity.CENTER))
         }
         row.addView(icon, LinearLayout.LayoutParams(dp(56), dp(56)))
         val texts = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(14), 0, dp(14), 0) }

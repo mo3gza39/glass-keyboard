@@ -71,7 +71,7 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
 
     private fun refreshClipOffer() {
         val c = clips.items.firstOrNull()
-        clipOffer = if (c != null && c.text != clipDone && System.currentTimeMillis() - c.time < 120_000 && !password()) c.text else null
+        clipOffer = if (c != null && c.text != clipDone && System.currentTimeMillis() - c.time < 120_000 && !password() && !incognito && !autoIncognito) c.text else null
     }
 
     override fun onClipOffer() {
@@ -156,7 +156,8 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
         bar.showSuggestions = prefs.getBoolean(Prefs.SUGG, true)
         kv.showPreview = prefs.getBoolean(Prefs.POPUP, true)
         kv.showHints = prefs.getBoolean(Prefs.HINTS, true)
-        kv.blurLabels = incognito || autoIncognito
+        kv.incognitoTint = incognito || autoIncognito
+        bar.incognito = incognito || autoIncognito
         val liquidBlur = theme.liquid && setWindowBlur(prefs.getBoolean(Prefs.REAL_BLUR, true))
         if (!theme.liquid) setWindowBlur(false)
         // Liquid floats: rounded top corners on the whole keyboard
@@ -620,9 +621,12 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
             }
             "incognito" -> {
                 incognito = !incognito
-                kv.blurLabels = incognito || autoIncognito
+                kv.incognitoTint = incognito || autoIncognito
+                bar.incognito = incognito || autoIncognito
+                refreshClipOffer()
                 Toast.makeText(this, if (incognito) "وضع التخفي شغال: مفيش تعلّم ولا حفظ في الحافظة" else "وضع التخفي اتقفل", Toast.LENGTH_SHORT).show()
             }
+            "toggle_sugg" -> onToggleSuggestions()
             "switch" -> getSystemService(InputMethodManager::class.java)?.showInputMethodPicker()
             "select_all" -> ic?.performContextMenuAction(android.R.id.selectAll)
             "copy" -> { ic?.performContextMenuAction(android.R.id.copy); if (fromPanel) showMode("keys") }
