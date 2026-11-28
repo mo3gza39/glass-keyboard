@@ -19,6 +19,7 @@ object Prefs {
     const val AUTOCORRECT = "autocorrect"
     const val HINTS = "key_hints"      // small symbols on the keys
     const val REAL_BLUR = "real_blur"  // Liquid: blur what is behind the keyboard (Android 12+, when the phone allows it)
+    const val HEIGHT = "height_scale"  // keyboard height, 70..140 (percent)
 
     val ALL_LANGS = listOf("ar", "en", "fr", "es", "de")
     val LANG_NAMES = mapOf("ar" to "العربية", "en" to "English", "fr" to "Français", "es" to "Español", "de" to "Deutsch")

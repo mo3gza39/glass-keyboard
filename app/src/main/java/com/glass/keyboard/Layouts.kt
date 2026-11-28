@@ -138,9 +138,10 @@ object Layouts {
     }
 }
 
-/** Vertical unit: same as the horizontal one, but capped so the keyboard never takes more than ~42% of the screen height (landscape). */
+/** Vertical unit: the horizontal unit times the user's height setting, capped so the keyboard never eats the screen. */
 fun vScale(ctx: android.content.Context, width: Int): Float {
     val u = width / Layouts.U_W
-    val cap = ctx.resources.displayMetrics.heightPixels * 0.42f / Layouts.TOTAL_H
-    return minOf(u, cap)
+    val scale = Prefs.of(ctx).getInt(Prefs.HEIGHT, 100).coerceIn(70, 140) / 100f
+    val cap = ctx.resources.displayMetrics.heightPixels * 0.55f / Layouts.TOTAL_H
+    return minOf(u * scale, cap)
 }

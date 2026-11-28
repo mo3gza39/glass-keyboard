@@ -156,6 +156,7 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
         bar.showSuggestions = prefs.getBoolean(Prefs.SUGG, true)
         kv.showPreview = prefs.getBoolean(Prefs.POPUP, true)
         kv.showHints = prefs.getBoolean(Prefs.HINTS, true)
+        kv.blurLabels = incognito || autoIncognito
         val liquidBlur = theme.liquid && setWindowBlur(prefs.getBoolean(Prefs.REAL_BLUR, true))
         if (!theme.liquid) setWindowBlur(false)
         // Liquid floats: rounded top corners on the whole keyboard
@@ -619,6 +620,7 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
             }
             "incognito" -> {
                 incognito = !incognito
+                kv.blurLabels = incognito || autoIncognito
                 Toast.makeText(this, if (incognito) "وضع التخفي شغال: مفيش تعلّم ولا حفظ في الحافظة" else "وضع التخفي اتقفل", Toast.LENGTH_SHORT).show()
             }
             "switch" -> getSystemService(InputMethodManager::class.java)?.showInputMethodPicker()
