@@ -1,22 +1,43 @@
+<div align="center">
+
 # Glass Keyboard
 
-Personal Android keyboard (Arabic, English, French, Spanish, German).
+كيبورد أندرويد شخصي: عربي · English · Français · Español · Deutsch
 
-- SwiftKey-measured layout with number row, long-press symbol strips and key preview
-- Suggestions, touch-aware auto-correct (learns from typing), emoji by name
-- On-device translation (Google ML Kit) that works in any app
-- Clipboard history (7 days, pinning), incognito mode, customizable toolbar
-- Themes: auto / light / dark / glass / liquid, iOS & Modern key sounds, custom emoji fonts
+<img src="docs/liquid.png" alt="ثيم Liquid بالليل وبالنهار" width="760">
 
-## Build
+</div>
 
-Requires JDK 17+ and the Android SDK (platform 35, build-tools 35).
+| زجاجي بالليل | فاتح بالعربي |
+|---|---|
+| <img src="docs/glass-night.jpg" alt="الثيم الزجاجي بالليل" width="380"> | <img src="docs/light-arabic.jpg" alt="الثيم الفاتح بالعربي" width="380"> |
+
+## المميزات
+
+- **مقاسات SwiftKey**: الزراير والمسافات والصف بتاع الأرقام متقاسين بالبكسل، مع شريط الضغط المطوّل ومعاينة الحرف
+- **تصحيح ذكي**: بيحسب مكان صباعك بالظبط على الزرار، وبيتعلم كلماتك، وبيحترم العامية المصرية (كيفك، هقولك، بيكتبوا)
+- **اقتراحات**: كلماتك الأكتر استخدامًا قبل ما تكتب، والكلمة اللي بعدها، وإيموجي من اسمه (ضحك ← 😂)
+- **ترجمة جوه الكيبورد** بين الخمس لغات، من غير نت بعد أول تنزيل، وبتشتغل في أي تطبيق
+- **حافظة** بتحفظ أسبوع مع التثبيت، و**وضع تخفي**
+- **شريط أدوات بتختار أزراره** من صفحة المزيد
+- **ثيمات**: تلقائي، فاتح، غامق، زجاجي، Liquid، وكلها بتمشي مع الوضع الليلي
+- **أصوات** iOS و Modern، و**خطوط إيموجي** تتنزل من الإعدادات
+- تحريك المؤشر بالضغط المطوّل على المسافة، وتحديد الكلام بالسحب على زرار المسح
+
+## التنزيل
+
+آخر نسخة في صفحة [Releases](../../releases).
+
+## البناء
+
+محتاج JDK 17 و Android SDK (platform 35).
 
 ```
-echo "sdk.dir=/path/to/android-sdk" > local.properties
-gradle assembleRelease
+./gradlew assembleRelease
 ```
 
-The APK is written to `app/build/outputs/apk/release/app-release.apk`.
+الـ APK بيطلع في `app/build/outputs/apk/release/`. ولما ترفع tag زي `v1.2`، GitHub بيبني الـ APK ويعمل release لوحده.
 
-Created by saeed & claude
+---
+
+<div align="center">Created by saeed & claude</div>

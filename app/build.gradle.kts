@@ -9,16 +9,25 @@ android {
         applicationId = "com.glass.keyboard"
         minSdk = 28
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 2
+        versionName = "1.1"
         ndk { abiFilters += listOf("arm64-v8a") }
+    }
+    signingConfigs {
+        // One fixed key so every build (local or GitHub) installs over the previous one.
+        create("glass") {
+            storeFile = file("glass.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
     }
     buildTypes {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName("glass")
         }
     }
     androidResources { noCompress += listOf("txt", "json") }
