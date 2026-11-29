@@ -84,16 +84,16 @@ class ClipStore(ctx: Context) {
         runCatching { file.writeText(a.toString()) }
     }
 
-    fun ageLabel(c: Clip): String {
-        if (c.pinned) return "مثبّت"
+    fun ageLabel(ctx: Context, c: Clip): String {
+        if (c.pinned) return L.t(ctx, "مثبّت")
         val m = (System.currentTimeMillis() - c.time) / 60000
         val left = 7 - (m / 1440)
         return when {
-            m < 1 -> "دلوقتي"
-            m < 60 -> "من $m دقيقة"
-            m < 1440 -> "من ${m / 60} ساعة"
-            left <= 1 -> "بيتمسح بكرة"
-            else -> "من ${m / 1440} يوم"
+            m < 1 -> L.t(ctx, "دلوقتي")
+            m < 60 -> L.f(ctx, "من {0} دقيقة", m)
+            m < 1440 -> L.f(ctx, "من {0} ساعة", m / 60)
+            left <= 1 -> L.t(ctx, "بيتمسح بكرة")
+            else -> L.f(ctx, "من {0} يوم", m / 1440)
         }
     }
 }

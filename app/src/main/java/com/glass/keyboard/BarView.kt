@@ -144,7 +144,7 @@ class BarView(ctx: Context, private val cb: Callback) : View(ctx) {
         if (theme.glass && theme.dark) tp.setShadowLayer(4f * hu, 0f, 1.5f * hu, 0x55000000) else tp.clearShadowLayer()
         if (incognito) { drawIncognitoStrip(c, top, bandH, hu); return }
         val otp = otpOffer
-        val offer = if (otp != null) "رمز التحقق: $otp" else clipOffer
+        val offer = if (otp != null) L.f(context, "رمز التحقق: {0}", otp) else clipOffer
         if (offer != null) {
             val left = 24f * hu; val right = width - 24f * hu
             r.set(left, top + pad, right, top + bandH - pad)
@@ -221,7 +221,7 @@ class BarView(ctx: Context, private val cb: Callback) : View(ctx) {
         // reserved last slot: glasses + "تخفي"
         val rcx = area0 + sw * 2 + sw / 2
         tp.typeface = bold; tp.textSize = 38f * u; tp.color = theme.incogAccent()
-        val label = "تخفي"
+        val label = L.t(context, "تخفي")
         val tw = tp.measureText(label)
         val isz = 40f * u; val gap = 8f * u
         val totalW = isz + gap + tw

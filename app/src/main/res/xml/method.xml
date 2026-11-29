@@ -4,4 +4,7 @@
     android:supportsSwitchingToNextInputMethod="true">
     <subtype android:label="العربية" android:imeSubtypeLocale="ar" android:imeSubtypeMode="keyboard" />
     <subtype android:label="English" android:imeSubtypeLocale="en_US" android:imeSubtypeMode="keyboard" />
+    <subtype android:label="Français" android:imeSubtypeLocale="fr" android:imeSubtypeMode="keyboard" />
+    <subtype android:label="Español" android:imeSubtypeLocale="es" android:imeSubtypeMode="keyboard" />
+    <subtype android:label="Deutsch" android:imeSubtypeLocale="de" android:imeSubtypeMode="keyboard" />
 </input-method>

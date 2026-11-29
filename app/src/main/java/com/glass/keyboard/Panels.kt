@@ -27,7 +27,7 @@ fun roundBg(color: Int, radius: Float, stroke: Int = 0, strokeW: Int = 0) = Grad
 }
 
 fun Context.pill(text: String, t: KbTheme, on: Boolean = false, click: () -> Unit): TextView = TextView(this).apply {
-    this.text = text; textSize = 14f; gravity = Gravity.CENTER
+    this.text = L.t(this@pill, text); textSize = 14f; gravity = Gravity.CENTER
     setTextColor(if (on) (if (t.glass) t.popSelFg else t.bar) else t.fg)
     background = roundBg(if (on) t.acc else t.key, dp(9f), t.line, if (t.glass) 2 else 0)
     setPadding(dp(12f).toInt(), dp(7f).toInt(), dp(12f).toInt(), dp(7f).toInt())
@@ -42,16 +42,22 @@ class EmojiPanel(ctx: Context, t: KbTheme, face: Typeface?, recent: List<String>
         orientation = VERTICAL
         val groups = JSONArray(ctx.assets.open("emoji.json").bufferedReader().readText())
         val titles = mapOf("smileys_emotion" to "😀", "people_body" to "👋", "animals_nature" to "🐻", "food_drink" to "🍔",
-            "travel_places" to "🚗", "activities" to "⚽", "objects" to "💡", "symbols" to "❤️", "flags" to "🏳️")
-        val names = mapOf("smileys_emotion" to "وشوش ومشاعر", "people_body" to "ناس", "animals_nature" to "حيوانات وطبيعة", "food_drink" to "أكل وشرب",
-            "travel_places" to "سفر وأماكن", "activities" to "أنشطة", "objects" to "حاجات", "symbols" to "رموز", "flags" to "أعلام")
+            "travel_places" to "🚗", "activities" to "⚽", "objects" to "💡", "symbols" to "🔣", "flags" to "🏳️")
+        val names = mapOf("smileys_emotion" to L.t(context, "وشوش ومشاعر"), "people_body" to L.t(context, "ناس"), "animals_nature" to L.t(context, "حيوانات وطبيعة"), "food_drink" to L.t(context, "أكل وشرب"),
+            "travel_places" to L.t(context, "سفر وأماكن"), "activities" to L.t(context, "أنشطة"), "objects" to L.t(context, "حاجات"), "symbols" to L.t(context, "رموز"), "flags" to L.t(context, "أعلام"))
         val items = ArrayList<Item>(); val starts = ArrayList<Pair<String, Int>>()
-        if (recent.isNotEmpty()) { starts += "🕘" to items.size; items += Item.H("الأكتر استخدامًا"); recent.forEach { items += Item.E(it) } }
+        if (recent.isNotEmpty()) { starts += "🕘" to items.size; items += Item.H(L.t(context, "الأكتر استخدامًا")); recent.forEach { items += Item.E(it) } }
         for (i in 0 until groups.length()) {
             val g = groups.getJSONObject(i); val n = g.getString("n")
             starts += (titles[n] ?: "•") to items.size
             items += Item.H(names[n] ?: n)
-            val a = g.getJSONArray("e"); for (j in 0 until a.length()) items += Item.E(a.getString(j))
+            val a = g.getJSONArray("e")
+            for (j in 0 until a.length()) {
+                val e = a.getString(j)
+                // hearts live inside the smileys family, so ❤️ jumps to where they start, right after 😀
+                if (n == "smileys_emotion" && e == "💌") starts += "❤️" to items.size
+                items += Item.E(e)
+            }
         }
         val cols = 8
         val rv = RecyclerView(ctx)
@@ -110,18 +116,18 @@ class EmojiPanel(ctx: Context, t: KbTheme, face: Typeface?, recent: List<String>
 /** Clipboard history list. */
 @SuppressLint("ViewConstructor")
 class ClipPanel(ctx: Context, t: KbTheme, store: ClipStore, onPick: (String) -> Unit) : ScrollView(ctx) {
-    private val list = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; layoutDirection = LAYOUT_DIRECTION_RTL }
+    private val list = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; layoutDirection = L.dir(context) }
     init {
         addView(list, LayoutParams(MATCH, WRAP))
         val pad = ctx.dp(10f).toInt()
         list.setPadding(pad, pad / 2, pad, pad)
         fun rebuild() {
             list.removeAllViews()
-            list.addView(TextView(ctx).apply { text = "الحافظة · النص بيفضل أسبوع · اضغط مطوّل علشان تثبّت"; textSize = 12f; setTextColor(t.hint); setPadding(4, 4, 4, pad / 2) })
+            list.addView(TextView(ctx).apply { text = L.t(context, "الحافظة · النص بيفضل أسبوع · اضغط مطوّل علشان تثبّت"); textSize = 12f; setTextColor(t.hint); setPadding(4, 4, 4, pad / 2) })
             store.purge()
             val items = store.sorted()
             if (items.isEmpty()) list.addView(TextView(ctx).apply {
-                text = "انسخ أي نص وهيظهر هنا"; textSize = 15f; setTextColor(t.hint); gravity = Gravity.CENTER; setPadding(0, pad * 4, 0, 0)
+                text = L.t(context, "انسخ أي نص وهيظهر هنا"); textSize = 15f; setTextColor(t.hint); gravity = Gravity.CENTER; setPadding(0, pad * 4, 0, 0)
             })
             items.forEach { c ->
                 val row = LinearLayout(ctx).apply {
@@ -133,7 +139,7 @@ class ClipPanel(ctx: Context, t: KbTheme, store: ClipStore, onPick: (String) -> 
                     text = (if (c.pinned) "📌 " else "") + c.text; textSize = 15f; setTextColor(t.fg); maxLines = 3; ellipsize = TextUtils.TruncateAt.END
                     textDirection = TEXT_DIRECTION_FIRST_STRONG
                 }, LinearLayout.LayoutParams(0, WRAP, 1f))
-                row.addView(TextView(ctx).apply { text = store.ageLabel(c); textSize = 11f; setTextColor(t.hint); setPadding(pad / 2, 0, pad / 2, 0) })
+                row.addView(TextView(ctx).apply { text = store.ageLabel(ctx, c); textSize = 11f; setTextColor(t.hint); setPadding(pad / 2, 0, pad / 2, 0) })
                 row.addView(TextView(ctx).apply {
                     text = "✕"; textSize = 15f; setTextColor(t.hint); setPadding(pad / 2, 0, pad / 2, 0)
                     setOnClickListener { store.remove(c); rebuild() }
@@ -152,7 +158,7 @@ class ClipPanel(ctx: Context, t: KbTheme, store: ClipStore, onPick: (String) -> 
 class QuickSettingsPanel(ctx: Context, t: KbTheme, onChanged: () -> Unit, openAll: () -> Unit) : ScrollView(ctx) {
     init {
         val p = Prefs.of(ctx)
-        val col = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; layoutDirection = LAYOUT_DIRECTION_RTL }
+        val col = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; layoutDirection = L.dir(context) }
         val pad = ctx.dp(12f).toInt(); col.setPadding(pad, pad / 2, pad, pad)
         addView(col, LayoutParams(MATCH, WRAP))
         fun section(title: String, note: String?, opts: List<Pair<String, Boolean>>, pick: (Int) -> Unit) {
@@ -165,17 +171,17 @@ class QuickSettingsPanel(ctx: Context, t: KbTheme, onChanged: () -> Unit, openAl
             if (note != null) col.addView(TextView(ctx).apply { text = note; textSize = 11f; setTextColor(t.hint); setPadding(0, pad / 4, 0, 0) })
         }
         val swipe = p.getBoolean(Prefs.SWIPE, true)
-        section("السحب على المسافة لتغيير اللغة", "لو شغال، زرار 🌐 بيختفي. لو مقفول، الزرار بيظهر.",
-            listOf("شغال" to swipe, "مقفول" to !swipe)) { p.edit().putBoolean(Prefs.SWIPE, it == 0).apply(); onChanged() }
+        section(L.t(context, "السحب على المسافة لتغيير اللغة"), L.t(context, "لو شغال، زرار 🌐 بيختفي. لو مقفول، الزرار بيظهر."),
+            listOf(L.t(context, "شغال") to swipe, L.t(context, "مقفول") to !swipe)) { p.edit().putBoolean(Prefs.SWIPE, it == 0).apply(); onChanged() }
         val snd = p.getString(Prefs.SOUND, "ios")
-        section("صوت الضغط", null, listOf("iOS" to (snd == "ios"), "Modern" to (snd == "modern"), "بدون" to (snd == "off"))) {
+        section(L.t(context, "صوت الضغط"), null, listOf("iOS" to (snd == "ios"), "Modern" to (snd == "modern"), L.t(context, "بدون") to (snd == "off"))) {
             p.edit().putString(Prefs.SOUND, listOf("ios", "modern", "off")[it]).apply(); onChanged()
         }
         val th = p.getString(Prefs.THEME, "auto")
-        section("الثيم", null, listOf("حسب الجهاز" to (th == "auto"), "فاتح" to (th == "light"), "غامق" to (th == "dark"), "زجاجي" to (th == "glass"), "Liquid" to (th == "liquid"))) {
+        section(L.t(context, "الثيم"), null, listOf(L.t(context, "حسب الجهاز") to (th == "auto"), L.t(context, "فاتح") to (th == "light"), L.t(context, "غامق") to (th == "dark"), L.t(context, "زجاجي") to (th == "glass"), "Liquid" to (th == "liquid"))) {
             p.edit().putString(Prefs.THEME, listOf("auto", "light", "dark", "glass", "liquid")[it]).apply(); onChanged()
         }
-        col.addView(ctx.pill("كل الإعدادات ←", t) { openAll() }, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = pad })
+        col.addView(ctx.pill(L.t(context, "كل الإعدادات ←"), t) { openAll() }, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = pad })
     }
 }
 
@@ -206,20 +212,20 @@ class MorePanel(ctx: Context, private val t: KbTheme, barIds: List<String>, priv
                 private val onBarChange: (List<String>) -> Unit) : LinearLayout(ctx) {
     private val bar = barIds.toMutableList()
     private var editing = false
-    private val grid = LinearLayout(ctx).apply { orientation = VERTICAL; layoutDirection = LAYOUT_DIRECTION_RTL; clipChildren = false; clipToPadding = false }
+    private val grid = LinearLayout(ctx).apply { orientation = VERTICAL; layoutDirection = L.dir(context); clipChildren = false; clipToPadding = false }
     private val title = TextView(ctx); private val sub = TextView(ctx)
     private val editBtn: TextView; private val resetBtn: TextView
     private val pad = ctx.dp(10f).toInt()
 
     init {
-        orientation = VERTICAL; layoutDirection = LAYOUT_DIRECTION_RTL
+        orientation = VERTICAL; layoutDirection = L.dir(context)
         val head = LinearLayout(ctx).apply { orientation = HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(pad + pad / 2, pad, pad, pad / 3) }
         val texts = LinearLayout(ctx).apply { orientation = VERTICAL }
         title.apply { textSize = 15f; setTextColor(t.fg); typeface = Fonts.w(600) }
         sub.apply { textSize = 11f; setTextColor(t.hint) }
         texts.addView(title); texts.addView(sub)
         head.addView(texts, LayoutParams(0, WRAP, 1f))
-        resetBtn = ctx.pill("الافتراضي", t) { bar.clear(); bar += Tools.DEFAULT; onBarChange(bar.toList()); render() }.apply { textSize = 12f }
+        resetBtn = ctx.pill(L.t(context, "الافتراضي"), t) { bar.clear(); bar += Tools.DEFAULT; onBarChange(bar.toList()); render() }.apply { textSize = 12f }
         head.addView(resetBtn, LayoutParams(WRAP, WRAP).apply { marginEnd = pad / 2 })
         editBtn = ctx.pill("", t) { editing = !editing; render() }.apply { textSize = 12f }
         head.addView(editBtn)
@@ -229,9 +235,9 @@ class MorePanel(ctx: Context, private val t: KbTheme, barIds: List<String>, priv
     }
 
     private fun render() {
-        title.text = if (editing) "تخصيص الشريط" else "الأدوات"
-        sub.text = if (editing) "اضغط مطوّلاً على أداة في الشريط وحرّكها علشان تغيّر ترتيبها. دوس عليها علشان تشيلها. لحد ${Tools.MAX} أدوات" else "اضغط على أي أداة علشان تستخدمها. اللي في الشريط مش هنا"
-        editBtn.text = if (editing) "تم ✓" else "✎ تخصيص الشريط"
+        title.text = if (editing) L.t(context, "تخصيص الشريط") else L.t(context, "الأدوات")
+        sub.text = if (editing) L.f(context, L.t(context, "اضغط مطوّلاً على أداة في الشريط وحرّكها علشان تغيّر ترتيبها. دوس عليها علشان تشيلها. لحد {0} أدوات"), Tools.MAX) else L.t(context, "اضغط على أي أداة علشان تستخدمها. اللي في الشريط مش هنا")
+        editBtn.text = if (editing) L.t(context, "تم ✓") else L.t(context, "✎ تخصيص الشريط")
         editBtn.background = roundBg(if (editing) t.acc else t.key, context.dp(9f), t.line, if (t.glass) 2 else 0)
         editBtn.setTextColor(if (editing) (if (t.glass) t.popSelFg else t.bar) else t.fg)
         resetBtn.visibility = if (editing) VISIBLE else GONE
@@ -239,16 +245,16 @@ class MorePanel(ctx: Context, private val t: KbTheme, barIds: List<String>, priv
         if (!editing) {
             // what is already on the bar is one tap away there, so it is not repeated here
             val rest = Tools.ALL.filter { it.id !in bar }
-            if (rest.isEmpty()) label("كل الأدوات في الشريط") else addTiles(rest)
+            if (rest.isEmpty()) label(L.t(context, "كل الأدوات في الشريط")) else addTiles(rest)
             return
         }
         // Editing: the tools already on the bar are listed once, on top (tap to remove); only the rest is offered below.
         val chosen = bar.mapNotNull { Tools.get(it) }
-        label("في الشريط (${chosen.size}/${Tools.MAX})")
-        if (chosen.isEmpty()) label("فاضي، اختار من اللي تحت")
+        label(L.f(context, L.t(context, "في الشريط ({0}/{1})"), chosen.size, Tools.MAX))
+        if (chosen.isEmpty()) label(L.t(context, "فاضي، اختار من اللي تحت"))
         addTiles(chosen, reorder = true)
         val rest = Tools.ALL.filter { it.id !in bar }
-        if (rest.isNotEmpty()) { label("أدوات تانية"); addTiles(rest) }
+        if (rest.isNotEmpty()) { label(L.t(context, "أدوات تانية")); addTiles(rest) }
     }
 
     private fun label(s: String) = grid.addView(TextView(context).apply {
@@ -321,7 +327,7 @@ class MorePanel(ctx: Context, private val t: KbTheme, barIds: List<String>, priv
             setImageDrawable(context.getDrawable(tool.icon)!!.mutate().apply { setTint(fgc) })
         }, LayoutParams(context.dp(26f).toInt(), context.dp(26f).toInt()))
         col.addView(TextView(context).apply {
-            text = tool.label; textSize = 11f; setTextColor(fgc); gravity = Gravity.CENTER; maxLines = 1
+            text = L.t(context, tool.label); textSize = 11f; setTextColor(fgc); gravity = Gravity.CENTER; maxLines = 1
             ellipsize = TextUtils.TruncateAt.END; setPadding(pad / 3, pad / 3, pad / 3, 0)
         }, LayoutParams(MATCH, WRAP))
         box.addView(col, FrameLayout.LayoutParams(MATCH, MATCH))
@@ -334,7 +340,7 @@ class MorePanel(ctx: Context, private val t: KbTheme, barIds: List<String>, priv
         box.setOnClickListener {
             if (!editing) { onAction(tool.id); return@setOnClickListener }
             if (pos >= 0) bar.remove(tool.id)
-            else if (bar.size >= Tools.MAX) { android.widget.Toast.makeText(context, "الشريط فيه ${Tools.MAX} أدوات بالفعل. شيل واحدة الأول.", android.widget.Toast.LENGTH_SHORT).show(); return@setOnClickListener }
+            else if (bar.size >= Tools.MAX) { android.widget.Toast.makeText(context, L.f(context, L.t(context, "الشريط فيه {0} أدوات بالفعل. شيل واحدة الأول."), Tools.MAX), android.widget.Toast.LENGTH_SHORT).show(); return@setOnClickListener }
             else bar += tool.id
             onBarChange(bar.toList()); render()
         }
@@ -347,7 +353,7 @@ class MorePanel(ctx: Context, private val t: KbTheme, barIds: List<String>, priv
 class TranslateBar(ctx: Context, val t: KbTheme, onTarget: () -> Unit, onSend: () -> Unit) : LinearLayout(ctx) {
     val langs: TextView; val status: TextView; val src: TextView; val dst: TextView
     init {
-        orientation = VERTICAL; layoutDirection = LAYOUT_DIRECTION_RTL
+        orientation = VERTICAL; layoutDirection = L.dir(context)
         background = roundBg(t.bar, 0f)
         val pad = ctx.dp(8f).toInt(); setPadding(pad, pad / 2, pad, pad)
         val top = LinearLayout(ctx).apply { orientation = HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
@@ -362,7 +368,7 @@ class TranslateBar(ctx: Context, val t: KbTheme, onTarget: () -> Unit, onSend: (
             background = roundBg(t.key, ctx.dp(8f), t.line, if (t.glass) 2 else 0); setPadding(pad, pad / 2, pad, pad / 2)
             textDirection = TEXT_DIRECTION_FIRST_STRONG
         }
-        src = box().apply { hint = "اكتب هنا…"; setHintTextColor(t.hint) }
+        src = box().apply { hint = L.t(context, "اكتب هنا…"); setHintTextColor(t.hint) }
         dst = box()
         boxes.addView(src, LayoutParams(0, WRAP, 1f).apply { marginEnd = pad / 2 })
         boxes.addView(dst, LayoutParams(0, WRAP, 1f).apply { marginEnd = pad / 2 })
@@ -379,12 +385,12 @@ class TranslateBar(ctx: Context, val t: KbTheme, onTarget: () -> Unit, onSend: (
 class SizePanel(ctx: Context, private val t: KbTheme, private val prefs: android.content.SharedPreferences,
                 private val onApply: () -> Unit, private val onDone: () -> Unit) : LinearLayout(ctx) {
     init {
-        orientation = VERTICAL; layoutDirection = LAYOUT_DIRECTION_RTL; gravity = Gravity.CENTER
+        orientation = VERTICAL; layoutDirection = L.dir(context); gravity = Gravity.CENTER
         val pad = ctx.dp(16f).toInt()
         setPadding(pad, pad, pad, pad)
         val cur = prefs.getInt(Prefs.HEIGHT, 100).coerceIn(70, 140)
         val head = LinearLayout(ctx).apply { orientation = HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        head.addView(TextView(ctx).apply { text = "حجم الكيبورد"; textSize = 17f; setTextColor(t.fg); typeface = Fonts.w(600) }, LayoutParams(0, WRAP, 1f))
+        head.addView(TextView(ctx).apply { text = L.t(context, "حجم الكيبورد"); textSize = 17f; setTextColor(t.fg); typeface = Fonts.w(600) }, LayoutParams(0, WRAP, 1f))
         val value = TextView(ctx).apply { text = "$cur%"; textSize = 17f; setTextColor(t.acc); typeface = Fonts.w(700); textDirection = View.TEXT_DIRECTION_LTR }
         head.addView(value)
         addView(head, LayoutParams(MATCH, WRAP))
@@ -401,8 +407,8 @@ class SizePanel(ctx: Context, private val t: KbTheme, private val prefs: android
         }
         addView(seek, LayoutParams(MATCH, WRAP).apply { topMargin = pad; bottomMargin = pad })
         val row = LinearLayout(ctx).apply { orientation = HORIZONTAL; gravity = Gravity.CENTER }
-        row.addView(ctx.pill("رجّع 105%", t) { seek.progress = 105 - 70 }, LayoutParams(WRAP, WRAP).apply { marginEnd = pad })
-        row.addView(ctx.pill("تم ✓", t, on = true) { onDone() })
+        row.addView(ctx.pill(L.t(context, "رجّع 105%"), t) { seek.progress = 105 - 70 }, LayoutParams(WRAP, WRAP).apply { marginEnd = pad })
+        row.addView(ctx.pill(L.t(context, "تم ✓"), t, on = true) { onDone() })
         addView(row)
     }
 }
@@ -428,7 +434,7 @@ class GifPanel(ctx: Context, private val t: KbTheme, private val key: String, st
     }
 
     init {
-        orientation = VERTICAL; layoutDirection = LAYOUT_DIRECTION_RTL
+        orientation = VERTICAL; layoutDirection = L.dir(context)
         val pad = ctx.dp(8f).toInt()
         val chips = LinearLayout(ctx).apply { orientation = HORIZONTAL; setPadding(pad, pad, pad, pad / 2) }
         CATS.forEach { (label, q) -> chips.addView(ctx.pill(label, t) { search(q) }.apply { textSize = 13f }, LayoutParams(WRAP, WRAP).apply { marginEnd = pad / 2 }) }
@@ -443,18 +449,18 @@ class GifPanel(ctx: Context, private val t: KbTheme, private val key: String, st
         addView(body, LayoutParams(MATCH, 0, 1f))
 
         val bottom = LinearLayout(ctx).apply { orientation = HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(pad, pad / 2, pad, pad / 2) }
-        bottom.addView(ctx.pill("أبج", t) { onBack() })
+        bottom.addView(ctx.pill(L.t(context, "أبج"), t) { onBack() })
         bottom.addView(TextView(ctx).apply { text = "Powered by GIPHY"; textSize = 11f; setTextColor(t.hint); gravity = Gravity.CENTER }, LayoutParams(0, WRAP, 1f))
         addView(bottom, LayoutParams(MATCH, WRAP))
 
-        if (key.isBlank()) status.text = "الـGIF مش متفعّل في النسخة دي"
+        if (key.isBlank()) status.text = L.t(context, "الـGIF مش متفعّل في النسخة دي")
         else search(startQuery.orEmpty())
     }
 
     private fun search(q: String) {
         val my = ++seq
         cache[q]?.let { show(it); return }
-        status.text = "بيحمّل…"; status.visibility = VISIBLE
+        status.text = L.t(context, "بيحمّل…"); status.visibility = VISIBLE
         Thread {
             val res = runCatching { GifApi.fetch(key, q, "ar") }
             main.post {
@@ -462,9 +468,9 @@ class GifPanel(ctx: Context, private val t: KbTheme, private val key: String, st
                 res.onSuccess { if (it.isNotEmpty()) cache[q] = it; show(it) }
                 res.onFailure {
                     status.text = when ((it as? GifException)?.reason) {
-                        "key" -> "خدمة الـGIF مش شغالة دلوقتي."
-                        "limit" -> "وصلت للحد المجاني للساعة. جرّب بعد شوية."
-                        else -> "مفيش نت أو الخدمة مش متاحة."
+                        "key" -> L.t(context, "خدمة الـGIF مش شغالة دلوقتي.")
+                        "limit" -> L.t(context, "وصلت للحد المجاني للساعة. جرّب بعد شوية.")
+                        else -> L.t(context, "مفيش نت أو الخدمة مش متاحة.")
                     }
                 }
             }
@@ -475,7 +481,7 @@ class GifPanel(ctx: Context, private val t: KbTheme, private val key: String, st
         items.clear(); items.addAll(list)
         grid.adapter?.notifyDataSetChanged(); grid.scrollToPosition(0)
         status.visibility = if (list.isEmpty()) VISIBLE else GONE
-        if (list.isEmpty()) status.text = "مفيش نتايج"
+        if (list.isEmpty()) status.text = L.t(context, "مفيش نتايج")
     }
 
     private inner class Adapter : RecyclerView.Adapter<RecyclerView.ViewHolder>() {

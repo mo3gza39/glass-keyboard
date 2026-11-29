@@ -162,15 +162,22 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
         column.addView(content, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         r.addView(bgImage, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         r.addView(column, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        r.setOnApplyWindowInsetsListener { v, insets ->
-            val b = if (Build.VERSION.SDK_INT >= 30) insets.getInsets(WindowInsets.Type.navigationBars()).bottom
-            else @Suppress("DEPRECATION") insets.systemWindowInsetBottom
-            column.setPadding(0, 0, 0, b); insets
-        }
+        r.setOnApplyWindowInsetsListener { _, insets -> applyNavInset(insets); insets }
+        r.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(v: View) { v.requestApplyInsets() }
+            override fun onViewDetachedFromWindow(v: View) {}
+        })
         root = r
         applyTheme()
         showMode("keys")
         return r
+    }
+
+    /** Keeps the keys above the navigation bar / gesture line. */
+    private fun applyNavInset(insets: WindowInsets) {
+        val b = if (Build.VERSION.SDK_INT >= 30) insets.getInsets(WindowInsets.Type.navigationBars()).bottom
+        else @Suppress("DEPRECATION") insets.systemWindowInsetBottom
+        if (::column.isInitialized && column.paddingBottom != b) column.setPadding(0, 0, 0, b)
     }
 
     private fun applyTheme() {
@@ -304,6 +311,9 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
         shift = 0
         showMode("keys")
         updateShiftAuto(); rebuildLayout(); updateSuggestions()
+        syncSubtype()
+        // the first show after the keyboard slept: make sure the navigation-bar inset is applied before it is drawn
+        root?.let { r -> r.requestApplyInsets(); r.rootWindowInsets?.let { applyNavInset(it) } }
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
@@ -421,7 +431,7 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
         tokenSugg = emptySet(); restoreAround = false
         val d = dict(lang)
         val corr = lastCorrection
-        bar.undoWord = if (lastDeleted != null) "تراجع"
+        bar.undoWord = if (lastDeleted != null) L.t(this, "تراجع")
             else if (corr != null && textBefore(corr.second.length + 1) == corr.second + " ") corr.first else null
         val cw = currentWord()
         if (taps.size > cw.length) while (taps.size > cw.length) taps.removeAt(taps.size - 1)
@@ -459,11 +469,14 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
         if (earlier != null) restoreAround = true
         if (w.isEmpty() && earlier == null) {
             // Nothing typed yet: what usually comes next, then your most used words, plus your most used emoji.
-            val p = d.predictions(prev, 2, prev2).map { d.extend(it) }.toMutableList()   // habits like "شاء الله" come as one suggestion
-            if (p.size < 2) p += d.topWords(2 - p.size, p)
-            // after a word like "حب" or "love", its emoji; otherwise your most used emoji
-            val emoji = prev?.let { kw.find(it).firstOrNull() } ?: topEmoji().firstOrNull() ?: "😂"
-            list = listOf(p.getOrElse(1) { "" }, p.getOrElse(0) { "" }, emoji)
+            val p = d.predictions(prev, 3, prev2).map { d.extend(it) }.toMutableList()   // habits like "شاء الله" come as one suggestion
+            if (p.size < 3) p += d.topWords(3 - p.size, p)
+            // all three slots are next-word guesses; one becomes an emoji only when the last word has one ("حب" → ❤️)
+            val emoji = prev?.let { kw.find(it).firstOrNull() }
+            // best in the middle, second where the language starts reading (right for Arabic), third (or the emoji) on the other side
+            val third = emoji ?: p.getOrElse(2) { "" }
+            list = if (layoutLang == "ar") listOf(third, p.getOrElse(0) { "" }, p.getOrElse(1) { "" })
+            else listOf(p.getOrElse(1) { "" }, p.getOrElse(0) { "" }, third)
         } else {
             val c = d.candidates(if (earlier != null) full else w, prev, 3, prev2)
             val original = earlier
@@ -493,9 +506,11 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
         if (w in tokenSugg) { acceptToken(w); return }
         val isEmoji = Character.isSurrogate(w[0]) || Character.getType(w.codePointAt(0)) == Character.OTHER_SYMBOL.toInt()
         if (isEmoji) {
-            // emoji after a word: keep the word, put a space before the emoji when needed
-            if (textBefore(1).let { it.isNotEmpty() && isWordChar(it[0]) }) commit(" ")
-            commit(w); pushRecent(w); updateSuggestions(); return
+            // no space typed yet: the emoji takes the word's place; after a space the word stays and the emoji follows it
+            val typed = currentWord()
+            if (typed.isNotEmpty()) { replaceBefore(typed.length, w); taps.clear(); lastCorrection = null }
+            else commit(w)
+            pushRecent(w); updateShiftAuto(); updateSuggestions(); return
         }
         if (field == "email" && w.startsWith("@")) { commit(w); updateSuggestions(); return }
         val cur = currentWord(); val prev = previousWord(); val prev2 = previousWord2()
@@ -509,8 +524,10 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
             updateShiftAuto(); updateSuggestions(); return
         }
         val spaceAfter = !trOn && currentInputConnection?.getTextAfterCursor(1, 0)?.startsWith(" ") == true
-        replaceBefore(cur.length, if (spaceAfter) w else "$w ")
-        if (spaceAfter) currentInputConnection?.let { ic -> ic.commitText("", 1); sendDownUpKeyEvents(KeyEvent.KEYCODE_DPAD_RIGHT) }
+        // Always write "word ". If a space already follows, delete that one: the cursor ends up after the space with no
+        // arrow-key event, which moves the wrong way in right-to-left text and threw the cursor into the middle of the text.
+        replaceBefore(cur.length, "$w ")
+        if (spaceAfter) currentInputConnection?.deleteSurroundingText(0, 1)
         recentCorrections.remove(cur)
         taps.clear(); lastDeleted = null
         if (learning()) {
@@ -709,12 +726,31 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
 
     override fun onShiftDouble() { if (isLatin) { shift = 2; rebuildLayout() } }
 
+    /**
+     * Tells the system which language the keyboard is typing in. The red spell-check underlines come from the phone's
+     * spell checker, which follows the input method's current subtype: left on English while you type Arabic,
+     * every Arabic word is "wrong".
+     */
+    private fun syncSubtype() {
+        runCatching {
+            val imm = getSystemService(InputMethodManager::class.java) ?: return
+            val id = android.content.ComponentName(this, GlassIME::class.java).flattenToShortString()
+            val imi = imm.enabledInputMethodList.firstOrNull { it.id == id } ?: return
+            val want = layoutLang
+            val target = imm.getEnabledInputMethodSubtypeList(imi, true).firstOrNull { it.locale.substringBefore('_') == want } ?: return
+            if (imm.currentInputMethodSubtype?.locale?.substringBefore('_') == want) return
+            if (Build.VERSION.SDK_INT >= 28) switchInputMethod(id, target)
+            else window.window?.attributes?.token?.let { @Suppress("DEPRECATION") imm.setInputMethodAndSubtype(it, id, target) }
+        }
+    }
+
     private fun switchLang(dir: Int) {
         if (langs.size < 2) return
         val i = (langs.indexOf(lang) + dir + langs.size) % langs.size
         lang = langs[i]
         prefs.edit().putString(Prefs.LANG, lang).apply()
         dict(lang); page = 0; shift = 0
+        syncSubtype()
         if (trTo == lang) trTo = langs.firstOrNull { it != lang } ?: "en"
         kv.animateChange(dir) { rebuildLayout() }
         updateShiftAuto(); updateSuggestions()
@@ -763,7 +799,7 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
                 kv.incognitoTint = incognito || autoIncognito
                 bar.incognito = incognito || autoIncognito
                 refreshClipOffer()
-                Toast.makeText(this, if (incognito) "وضع التخفي شغال: مفيش تعلّم ولا حفظ في الحافظة" else "وضع التخفي اتقفل", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, if (incognito) L.t(this, "وضع التخفي شغال: مفيش تعلّم ولا حفظ في الحافظة") else L.t(this, "وضع التخفي اتقفل"), Toast.LENGTH_SHORT).show()
             }
             "toggle_sugg" -> onToggleSuggestions()
             "switch" -> getSystemService(InputMethodManager::class.java)?.showInputMethodPicker()
@@ -792,11 +828,11 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
 
     /** Downloads the GIF, then hands it to the app as an image; apps that can't take one get the link, which chats unfold. */
     private fun sendGif(item: GifItem) {
-        Toast.makeText(this, "بيحمّل الـGIF…", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, L.t(this, "بيحمّل الـGIF…"), Toast.LENGTH_SHORT).show()
         worker.execute {
             val f = runCatching { GifApi.download(this, item) }.getOrNull()
             main.post {
-                if (f == null) { Toast.makeText(this, "مقدرتش أحمّل الـGIF", Toast.LENGTH_SHORT).show(); return@post }
+                if (f == null) { Toast.makeText(this, L.t(this, "مقدرتش أحمّل الـGIF"), Toast.LENGTH_SHORT).show(); return@post }
                 if (!commitGif(f, item)) { commit(item.page + " "); updateSuggestions() }
             }
         }
@@ -839,7 +875,7 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
         val text = trBuf.toString().trim()
         val seq = ++trSeq
         if (text.isEmpty()) { b.dst.text = ""; b.status.text = ""; return }
-        b.status.text = "بيترجم…"
+        b.status.text = L.t(this, "بيترجم…")
         main.postDelayed({
             if (seq != trSeq) return@postDelayed
             Translate.translate(lang, trTo, text) { res, needsModel ->
@@ -847,8 +883,8 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
                 b.dst.text = res ?: ""
                 b.status.text = when {
                     res != null -> ""
-                    needsModel -> "محتاج نت أول مرة علشان ينزّل اللغة"
-                    else -> "الترجمة مش شغالة دلوقتي"
+                    needsModel -> L.t(this, "محتاج نت أول مرة علشان ينزّل اللغة")
+                    else -> L.t(this, "الترجمة مش شغالة دلوقتي")
                 }
             }
         }, 300)

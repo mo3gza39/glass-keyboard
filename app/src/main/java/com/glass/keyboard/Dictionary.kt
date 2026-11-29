@@ -75,6 +75,7 @@ class Dictionary(
             seed()?.bufferedReader()?.useLines { lines -> lines.forEach { l ->
                 val p = l.split('\t')
                 if (p.size == 3) bigram.getOrPut(nk(p[0])) { HashMap() }.merge(p[1], p[2].toIntOrNull() ?: 1) { a, b -> maxOf(a, b) }
+                else if (p.size == 4) trigram.getOrPut(k3(p[0], p[1])) { HashMap() }.merge(p[2], p[3].toIntOrNull() ?: 1) { a, b -> maxOf(a, b) }
             } }
         }
         runCatching {

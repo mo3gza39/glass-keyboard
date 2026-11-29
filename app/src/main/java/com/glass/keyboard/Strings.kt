@@ -1,0 +1,211 @@
+package com.glass.keyboard
+
+import android.content.Context
+import android.view.View
+
+/**
+ * The keyboard's own screens (settings, panels, toasts) speak the phone's language: Arabic, English, French, Spanish
+ * or German, anything else falls back to English. Texts are written once in Arabic and looked up here; right-to-left
+ * layout is used only for Arabic.
+ */
+object L {
+    private val ORDER = listOf("en", "fr", "es", "de")
+
+    fun lang(ctx: Context): String {
+        val l = ctx.resources.configuration.locales[0].language
+        return if (l in Prefs.ALL_LANGS) l else "en"
+    }
+
+    fun isRtl(ctx: Context) = lang(ctx) == "ar"
+    fun dir(ctx: Context) = if (isRtl(ctx)) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
+
+    /** [ar] in the phone's language; unknown texts (already translated or dynamic) come back unchanged. */
+    fun t(ctx: Context, ar: String): String {
+        val l = lang(ctx)
+        if (l == "ar") return ar
+        return TABLE[ar]?.get(ORDER.indexOf(l)) ?: ar
+    }
+
+    /** For tests: the translations of [ar], or null when it has none. */
+    fun entry(ar: String): Array<String>? = TABLE[ar]
+
+    /** Like [t] for texts with {0} {1} placeholders. */
+    fun f(ctx: Context, ar: String, vararg args: Any): String {
+        var s = t(ctx, ar)
+        args.forEachIndexed { i, a -> s = s.replace("{$i}", a.toString()) }
+        return s
+    }
+
+    private val TABLE: Map<String, Array<String>> = mapOf(
+        "الشكل" to arrayOf("Look", "Apparence", "Aspecto", "Aussehen"),
+        "الثيم، الخلفية الزجاجية، معاينة الحروف" to arrayOf("Theme, glass background, key preview", "Thème, fond en verre, aperçu des touches", "Tema, fondo de cristal, vista previa de teclas", "Design, Glas-Hintergrund, Tastenvorschau"),
+        "الصوت والاهتزاز" to arrayOf("Sound & vibration", "Son et vibration", "Sonido y vibración", "Ton & Vibration"),
+        "صوت iOS أو Modern، العلو، الاهتزاز" to arrayOf("iOS or Modern sound, volume, vibration", "Son iOS ou Modern, volume, vibration", "Sonido iOS o Modern, volumen, vibración", "iOS- oder Modern-Ton, Lautstärke, Vibration"),
+        "اللغات" to arrayOf("Languages", "Langues", "Idiomas", "Sprachen"),
+        "اللغات المفعّلة، السحب على المسافة" to arrayOf("Enabled languages, swipe on the space bar", "Langues activées, glisser sur la barre d'espace", "Idiomas activados, deslizar en la barra espaciadora", "Aktive Sprachen, Wischen auf der Leertaste"),
+        "الكتابة" to arrayOf("Typing", "Saisie", "Escritura", "Tippen"),
+        "التصحيح، الكلمات المتعلمة، نسخ احتياطي، أكواد التحقق" to arrayOf("Correction, learned words, backup, verification codes", "Correction, mots appris, sauvegarde, codes de vérification", "Corrección, palabras aprendidas, copia de seguridad, códigos de verificación", "Korrektur, gelernte Wörter, Sicherung, Bestätigungscodes"),
+        "الإيموجي" to arrayOf("Emoji", "Émojis", "Emojis", "Emoji"),
+        "خطوط الإيموجي" to arrayOf("Emoji fonts", "Polices d'émojis", "Fuentes de emojis", "Emoji-Schriften"),
+        "الترجمة" to arrayOf("Translation", "Traduction", "Traducción", "Übersetzung"),
+        "تنزيل اللغات للترجمة من غير نت" to arrayOf("Download languages to translate offline", "Télécharger les langues pour traduire hors ligne", "Descargar idiomas para traducir sin internet", "Sprachen für Offline-Übersetzung laden"),
+        "عن التطبيق" to arrayOf("About", "À propos", "Acerca de", "Über die App"),
+        "الإصدار والمصادر والخصوصية" to arrayOf("Version, sources and privacy", "Version, sources et confidentialité", "Versión, fuentes y privacidad", "Version, Quellen und Datenschutz"),
+        "45 ميجا" to arrayOf("45 MB", "45 Mo", "45 MB", "45 MB"),
+        "10 ميجا" to arrayOf("10 MB", "10 Mo", "10 MB", "10 MB"),
+        "بيبدأ التنزيل…" to arrayOf("Starting download…", "Début du téléchargement…", "Iniciando descarga…", "Download startet…"),
+        "بينزّل… {0}%" to arrayOf("Downloading… {0}%", "Téléchargement… {0} %", "Descargando… {0}%", "Lädt… {0}%"),
+        "بينزّل… {0} ميجا" to arrayOf("Downloading… {0} MB", "Téléchargement… {0} Mo", "Descargando… {0} MB", "Lädt… {0} MB"),
+        "{0} اتنزل واتختار" to arrayOf("{0} downloaded and selected", "{0} téléchargé et sélectionné", "{0} descargado y seleccionado", "{0} geladen und ausgewählt"),
+        "التنزيل فشل. اتأكد من النت وجرّب تاني." to arrayOf("Download failed. Check your connection and try again.", "Échec du téléchargement. Vérifiez la connexion et réessayez.", "La descarga falló. Revisa tu conexión e inténtalo de nuevo.", "Download fehlgeschlagen. Verbindung prüfen und erneut versuchen."),
+        "التشغيل" to arrayOf("Setup", "Activation", "Activación", "Einrichtung"),
+        "فعّل الكيبورد" to arrayOf("Enable the keyboard", "Activer le clavier", "Activar el teclado", "Tastatur aktivieren"),
+        "من إعدادات أندرويد للكيبوردات" to arrayOf("In Android's keyboard settings", "Dans les réglages Android des claviers", "En los ajustes de teclados de Android", "In den Android-Tastatureinstellungen"),
+        "اختاره ككيبورد أساسي" to arrayOf("Make it your main keyboard", "Le choisir comme clavier principal", "Elígelo como teclado principal", "Als Haupttastatur wählen"),
+        "جرّب الكتابة هنا" to arrayOf("Try typing here", "Essayez d'écrire ici", "Prueba a escribir aquí", "Hier ausprobieren"),
+        "الثيم" to arrayOf("Theme", "Thème", "Tema", "Design"),
+        "تلقائي" to arrayOf("Auto", "Auto", "Auto", "Auto"),
+        "فاتح" to arrayOf("Light", "Clair", "Claro", "Hell"),
+        "غامق" to arrayOf("Dark", "Sombre", "Oscuro", "Dunkel"),
+        "زجاجي" to arrayOf("Glass", "Verre", "Cristal", "Glas"),
+        "غيّر صورة الخلفية الزجاجية" to arrayOf("Change the glass background picture", "Changer l'image du fond en verre", "Cambiar la imagen del fondo de cristal", "Glas-Hintergrundbild ändern"),
+        "اختار صورة للخلفية الزجاجية" to arrayOf("Pick a picture for the glass background", "Choisir une image pour le fond en verre", "Elegir una imagen para el fondo de cristal", "Bild für den Glas-Hintergrund wählen"),
+        "الصورة بتتعمل عليها blur تحت الزراير" to arrayOf("The picture is blurred behind the keys", "L'image est floutée derrière les touches", "La imagen se difumina detrás de las teclas", "Das Bild wird hinter den Tasten unscharf"),
+        "ارجع للخلفية الافتراضية" to arrayOf("Back to the default background", "Revenir au fond par défaut", "Volver al fondo predeterminado", "Zurück zum Standard-Hintergrund"),
+        "حجم الكيبورد" to arrayOf("Keyboard size", "Taille du clavier", "Tamaño del teclado", "Tastaturgröße"),
+        "الرموز الصغيرة على الحروف" to arrayOf("Small symbols on the letters", "Petits symboles sur les lettres", "Símbolos pequeños en las letras", "Kleine Symbole auf den Buchstaben"),
+        "زي % و # و ١ فوق كل حرف. بتفضل موجودة بالضغط المطوّل" to arrayOf("Like % # 1 above each letter. They stay available with a long press", "Comme % # 1 au-dessus de chaque lettre. Toujours disponibles par appui long", "Como % # 1 sobre cada letra. Siguen disponibles con pulsación larga", "Wie % # 1 über jedem Buchstaben. Bleiben per langem Druck verfügbar"),
+        "Blur حقيقي ورا الكيبورد" to arrayOf("Real blur behind the keyboard", "Vrai flou derrière le clavier", "Desenfoque real detrás del teclado", "Echte Unschärfe hinter der Tastatur"),
+        "لثيم Liquid، على أندرويد ١٢ وطالع لو الموبايل بيدعمه" to arrayOf("For the Liquid theme, on Android 12+ if your phone supports it", "Pour le thème Liquid, sur Android 12+ si le téléphone le permet", "Para el tema Liquid, en Android 12+ si tu móvil lo admite", "Für das Liquid-Design, ab Android 12, wenn das Gerät es unterstützt"),
+        "معاينة الحرف فوق الزرار" to arrayOf("Key preview above the key", "Aperçu de la touche au-dessus", "Vista previa de la tecla encima", "Tastenvorschau über der Taste"),
+        "صوت الضغط" to arrayOf("Key sound", "Son des touches", "Sonido de teclas", "Tastenton"),
+        "بدون" to arrayOf("None", "Aucun", "Ninguno", "Aus"),
+        "علو الصوت" to arrayOf("Volume", "Volume", "Volumen", "Lautstärke"),
+        "اهتزاز مع الضغط" to arrayOf("Vibrate on key press", "Vibrer à l'appui", "Vibrar al pulsar", "Vibration beim Tippen"),
+        "الصوت مش بيشتغل والموبايل على الصامت أو الهزاز." to arrayOf("No sound while the phone is on silent or vibrate.", "Pas de son quand le téléphone est en silencieux ou vibreur.", "Sin sonido si el móvil está en silencio o vibración.", "Kein Ton, solange das Telefon auf lautlos oder Vibration steht."),
+        "السحب على المسافة لتغيير اللغة" to arrayOf("Swipe on the space bar to change language", "Glisser sur la barre d'espace pour changer de langue", "Deslizar en la barra espaciadora para cambiar de idioma", "Auf der Leertaste wischen, um die Sprache zu wechseln"),
+        "لو شغال زرار 🌐 بيختفي" to arrayOf("When on, the 🌐 key is hidden", "Si activé, la touche 🌐 est masquée", "Si está activado, la tecla 🌐 se oculta", "Wenn aktiv, wird die 🌐-Taste ausgeblendet"),
+        "إيموجي الموبايل" to arrayOf("Phone emoji", "Émojis du téléphone", "Emojis del móvil", "Emoji des Geräts"),
+        "نزّل {0}" to arrayOf("Download {0}", "Télécharger {0}", "Descargar {0}", "{0} laden"),
+        "الحجم {0} · محتاج نت" to arrayOf("Size {0} · needs internet", "Taille {0} · connexion requise", "Tamaño {0} · requiere internet", "Größe {0} · Internet nötig"),
+        "ضيف خط إيموجي من الموبايل" to arrayOf("Add an emoji font from your phone", "Ajouter une police d'émojis du téléphone", "Añadir una fuente de emojis del móvil", "Emoji-Schrift vom Gerät hinzufügen"),
+        "أي خط إيموجي ‎.ttf‎: iOS أو Samsung أو WhatsApp أو غيرهم" to arrayOf("Any emoji .ttf font: iOS, Samsung, WhatsApp or others", "Toute police d'émojis .ttf : iOS, Samsung, WhatsApp, etc.", "Cualquier fuente de emojis .ttf: iOS, Samsung, WhatsApp u otras", "Jede Emoji-.ttf-Schrift: iOS, Samsung, WhatsApp oder andere"),
+        "الخط ده بيغيّر شكل الإيموجي جوه الكيبورد بس. اللي بيستقبل الرسالة بيشوفها بخط موبايله." to arrayOf("This font only changes how emoji look inside the keyboard. The person who receives the message sees them in their own phone's font.", "Cette police ne change que l'aspect des émojis dans le clavier. Le destinataire les voit avec la police de son téléphone.", "Esta fuente solo cambia cómo se ven los emojis dentro del teclado. Quien recibe el mensaje los ve con la fuente de su móvil.", "Diese Schrift ändert nur das Aussehen der Emoji in der Tastatur. Der Empfänger sieht sie in der Schrift seines Geräts."),
+        "نزّل لغات الترجمة" to arrayOf("Download translation languages", "Télécharger les langues de traduction", "Descargar idiomas de traducción", "Übersetzungssprachen laden"),
+        "مرة واحدة، حوالي ٣٠ ميجا لكل لغة، وبعدها بتشتغل من غير نت" to arrayOf("Once, about 30 MB per language, then it works offline", "Une seule fois, environ 30 Mo par langue, ensuite hors ligne", "Una sola vez, unos 30 MB por idioma, y luego funciona sin internet", "Einmalig, etwa 30 MB pro Sprache, danach offline nutzbar"),
+        "بينزّل…" to arrayOf("Downloading…", "Téléchargement…", "Descargando…", "Lädt…"),
+        "اللغات نزلت ✓ الترجمة جاهزة من غير نت" to arrayOf("Languages downloaded ✓ translation works offline", "Langues téléchargées ✓ traduction hors ligne prête", "Idiomas descargados ✓ traducción lista sin internet", "Sprachen geladen ✓ Übersetzung offline bereit"),
+        "نزل {0} ومنزلش {1}. اتأكد من النت وجرّب تاني." to arrayOf("{0} downloaded, {1} failed. Check your connection and try again.", "{0} téléchargées, {1} échouées. Vérifiez la connexion et réessayez.", "{0} descargados, {1} fallaron. Revisa tu conexión e inténtalo de nuevo.", "{0} geladen, {1} fehlgeschlagen. Verbindung prüfen und erneut versuchen."),
+        "التصحيح التلقائي" to arrayOf("Auto-correction", "Correction automatique", "Autocorrección", "Autokorrektur"),
+        "بيصلّح الكلمة لما تدوس مسافة، وتقدر ترجّعها بزرار المسح" to arrayOf("Fixes the word when you press space; undo it with the delete key", "Corrige le mot à l'espace ; annulez avec la touche effacer", "Corrige la palabra al pulsar espacio; deshazlo con la tecla borrar", "Korrigiert das Wort bei Leerzeichen; mit der Löschtaste rückgängig"),
+        "امسح الكلمات اللي اتعلمها" to arrayOf("Clear learned words", "Effacer les mots appris", "Borrar las palabras aprendidas", "Gelernte Wörter löschen"),
+        "الكيبورد بيتعلم الكلمات والأرقام والرموز وإنت بتكتب، إلا في وضع التخفي وخانات الباسورد" to arrayOf("The keyboard learns words, numbers and symbols as you type, except in incognito mode and password fields", "Le clavier apprend mots, nombres et symboles pendant la saisie, sauf en mode incognito et dans les champs de mot de passe", "El teclado aprende palabras, números y símbolos mientras escribes, salvo en modo incógnito y campos de contraseña", "Die Tastatur lernt Wörter, Zahlen und Symbole beim Tippen, außer im Inkognito-Modus und in Passwortfeldern"),
+        "اتمسحت" to arrayOf("Cleared", "Effacé", "Borrado", "Gelöscht"),
+        "صدّر الكلمات والأرقام اللي اتعلمها" to arrayOf("Export learned words and numbers", "Exporter les mots et nombres appris", "Exportar palabras y números aprendidos", "Gelernte Wörter und Zahlen exportieren"),
+        "ملف واحد تحفظه وترجّعه بعد كده أو على موبايل تاني" to arrayOf("One file you can keep and restore later or on another phone", "Un seul fichier à garder et restaurer plus tard ou sur un autre téléphone", "Un solo archivo para guardar y restaurar luego o en otro móvil", "Eine Datei zum Aufbewahren und späteren Wiederherstellen oder für ein anderes Gerät"),
+        "استورد من ملف" to arrayOf("Import from a file", "Importer depuis un fichier", "Importar desde un archivo", "Aus Datei importieren"),
+        "بيضيف على اللي عندك من غير ما يمسح حاجة" to arrayOf("Adds to what you have without deleting anything", "S'ajoute à l'existant sans rien supprimer", "Se suma a lo que tienes sin borrar nada", "Ergänzt das Vorhandene, ohne etwas zu löschen"),
+        "أكواد التحقق (OTP) في الاقتراحات" to arrayOf("Verification codes (OTP) in suggestions", "Codes de vérification (OTP) dans les suggestions", "Códigos de verificación (OTP) en las sugerencias", "Bestätigungscodes (OTP) in den Vorschlägen"),
+        "لما توصلك رسالة فيها كود، بيظهر مكان الاقتراحات لحد ما تدوس عليه، من غير ما يتحفظ في أي حته ولا في الحافظة. محتاج إذن استقبال الرسائل." to arrayOf("When a text message with a code arrives, it shows in place of the suggestions until you tap it, and is never saved anywhere, not even the clipboard. Needs permission to receive messages.", "Quand un SMS contenant un code arrive, il s'affiche à la place des suggestions jusqu'à ce que vous le touchiez, sans être enregistré nulle part, pas même dans le presse-papiers. Nécessite l'autorisation de recevoir les SMS.", "Cuando llega un SMS con un código, aparece en lugar de las sugerencias hasta que lo toques, y no se guarda en ningún sitio, ni en el portapapeles. Requiere permiso para recibir mensajes.", "Wenn eine SMS mit Code eintrifft, erscheint er anstelle der Vorschläge, bis Sie ihn antippen, und wird nirgends gespeichert, auch nicht in der Zwischenablage. Erfordert die Berechtigung zum SMS-Empfang."),
+        "الإصدار" to arrayOf("Version", "Version", "Versión", "Version"),
+        "Google ML Kit على الجهاز" to arrayOf("Google ML Kit on the device", "Google ML Kit sur l'appareil", "Google ML Kit en el dispositivo", "Google ML Kit auf dem Gerät"),
+        "بيانات الإيموجي" to arrayOf("Emoji data", "Données des émojis", "Datos de emojis", "Emoji-Daten"),
+        "الخصوصية" to arrayOf("Privacy", "Confidentialité", "Privacidad", "Datenschutz"),
+        "مفيش أي حاجة بتتبعت برّه الموبايل. النت بيستخدم بس لتنزيل لغات الترجمة." to arrayOf("Nothing is sent off your phone. The internet is only used to download translation languages and GIFs.", "Rien n'est envoyé hors du téléphone. Internet sert seulement à télécharger les langues de traduction et les GIF.", "No se envía nada fuera del móvil. Internet solo se usa para descargar idiomas de traducción y GIFs.", "Nichts verlässt Ihr Gerät. Das Internet wird nur für Übersetzungssprachen und GIFs genutzt."),
+        "عربي · English · Français · Español · Deutsch" to arrayOf("Arabic · English · Français · Español · Deutsch", "Arabe · English · Français · Español · Deutsch", "Árabe · English · Français · Español · Deutsch", "Arabisch · English · Français · Español · Deutsch"),
+        "رجّع {0}" to arrayOf("Reset to {0}", "Rétablir à {0}", "Restablecer a {0}", "Auf {0} zurücksetzen"),
+        "من غير الإذن مش هقدر أقرا الأكواد" to arrayOf("Without the permission I can't read the codes", "Sans l'autorisation, je ne peux pas lire les codes", "Sin el permiso no puedo leer los códigos", "Ohne die Berechtigung kann ich die Codes nicht lesen"),
+        "اتصدّرت ✓" to arrayOf("Exported ✓", "Exporté ✓", "Exportado ✓", "Exportiert ✓"),
+        "مقدرتش أكتب الملف" to arrayOf("Couldn't write the file", "Impossible d'écrire le fichier", "No pude escribir el archivo", "Datei konnte nicht geschrieben werden"),
+        "اتضاف ✓" to arrayOf("Added ✓", "Ajouté ✓", "Añadido ✓", "Hinzugefügt ✓"),
+        "الملف ده مش نسخة من الكيبورد" to arrayOf("This file is not a keyboard backup", "Ce fichier n'est pas une sauvegarde du clavier", "Este archivo no es una copia del teclado", "Diese Datei ist keine Tastatursicherung"),
+        "الخلفية اتغيّرت" to arrayOf("Background changed", "Fond modifié", "Fondo cambiado", "Hintergrund geändert"),
+        "مقدرتش أفتح الصورة" to arrayOf("Couldn't open the picture", "Impossible d'ouvrir l'image", "No pude abrir la imagen", "Bild konnte nicht geöffnet werden"),
+        "الخط اتضاف واتختار" to arrayOf("Font added and selected", "Police ajoutée et sélectionnée", "Fuente añadida y seleccionada", "Schrift hinzugefügt und ausgewählt"),
+        "الملف ده مش خط صالح" to arrayOf("This file is not a valid font", "Ce fichier n'est pas une police valide", "Este archivo no es una fuente válida", "Diese Datei ist keine gültige Schrift"),
+        "وشوش ومشاعر" to arrayOf("Smileys & emotion", "Smileys et émotions", "Emoticonos y emociones", "Smileys & Emotionen"),
+        "ناس" to arrayOf("People", "Personnes", "Personas", "Menschen"),
+        "حيوانات وطبيعة" to arrayOf("Animals & nature", "Animaux et nature", "Animales y naturaleza", "Tiere & Natur"),
+        "أكل وشرب" to arrayOf("Food & drink", "Nourriture et boissons", "Comida y bebida", "Essen & Trinken"),
+        "سفر وأماكن" to arrayOf("Travel & places", "Voyages et lieux", "Viajes y lugares", "Reisen & Orte"),
+        "أنشطة" to arrayOf("Activities", "Activités", "Actividades", "Aktivitäten"),
+        "حاجات" to arrayOf("Objects", "Objets", "Objetos", "Objekte"),
+        "رموز" to arrayOf("Symbols", "Symboles", "Símbolos", "Symbole"),
+        "أعلام" to arrayOf("Flags", "Drapeaux", "Banderas", "Flaggen"),
+        "الأكتر استخدامًا" to arrayOf("Frequently used", "Les plus utilisés", "Más usados", "Häufig verwendet"),
+        "الحافظة · النص بيفضل أسبوع · اضغط مطوّل علشان تثبّت" to arrayOf("Clipboard · text stays a week · long-press to pin", "Presse-papiers · le texte reste une semaine · appui long pour épingler", "Portapapeles · el texto dura una semana · pulsación larga para fijar", "Zwischenablage · Text bleibt eine Woche · lang drücken zum Anheften"),
+        "انسخ أي نص وهيظهر هنا" to arrayOf("Copy any text and it shows up here", "Copiez un texte et il apparaît ici", "Copia cualquier texto y aparecerá aquí", "Kopieren Sie einen Text, und er erscheint hier"),
+        "لو شغال، زرار 🌐 بيختفي. لو مقفول، الزرار بيظهر." to arrayOf("When on, the 🌐 key is hidden. When off, it shows.", "Activé : la touche 🌐 est masquée. Désactivé : elle s'affiche.", "Activado: la tecla 🌐 se oculta. Desactivado: se muestra.", "An: die 🌐-Taste ist ausgeblendet. Aus: sie wird angezeigt."),
+        "شغال" to arrayOf("On", "Activé", "Activado", "An"),
+        "مقفول" to arrayOf("Off", "Désactivé", "Desactivado", "Aus"),
+        "حسب الجهاز" to arrayOf("Follow device", "Selon l'appareil", "Según el dispositivo", "Wie Gerät"),
+        "كل الإعدادات ←" to arrayOf("All settings →", "Tous les réglages →", "Todos los ajustes →", "Alle Einstellungen →"),
+        "تخصيص الشريط" to arrayOf("Customize the bar", "Personnaliser la barre", "Personalizar la barra", "Leiste anpassen"),
+        "الافتراضي" to arrayOf("Default", "Par défaut", "Predeterminado", "Standard"),
+        "الأدوات" to arrayOf("Tools", "Outils", "Herramientas", "Werkzeuge"),
+        "اضغط مطوّلاً على أداة في الشريط وحرّكها علشان تغيّر ترتيبها. دوس عليها علشان تشيلها. لحد {0} أدوات" to arrayOf("Long-press a tool on the bar and drag it to reorder. Tap it to remove it. Up to {0} tools", "Appui long sur un outil de la barre puis glissez pour réordonner. Touchez pour le retirer. Jusqu'à {0} outils", "Mantén pulsada una herramienta de la barra y arrástrala para reordenar. Tócala para quitarla. Hasta {0} herramientas", "Werkzeug in der Leiste lang drücken und ziehen zum Sortieren. Antippen zum Entfernen. Bis zu {0} Werkzeuge"),
+        "اضغط على أي أداة علشان تستخدمها. اللي في الشريط مش هنا" to arrayOf("Tap a tool to use it. Tools already on the bar aren't listed here", "Touchez un outil pour l'utiliser. Ceux déjà dans la barre ne sont pas listés ici", "Toca una herramienta para usarla. Las que ya están en la barra no aparecen aquí", "Werkzeug antippen zum Nutzen. Was schon in der Leiste ist, steht hier nicht"),
+        "تم ✓" to arrayOf("Done ✓", "Terminé ✓", "Listo ✓", "Fertig ✓"),
+        "✎ تخصيص الشريط" to arrayOf("✎ Customize the bar", "✎ Personnaliser la barre", "✎ Personalizar la barra", "✎ Leiste anpassen"),
+        "كل الأدوات في الشريط" to arrayOf("All tools are on the bar", "Tous les outils sont dans la barre", "Todas las herramientas están en la barra", "Alle Werkzeuge sind in der Leiste"),
+        "في الشريط ({0}/{1})" to arrayOf("On the bar ({0}/{1})", "Dans la barre ({0}/{1})", "En la barra ({0}/{1})", "In der Leiste ({0}/{1})"),
+        "فاضي، اختار من اللي تحت" to arrayOf("Empty, pick from below", "Vide, choisissez ci-dessous", "Vacía, elige de abajo", "Leer, unten auswählen"),
+        "أدوات تانية" to arrayOf("Other tools", "Autres outils", "Otras herramientas", "Weitere Werkzeuge"),
+        "الشريط فيه {0} أدوات بالفعل. شيل واحدة الأول." to arrayOf("The bar already has {0} tools. Remove one first.", "La barre contient déjà {0} outils. Retirez-en un d'abord.", "La barra ya tiene {0} herramientas. Quita una primero.", "Die Leiste hat schon {0} Werkzeuge. Erst eines entfernen."),
+        "اكتب هنا…" to arrayOf("Type here…", "Écrivez ici…", "Escribe aquí…", "Hier tippen…"),
+        "رجّع 105%" to arrayOf("Reset to 105%", "Rétablir à 105 %", "Restablecer a 105%", "Auf 105 % zurücksetzen"),
+        "الأكثر رواجاً" to arrayOf("Trending", "Tendances", "Tendencias", "Im Trend"),
+        "تمام" to arrayOf("OK", "OK", "OK", "OK"),
+        "شكراً" to arrayOf("Thanks", "Merci", "Gracias", "Danke"),
+        "ضحك" to arrayOf("Laugh", "Rire", "Risa", "Lachen"),
+        "حب" to arrayOf("Love", "Amour", "Amor", "Liebe"),
+        "حزين" to arrayOf("Sad", "Triste", "Triste", "Traurig"),
+        "مفاجأة" to arrayOf("Wow", "Wow", "Guau", "Wow"),
+        "غضب" to arrayOf("Angry", "Colère", "Enojo", "Wütend"),
+        "مبروك" to arrayOf("Congrats", "Bravo", "Felicidades", "Glückwunsch"),
+        "صباح الخير" to arrayOf("Good morning", "Bonjour", "Buenos días", "Guten Morgen"),
+        "تعبان" to arrayOf("Tired", "Fatigué", "Cansado", "Müde"),
+        "أبج" to arrayOf("ABC", "ABC", "ABC", "ABC"),
+        "الـGIF مش متفعّل في النسخة دي" to arrayOf("GIF is not enabled in this version", "Les GIF ne sont pas activés dans cette version", "Los GIF no están activados en esta versión", "GIF ist in dieser Version nicht aktiviert"),
+        "بيحمّل…" to arrayOf("Loading…", "Chargement…", "Cargando…", "Lädt…"),
+        "خدمة الـGIF مش شغالة دلوقتي." to arrayOf("The GIF service isn't working right now.", "Le service GIF ne fonctionne pas pour le moment.", "El servicio de GIF no funciona ahora.", "Der GIF-Dienst funktioniert gerade nicht."),
+        "وصلت للحد المجاني للساعة. جرّب بعد شوية." to arrayOf("The hourly free limit was reached. Try again in a bit.", "La limite gratuite horaire est atteinte. Réessayez bientôt.", "Se alcanzó el límite gratuito por hora. Inténtalo en un rato.", "Das stündliche Gratis-Limit ist erreicht. Gleich nochmal versuchen."),
+        "مفيش نت أو الخدمة مش متاحة." to arrayOf("No internet, or the service is unavailable.", "Pas d'Internet, ou service indisponible.", "Sin internet o el servicio no está disponible.", "Kein Internet oder Dienst nicht verfügbar."),
+        "مفيش نتايج" to arrayOf("No results", "Aucun résultat", "Sin resultados", "Keine Ergebnisse"),
+        "تراجع" to arrayOf("Undo", "Annuler", "Deshacer", "Rückgängig"),
+        "وضع التخفي شغال: مفيش تعلّم ولا حفظ في الحافظة" to arrayOf("Incognito is on: no learning, nothing saved to the clipboard", "Mode incognito activé : pas d'apprentissage, rien dans le presse-papiers", "Modo incógnito activado: no se aprende ni se guarda en el portapapeles", "Inkognito an: kein Lernen, nichts in der Zwischenablage"),
+        "وضع التخفي اتقفل" to arrayOf("Incognito is off", "Mode incognito désactivé", "Modo incógnito desactivado", "Inkognito aus"),
+        "بيحمّل الـGIF…" to arrayOf("Loading the GIF…", "Chargement du GIF…", "Cargando el GIF…", "GIF wird geladen…"),
+        "مقدرتش أحمّل الـGIF" to arrayOf("Couldn't load the GIF", "Impossible de charger le GIF", "No pude cargar el GIF", "GIF konnte nicht geladen werden"),
+        "بيترجم…" to arrayOf("Translating…", "Traduction…", "Traduciendo…", "Übersetzt…"),
+        "محتاج نت أول مرة علشان ينزّل اللغة" to arrayOf("Needs internet the first time to download the language", "Internet requis la première fois pour télécharger la langue", "Requiere internet la primera vez para descargar el idioma", "Beim ersten Mal ist Internet zum Laden der Sprache nötig"),
+        "الترجمة مش شغالة دلوقتي" to arrayOf("Translation isn't working right now", "La traduction ne fonctionne pas pour le moment", "La traducción no funciona ahora", "Die Übersetzung funktioniert gerade nicht"),
+        "إعدادات سريعة" to arrayOf("Quick settings", "Réglages rapides", "Ajustes rápidos", "Schnelleinstellungen"),
+        "الحافظة" to arrayOf("Clipboard", "Presse-papiers", "Portapapeles", "Zwischenablage"),
+        "التخفي" to arrayOf("Incognito", "Incognito", "Incógnito", "Inkognito"),
+        "إيموجي" to arrayOf("Emoji", "Émojis", "Emojis", "Emoji"),
+        "تغيير الكيبورد" to arrayOf("Switch keyboard", "Changer de clavier", "Cambiar teclado", "Tastatur wechseln"),
+        "تحديد الكل" to arrayOf("Select all", "Tout sélectionner", "Seleccionar todo", "Alles auswählen"),
+        "نسخ" to arrayOf("Copy", "Copier", "Copiar", "Kopieren"),
+        "قص" to arrayOf("Cut", "Couper", "Cortar", "Ausschneiden"),
+        "لصق" to arrayOf("Paste", "Coller", "Pegar", "Einfügen"),
+        "إعادة" to arrayOf("Redo", "Rétablir", "Rehacer", "Wiederholen"),
+        "أول السطر" to arrayOf("Line start", "Début de ligne", "Inicio de línea", "Zeilenanfang"),
+        "حرف لورا" to arrayOf("Character back", "Caractère précédent", "Carácter atrás", "Zeichen zurück"),
+        "حرف لقدام" to arrayOf("Character forward", "Caractère suivant", "Carácter adelante", "Zeichen vor"),
+        "آخر السطر" to arrayOf("Line end", "Fin de ligne", "Fin de línea", "Zeilenende"),
+        "غيّر الثيم" to arrayOf("Change theme", "Changer de thème", "Cambiar tema", "Design wechseln"),
+        "كل الإعدادات" to arrayOf("All settings", "Tous les réglages", "Todos los ajustes", "Alle Einstellungen"),
+        "إخفاء الكيبورد" to arrayOf("Hide keyboard", "Masquer le clavier", "Ocultar teclado", "Tastatur ausblenden"),
+        "إخفاء/إظهار شريط الاقتراحات" to arrayOf("Hide/show the suggestion bar", "Masquer/afficher la barre de suggestions", "Ocultar/mostrar la barra de sugerencias", "Vorschlagsleiste aus-/einblenden"),
+        "المزيد" to arrayOf("More", "Plus", "Más", "Mehr"),
+        "مثبّت" to arrayOf("Pinned", "Épinglé", "Fijado", "Angeheftet"),
+        "دلوقتي" to arrayOf("Now", "Maintenant", "Ahora", "Jetzt"),
+        "من {0} دقيقة" to arrayOf("{0} min ago", "il y a {0} min", "hace {0} min", "vor {0} Min."),
+        "من {0} ساعة" to arrayOf("{0} h ago", "il y a {0} h", "hace {0} h", "vor {0} Std."),
+        "بيتمسح بكرة" to arrayOf("Deleted tomorrow", "Supprimé demain", "Se borra mañana", "Wird morgen gelöscht"),
+        "من {0} يوم" to arrayOf("{0} d ago", "il y a {0} j", "hace {0} d", "vor {0} T."),
+        "رمز التحقق: {0}" to arrayOf("Verification code: {0}", "Code de vérification : {0}", "Código de verificación: {0}", "Bestätigungscode: {0}"),
+        "تخفي" to arrayOf("Incognito", "Incognito", "Incógnito", "Inkognito"),
+    )
+}
