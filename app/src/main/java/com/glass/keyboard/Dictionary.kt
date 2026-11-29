@@ -17,7 +17,7 @@ class Dictionary(
     private val open: () -> java.io.InputStream
 ) {
     constructor(ctx: Context, lang: String) : this(lang, ctx.filesDir,
-        { runCatching { ctx.assets.open("seed_$lang.tsv") }.getOrNull() }, { ctx.assets.open("dict_$lang.txt") })
+        { try { ctx.assets.open("seed_$lang.tsv") } catch (e: java.io.IOException) { null } }, { ctx.assets.open("dict_$lang.txt") })
     private var words: Array<String> = emptyArray()
     private var freq = IntArray(0)
     private var sortedNorm: Array<String> = emptyArray()
