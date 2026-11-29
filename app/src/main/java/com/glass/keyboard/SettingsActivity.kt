@@ -44,7 +44,6 @@ class SettingsActivity : Activity() {
         "الكتابة" to (R.drawable.ic_edit to "التصحيح، الكلمات المتعلمة، نسخ احتياطي، أكواد التحقق"),
         "الإيموجي" to (R.drawable.ic_emoji to "خطوط الإيموجي"),
         "الترجمة" to (R.drawable.ic_translate to "تنزيل اللغات للترجمة من غير نت"),
-        "GIF" to (R.drawable.ic_gif to "مفتاح GIPHY المجاني"),
         "عن التطبيق" to (R.drawable.ic_info to "الإصدار والمصادر والخصوصية"),
     )
 
@@ -243,20 +242,6 @@ class SettingsActivity : Activity() {
                 else if (checkSelfPermission(android.Manifest.permission.RECEIVE_SMS) == android.content.pm.PackageManager.PERMISSION_GRANTED) prefs.edit().putBoolean(Prefs.OTP, true).apply()
                 else requestPermissions(arrayOf(android.Manifest.permission.RECEIVE_SMS), REQ_SMS)
             }
-        }
-
-        section("GIF") {
-            val has = !prefs.getString(Prefs.GIF_KEY, "").isNullOrBlank()
-            actionRow("مفتاح GIPHY", if (has) "المفتاح متسجّل ✓ (دوس علشان تغيّره)" else "مش متسجّل. من غيره زرار GIF مش هيشتغل", null) {
-                val input = android.widget.EditText(this@SettingsActivity).apply {
-                    setText(prefs.getString(Prefs.GIF_KEY, "")); hint = "API Key"; setSingleLine(); textDirection = View.TEXT_DIRECTION_LTR
-                }
-                android.app.AlertDialog.Builder(this@SettingsActivity).setTitle("مفتاح GIPHY").setView(input)
-                    .setPositiveButton("حفظ") { _, _ -> prefs.edit().putString(Prefs.GIF_KEY, input.text.toString().trim()).apply(); build() }
-                    .setNegativeButton("إلغاء", null).show()
-            }
-            infoRow("ازاي تجيب المفتاح (مجاني)", "ادخل developers.giphy.com، اعمل حساب، Create an App واختار API، وانسخ الـAPI Key هنا. الحد المجاني 100 طلب في الساعة، وده كفاية.")
-            infoRow("بيشتغل ازاي", "اضغط على أداة GIF (من المزيد)، والبحث بيبدأ بآخر كلمة كنت بتكتبها. الصور الصغيرة ثابتة، والـGIF بينزل لما تدوس عليه بس.")
         }
 
         section("عن التطبيق") {

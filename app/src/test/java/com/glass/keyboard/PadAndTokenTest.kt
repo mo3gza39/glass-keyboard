@@ -186,3 +186,15 @@ class GifParseTest {
         assertEquals("https://m/s.gif", items[0].preview); assertEquals("https://m/200.gif", items[0].send); assertEquals("https://giphy.com/gifs/abc", items[0].page)
     }
 }
+
+class GifRealResponseTest {
+    @Test fun parsesARealGiphyResponse() {
+        val json = javaClass.getResourceAsStream("/giphy_search.json")!!.bufferedReader().use { it.readText() }
+        val items = GifApi.parse(json)
+        assertEquals(3, items.size)
+        for (i in items) {
+            assertTrue(i.preview.startsWith("https://") && i.send.startsWith("https://") && i.page.startsWith("https://"))
+            assertTrue(i.id.isNotEmpty())
+        }
+    }
+}

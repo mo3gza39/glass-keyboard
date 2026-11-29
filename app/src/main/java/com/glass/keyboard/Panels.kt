@@ -413,7 +413,7 @@ class SizePanel(ctx: Context, private val t: KbTheme, private val prefs: android
  */
 @SuppressLint("ViewConstructor", "NotifyDataSetChanged")
 class GifPanel(ctx: Context, private val t: KbTheme, private val key: String, startQuery: String?,
-               private val onPick: (GifItem) -> Unit, private val onBack: () -> Unit, private val onKeySettings: () -> Unit) : LinearLayout(ctx) {
+               private val onPick: (GifItem) -> Unit, private val onBack: () -> Unit) : LinearLayout(ctx) {
     private val main = android.os.Handler(android.os.Looper.getMainLooper())
     private val items = ArrayList<GifItem>()
     private val grid = RecyclerView(ctx)
@@ -447,10 +447,8 @@ class GifPanel(ctx: Context, private val t: KbTheme, private val key: String, st
         bottom.addView(TextView(ctx).apply { text = "Powered by GIPHY"; textSize = 11f; setTextColor(t.hint); gravity = Gravity.CENTER }, LayoutParams(0, WRAP, 1f))
         addView(bottom, LayoutParams(MATCH, WRAP))
 
-        if (key.isBlank()) {
-            status.text = "ضيف مفتاح GIPHY (مجاني) من الإعدادات علشان تشتغل الـGIF. دوس هنا."
-            status.setOnClickListener { onKeySettings() }
-        } else search(startQuery.orEmpty())
+        if (key.isBlank()) status.text = "الـGIF مش متفعّل في النسخة دي"
+        else search(startQuery.orEmpty())
     }
 
     private fun search(q: String) {
@@ -464,7 +462,7 @@ class GifPanel(ctx: Context, private val t: KbTheme, private val key: String, st
                 res.onSuccess { if (it.isNotEmpty()) cache[q] = it; show(it) }
                 res.onFailure {
                     status.text = when ((it as? GifException)?.reason) {
-                        "key" -> "المفتاح مش صح. اتأكد منه في الإعدادات."
+                        "key" -> "خدمة الـGIF مش شغالة دلوقتي."
                         "limit" -> "وصلت للحد المجاني للساعة. جرّب بعد شوية."
                         else -> "مفيش نت أو الخدمة مش متاحة."
                     }

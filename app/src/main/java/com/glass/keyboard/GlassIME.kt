@@ -239,8 +239,8 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
             "qs" -> content.addView(QuickSettingsPanel(this, theme, {
                 applyTheme(); rebuildLayout(); showMode("qs"); sounds.play('k')
             }, { openSettings() }), lp)
-            "gif" -> content.addView(GifPanel(this, theme, prefs.getString(Prefs.GIF_KEY, "") ?: "", currentWord().ifEmpty { previousWord() },
-                { sendGif(it) }, { showMode("keys") }, { openSettings() }), lp)
+            "gif" -> content.addView(GifPanel(this, theme, BuildConfig.GIPHY_KEY, currentWord().ifEmpty { previousWord() },
+                { sendGif(it) }, { showMode("keys") }), lp)
             "size" -> content.addView(SizePanel(this, theme, prefs, { bar.requestLayout() }, { showMode("keys") }), lp)
             "more" -> content.addView(MorePanel(this, theme, Tools.bar(prefs), { runTool(it, fromPanel = true) }) { ids ->
                 Tools.setBar(prefs, ids); refreshToolbar()

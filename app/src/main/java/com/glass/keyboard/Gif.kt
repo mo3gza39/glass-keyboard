@@ -50,7 +50,7 @@ object GifApi {
             val o = data.optJSONObject(i) ?: continue
             val img = o.optJSONObject("images") ?: continue
             fun url(vararg names: String): String? { for (n in names) { val u = img.optJSONObject(n)?.optString("url"); if (!u.isNullOrEmpty()) return u }; return null }
-            val preview = url("fixed_width_small_still", "fixed_width_still", "fixed_width_small") ?: continue
+            val preview = url("fixed_width_still", "fixed_width_small_still", "fixed_width_small") ?: continue
             val send = url("fixed_width", "downsized", "original") ?: continue
             out += GifItem(o.optString("id"), preview, send, o.optString("url").ifEmpty { send })
         }
