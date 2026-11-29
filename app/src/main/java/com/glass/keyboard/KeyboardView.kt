@@ -131,13 +131,13 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
         val now = SystemClock.uptimeMillis()
         val dt = if (glowT == 0L) 16L else (now - glowT).coerceIn(1L, 50L)
         glowT = now
-        for (k in pressed) glow[k] = minOf(1f, (glow[k] ?: 0f) + dt / 55f)
+        for (k in pressed) glow[k] = minOf(1f, (glow[k] ?: 0f) + dt / 30f)
         val it = glow.entries.iterator()
         var moving = false
         while (it.hasNext()) {
             val e = it.next()
             if (e.key in pressed) { if (e.value < 1f) moving = true; continue }
-            val v = e.value - dt / 190f
+            val v = e.value - dt / 140f
             if (v <= 0f) it.remove() else { e.setValue(v); moving = true }
         }
         if (glow.isEmpty()) glowT = 0L
@@ -316,33 +316,51 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
         return k.parts[i]
     }
 
-    /** Returns true while it is still animating. */
+    /**
+     * iPhone-style key preview: one shape, a wide rounded bubble above the key joined to it by a smooth neck,
+     * so the pressed key itself looks lifted up. It appears at once (like iOS) and covers the key.
+     */
+    private val bubble = android.graphics.Path()
     private fun drawPreview(c: Canvas, t: Touch): Boolean {
         val k = t.key
-        val p = ((SystemClock.uptimeMillis() - t.t0) / 90f).coerceIn(0f, 1f)
-        val e = android.view.animation.DecelerateInterpolator(2f).getInterpolation(p)
         val u = u
-        c.save(); c.scale(0.88f + 0.12f * e, 0.88f + 0.12f * e, k.cx, k.y)
-        if (p < 1f) c.saveLayerAlpha(null, (255 * e).toInt())
-        val w = k.width * 1.25f; val hh = k.height * 1.15f
-        val l = min(max(2f, k.cx - w / 2), width - w - 2f); val t = k.y - hh - k.height * 0.12f
-        rect.set(l, t, l + w, t + hh)
-        keyPaint.color = 0x33000000; c.drawRoundRect(RectF(rect.left, rect.top + 3 * u, rect.right, rect.bottom + 3 * u), 18 * u, 18 * u, keyPaint)
-        keyPaint.color = theme.pop; c.drawRoundRect(rect, 18 * u, 18 * u, keyPaint)
-        text.color = theme.fg; text.textSize = hh * 0.55f
+        val p = ((SystemClock.uptimeMillis() - t.t0) / 35f).coerceIn(0f, 1f)
+        val kl = k.x; val kr = k.x + k.width; val kt = k.y; val kb = k.y + k.height
+        val bw = k.width * 1.5f; val bh = k.height * 1.12f; val nh = k.height * 0.24f
+        var bl = (k.cx - bw / 2).coerceIn(3f, width - 3f - bw)
+        if (bl > kl) bl = kl
+        if (bl + bw < kr) bl = kr - bw
+        val br = bl + bw
+        val yB = kt - nh; val bt = yB - bh
+        val big = 28f * u; val rk = (if (theme.liquid) 22f else 15f) * u
+        bubble.reset()
+        bubble.moveTo(bl + big, bt)
+        bubble.lineTo(br - big, bt); bubble.quadTo(br, bt, br, bt + big)
+        bubble.lineTo(br, yB)
+        bubble.cubicTo(br, yB + nh * 0.85f, kr, kt - nh * 0.15f, kr, kt + nh * 0.45f)
+        bubble.lineTo(kr, kb - rk); bubble.quadTo(kr, kb, kr - rk, kb)
+        bubble.lineTo(kl + rk, kb); bubble.quadTo(kl, kb, kl, kb - rk)
+        bubble.lineTo(kl, kt + nh * 0.45f)
+        bubble.cubicTo(kl, kt - nh * 0.15f, bl, yB + nh * 0.85f, bl, yB)
+        bubble.lineTo(bl, bt + big); bubble.quadTo(bl, bt, bl + big, bt)
+        bubble.close()
+        if (p < 1f) c.saveLayerAlpha(null, (255 * p).toInt())
+        keyPaint.color = 0x30000000
+        c.save(); c.translate(0f, 3f * u); c.drawPath(bubble, keyPaint); c.restore()
+        keyPaint.color = theme.pop; c.drawPath(bubble, keyPaint)
+        text.color = theme.fg; text.textSize = bh * 0.64f
         val label = if (k.big) k.label else k.out.let { if (shiftState > 0) it.uppercase() else it }
-        c.drawText(label, rect.centerX(), rect.centerY() + hh * 0.2f, text)
+        c.drawText(label, (bl + br) / 2, bt + bh / 2 + text.textSize * 0.34f, text)
         if (p < 1f) c.restore()
-        c.restore()
         return p < 1f
     }
 
     /** Returns true while it is still animating. */
     private fun drawPopup(c: Canvas, t: Touch, p: List<String>): Boolean {
         val u = u
-        val a = ((SystemClock.uptimeMillis() - t.popT0) / 150f).coerceIn(0f, 1f)
-        val e = android.view.animation.OvershootInterpolator(1.1f).getInterpolation(a)
-        val s0 = 0.86f + 0.14f * e
+        val a = ((SystemClock.uptimeMillis() - t.popT0) / 90f).coerceIn(0f, 1f)
+        val e = android.view.animation.DecelerateInterpolator(1.6f).getInterpolation(a)
+        val s0 = 0.92f + 0.08f * e
         c.save(); c.scale(s0, s0, t.popX + t.cellW * t.popCols / 2, t.popY + t.cellH * t.popRows)
         if (a < 1f) c.saveLayerAlpha(null, (255 * a).toInt())
         rect.set(t.popX, t.popY, t.popX + t.cellW * t.popCols, t.popY + t.cellH * t.popRows)
@@ -351,6 +369,7 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
         text.textSize = t.cellH * 0.48f
         p.forEachIndexed { i, s ->
             val x = t.popX + (i % t.popCols) * t.cellW; val y = t.popY + (i / t.popCols) * t.cellH
+            if (s.isEmpty()) return@forEachIndexed
             if (i == t.sel) {
                 keyPaint.color = theme.acc
                 c.drawRoundRect(RectF(x, y, x + t.cellW, y + t.cellH), 18 * u, 18 * u, keyPaint)
@@ -427,10 +446,8 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
                     val t = touches[e.getPointerId(i)] ?: continue
                     val x = e.getX(i)
                     t.popup?.let { p ->
-                        val col = ((x - t.popX) / t.cellW).toInt().coerceIn(0, t.popCols - 1)
-                        val row = ((e.getY(i) - t.popY) / t.cellH).toInt().coerceIn(0, t.popRows - 1)
-                        val s = (row * t.popCols + col).coerceAtMost(p.size - 1)
-                        if (s != t.sel) { t.sel = s; invalidate() }
+                        val s = cellAt(t, x, e.getY(i))
+                        if (s != t.sel && p[s].isNotEmpty()) { t.sel = s; invalidate() }
                     }
                     // Backspace: slide left to select words (released → deleted).
                     if (t.key.type == KT.BACK && !t.selecting && t.x0 - x > 40f * u) {
@@ -466,7 +483,7 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
         if (cancel || t.repeating || t.cursor) return
         val p = t.popup
         when {
-            p != null -> listener.onKey(t.key, p[t.sel])
+            p != null -> if (p[t.sel].isNotEmpty()) listener.onKey(t.key, p[t.sel])
             t.key.type == KT.SPACE && t.swipeDir != 0 -> listener.onSpaceSwipe(t.swipeDir)
             t.key.parts.isNotEmpty() -> listener.onKey(t.key, partAt(t.key, t.y0))
             else -> {
@@ -495,18 +512,37 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
         return out.map { it.first to Math.log(it.second / sum).toFloat() }.filter { it.second > -4.5f }.sortedByDescending { it.second }.take(4)
     }
 
+    /** The popup cell under (x, y); below or beside the popup it is the nearest cell, so a finger on the key is under its bottom row. */
+    private fun cellAt(t: Touch, x: Float, y: Float): Int {
+        val col = ((x - t.popX) / t.cellW).toInt().coerceIn(0, t.popCols - 1)
+        val row = ((y - t.popY) / t.cellH).toInt().coerceIn(0, t.popRows - 1)
+        return row * t.popCols + col
+    }
+
     private fun openPopup(t: Touch) {
         if (!touches.containsValue(t)) return
         val k = t.key
-        val list = k.alts.toMutableList()
+        val items = k.alts
+        val cols = if (k.altCols > 0) k.altCols else items.size
+        val rowsN = (items.size + cols - 1) / cols
         t.cellW = max(k.width, 76f * u); t.cellH = min(k.height, Layouts.ROW_H * v)
-        t.popCols = if (k.altCols > 0) k.altCols else list.size
-        t.popRows = (list.size + t.popCols - 1) / t.popCols
-        val total = t.cellW * t.popCols
+        val total = t.cellW * cols
         var left = k.x
-        if (left + total > width - 2) left = k.x + k.width - total
-        t.popX = max(2f, left); t.popY = k.y - t.cellH * t.popRows - k.height * 0.12f
-        t.popup = list; t.sel = 0; t.popT0 = SystemClock.uptimeMillis()
+        val rightAligned = left + total > width - 2
+        if (rightAligned) left = k.x + k.width - total
+        t.popX = max(2f, left); t.popY = k.y - t.cellH * rowsN - k.height * 0.12f
+        t.popCols = cols; t.popRows = rowsN
+        // The first alternative (the usual pick) sits right by the finger: bottom row, on the key's side; the rest spread
+        // outwards and then upwards.
+        val cells = Array(rowsN * cols) { "" }
+        var n = 0
+        for (r in rowsN - 1 downTo 0) {
+            val order = if (rightAligned) (cols - 1 downTo 0) else (0 until cols)
+            for (c in order) if (n < items.size) cells[r * cols + c] = items[n++]
+        }
+        t.popup = cells.toList()
+        t.sel = cellAt(t, t.x0, t.y0).let { if (cells[it].isEmpty()) cells.indexOfFirst { s -> s.isNotEmpty() } else it }
+        t.popT0 = SystemClock.uptimeMillis()
         performHapticFeedback(HAPTIC_FEEDBACK_ENABLED)
         invalidate()
     }

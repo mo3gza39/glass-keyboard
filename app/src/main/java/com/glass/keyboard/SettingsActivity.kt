@@ -163,7 +163,7 @@ class SettingsActivity : Activity() {
                 startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("image/*"), PICK_BG)
             }
             if (hasBg) actionRow("ارجع للخلفية الافتراضية", null, null) { Glass.bgFile(this@SettingsActivity).delete(); build() }
-            rangeRow("حجم الكيبورد", Prefs.HEIGHT, 100, 70, 140, "%")
+            rangeRow("حجم الكيبورد", Prefs.HEIGHT, 100, 70, 140, "%", resetTo = 105)
             switchRow("الرموز الصغيرة على الحروف", "زي % و # و ١ فوق كل حرف. بتفضل موجودة بالضغط المطوّل", Prefs.HINTS, true)
             switchRow("Blur حقيقي ورا الكيبورد", "لثيم Liquid، على أندرويد ١٢ وطالع لو الموبايل بيدعمه", Prefs.REAL_BLUR, true)
             switchRow("معاينة الحرف فوق الزرار", null, Prefs.POPUP, true)
@@ -330,14 +330,20 @@ class SettingsActivity : Activity() {
             add(box)
         }
 
-        fun rangeRow(title: String, key: String, def: Int, lo: Int, hi: Int, suffix: String) {
+        fun rangeRow(title: String, key: String, def: Int, lo: Int, hi: Int, suffix: String, resetTo: Int? = null) {
             val box = LinearLayout(this@SettingsActivity).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(12), dp(16), dp(8)) }
             val head = LinearLayout(this@SettingsActivity).apply { orientation = LinearLayout.HORIZONTAL }
             head.addView(TextView(this@SettingsActivity).apply { text = title; textSize = 16f; setTextColor(fg) }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             val value = TextView(this@SettingsActivity).apply { text = "${prefs.getInt(key, def)}$suffix"; textSize = 14f; setTextColor(muted); textDirection = View.TEXT_DIRECTION_LTR }
+            val seek = SeekBar(this@SettingsActivity)
+            if (resetTo != null) head.addView(TextView(this@SettingsActivity).apply {
+                text = "رجّع $resetTo$suffix"; textSize = 13f; setTextColor(acc); typeface = semi
+                setPadding(dp(12), dp(2), dp(12), dp(2))
+                setOnClickListener { seek.progress = resetTo.coerceIn(lo, hi) - lo }
+            })
             head.addView(value)
             box.addView(head)
-            box.addView(SeekBar(this@SettingsActivity).apply {
+            box.addView(seek.apply {
                 max = hi - lo; progress = prefs.getInt(key, def).coerceIn(lo, hi) - lo
                 setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                     override fun onProgressChanged(s: SeekBar?, p: Int, u: Boolean) { val v = lo + p; prefs.edit().putInt(key, v).apply(); value.text = "$v$suffix" }

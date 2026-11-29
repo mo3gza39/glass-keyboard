@@ -181,11 +181,32 @@ class QuickSettingsPanel(ctx: Context, t: KbTheme, onChanged: () -> Unit, openAl
 
 /** The ⋯ panel: every tool as an icon tile. "تخصيص الشريط" picks which tools sit in the top bar, in tap order. */
 @SuppressLint("ViewConstructor")
+/** Tiles in rows of [cols], all in one parent so a dragged tile can float above the others. Mirrors itself in RTL. */
+private class TileGrid(ctx: Context, private val cols: Int, private val cellH: Int, private val inset: Int) : ViewGroup(ctx) {
+    init { clipChildren = false; clipToPadding = false }
+
+    override fun onMeasure(w: Int, h: Int) {
+        val width = MeasureSpec.getSize(w); val cw = width / cols
+        for (i in 0 until childCount) getChildAt(i).measure(
+            MeasureSpec.makeMeasureSpec(cw - inset * 2, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(cellH - inset * 2, MeasureSpec.EXACTLY))
+        setMeasuredDimension(width, ((childCount + cols - 1) / cols) * cellH)
+    }
+
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        val cw = (r - l) / cols
+        val rtl = layoutDirection == LAYOUT_DIRECTION_RTL
+        for (i in 0 until childCount) {
+            val c = if (rtl) cols - 1 - i % cols else i % cols; val row = i / cols
+            getChildAt(i).layout(c * cw + inset, row * cellH + inset, (c + 1) * cw - inset, (row + 1) * cellH - inset)
+        }
+    }
+}
+
 class MorePanel(ctx: Context, private val t: KbTheme, barIds: List<String>, private val onAction: (String) -> Unit,
                 private val onBarChange: (List<String>) -> Unit) : LinearLayout(ctx) {
     private val bar = barIds.toMutableList()
     private var editing = false
-    private val grid = LinearLayout(ctx).apply { orientation = VERTICAL; layoutDirection = LAYOUT_DIRECTION_RTL }
+    private val grid = LinearLayout(ctx).apply { orientation = VERTICAL; layoutDirection = LAYOUT_DIRECTION_RTL; clipChildren = false; clipToPadding = false }
     private val title = TextView(ctx); private val sub = TextView(ctx)
     private val editBtn: TextView; private val resetBtn: TextView
     private val pad = ctx.dp(10f).toInt()
@@ -209,18 +230,23 @@ class MorePanel(ctx: Context, private val t: KbTheme, barIds: List<String>, priv
 
     private fun render() {
         title.text = if (editing) "تخصيص الشريط" else "الأدوات"
-        sub.text = if (editing) "اختار لحد ${Tools.MAX} أدوات تظهر فوق الكيبورد، بالترتيب اللي بتدوس بيه" else "اضغط على أي أداة علشان تستخدمها"
+        sub.text = if (editing) "اضغط مطوّلاً على أداة في الشريط وحرّكها علشان تغيّر ترتيبها. دوس عليها علشان تشيلها. لحد ${Tools.MAX} أدوات" else "اضغط على أي أداة علشان تستخدمها. اللي في الشريط مش هنا"
         editBtn.text = if (editing) "تم ✓" else "✎ تخصيص الشريط"
         editBtn.background = roundBg(if (editing) t.acc else t.key, context.dp(9f), t.line, if (t.glass) 2 else 0)
         editBtn.setTextColor(if (editing) (if (t.glass) t.popSelFg else t.bar) else t.fg)
         resetBtn.visibility = if (editing) VISIBLE else GONE
         grid.removeAllViews(); grid.setPadding(pad / 2, 0, pad / 2, pad)
-        if (!editing) { addTiles(Tools.ALL); return }
+        if (!editing) {
+            // what is already on the bar is one tap away there, so it is not repeated here
+            val rest = Tools.ALL.filter { it.id !in bar }
+            if (rest.isEmpty()) label("كل الأدوات في الشريط") else addTiles(rest)
+            return
+        }
         // Editing: the tools already on the bar are listed once, on top (tap to remove); only the rest is offered below.
         val chosen = bar.mapNotNull { Tools.get(it) }
         label("في الشريط (${chosen.size}/${Tools.MAX})")
         if (chosen.isEmpty()) label("فاضي، اختار من اللي تحت")
-        addTiles(chosen)
+        addTiles(chosen, reorder = true)
         val rest = Tools.ALL.filter { it.id !in bar }
         if (rest.isNotEmpty()) { label("أدوات تانية"); addTiles(rest) }
     }
@@ -229,13 +255,57 @@ class MorePanel(ctx: Context, private val t: KbTheme, barIds: List<String>, priv
         text = s; textSize = 12f; setTextColor(t.hint); typeface = Fonts.w(600); setPadding(pad, pad / 2, pad, 0)
     })
 
-    private fun addTiles(list: List<Tool>) {
-        val cols = 4
-        list.chunked(cols).forEach { chunk ->
-            val row = LinearLayout(context).apply { orientation = HORIZONTAL }
-            chunk.forEach { tool -> row.addView(tile(tool), LayoutParams(0, context.dp(68f).toInt(), 1f).apply { setMargins(pad / 3, pad / 3, pad / 3, pad / 3) }) }
-            repeat(cols - chunk.size) { row.addView(View(context), LayoutParams(0, 1, 1f)) }
-            grid.addView(row)
+    private fun addTiles(list: List<Tool>, reorder: Boolean = false) {
+        val inset = pad / 3
+        val g = TileGrid(context, 4, context.dp(68f).toInt() + inset * 2, inset)
+        val views = list.map { tile(it) }
+        views.forEach { g.addView(it) }
+        grid.addView(g, LayoutParams(MATCH, WRAP))
+        if (reorder) views.indices.forEach { enableReorder(views, list, it) }
+    }
+
+    /** Long-press a tile on the bar, then drag: the others slide out of the way; letting go saves the new order. */
+    @SuppressLint("ClickableViewAccessibility")
+    private fun enableReorder(views: List<View>, list: List<Tool>, i: Int) {
+        val v = views[i]
+        val slop = android.view.ViewConfiguration.get(context).scaledTouchSlop
+        var x0 = 0f; var y0 = 0f; var dragging = false; var slot = i
+        fun cx(j: Int) = views[j].left + views[j].width / 2f
+        fun cy(j: Int) = views[j].top + views[j].height / 2f
+        val start = Runnable {
+            dragging = true; slot = i
+            v.isPressed = false; v.parent?.requestDisallowInterceptTouchEvent(true)
+            v.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+            v.translationZ = context.dp(12f)
+            v.animate().scaleX(1.1f).scaleY(1.1f).setDuration(110).start()
+        }
+        v.setOnTouchListener { _, e ->
+            when (e.actionMasked) {
+                android.view.MotionEvent.ACTION_DOWN -> { x0 = e.rawX; y0 = e.rawY; dragging = false; v.postDelayed(start, 380); false }
+                android.view.MotionEvent.ACTION_MOVE ->
+                    if (!dragging) {
+                        if (kotlin.math.abs(e.rawX - x0) > slop || kotlin.math.abs(e.rawY - y0) > slop) v.removeCallbacks(start)
+                        false
+                    } else {
+                        v.translationX = e.rawX - x0; v.translationY = e.rawY - y0
+                        val px = cx(i) + v.translationX; val py = cy(i) + v.translationY
+                        var best = slot; var bd = Float.MAX_VALUE
+                        for (j in views.indices) { val d = (px - cx(j)) * (px - cx(j)) + (py - cy(j)) * (py - cy(j)); if (d < bd) { bd = d; best = j } }
+                        if (best != slot) {
+                            bar.remove(list[i].id); bar.add(best, list[i].id); slot = best
+                            for (j in views.indices) if (j != i) {
+                                val sj = bar.indexOf(list[j].id)
+                                views[j].animate().translationX(cx(sj) - cx(j)).translationY(cy(sj) - cy(j)).setDuration(140).start()
+                            }
+                        }
+                        true
+                    }
+                android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> {
+                    v.removeCallbacks(start)
+                    if (dragging) { dragging = false; onBarChange(bar.toList()); render(); true } else false
+                }
+                else -> false
+            }
         }
     }
 
