@@ -82,6 +82,16 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
         clipOffer = if (c != null && c.text != clipDone && System.currentTimeMillis() - c.time < 120_000 && !password() && !incognito && !autoIncognito) c.text else null
     }
 
+    /** Tap on the verification code in the strip: typed into the field, then forgotten. Never touches the clipboard or a file. */
+    override fun onOtpOffer() {
+        val c = OtpHolder.current() ?: return
+        sounds.play('k')
+        commit(c)
+        OtpHolder.consume()
+        taps.clear()
+        updateShiftAuto(); updateSuggestions()
+    }
+
     override fun onClipOffer() {
         val t = clipOffer ?: return
         sounds.play('k')
@@ -112,6 +122,7 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
         clips = ClipStore(this)
         tokens = TokenStore(filesDir).also { t -> worker.execute { t.load(); main.post { updateSuggestions() } } }
         getSystemService(ClipboardManager::class.java)?.addPrimaryClipChangedListener(clipListener)
+        OtpHolder.onChange = { main.post { updateSuggestions() } }
         langs = Prefs.enabledLangs(prefs)
         lang = prefs.getString(Prefs.LANG, langs.first())?.takeIf { it in langs } ?: langs.first()
         trTo = prefs.getString(Prefs.TR_TO, if (lang == "en") "ar" else "en") ?: "en"
@@ -122,6 +133,7 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
         getSystemService(ClipboardManager::class.java)?.removePrimaryClipChangedListener(clipListener)
         dicts.values.forEach { it.save() }
         tokens.save()
+        OtpHolder.onChange = null
         sounds.release(); Translate.close(); worker.shutdown()
         super.onDestroy()
     }
@@ -227,6 +239,9 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
             "qs" -> content.addView(QuickSettingsPanel(this, theme, {
                 applyTheme(); rebuildLayout(); showMode("qs"); sounds.play('k')
             }, { openSettings() }), lp)
+            "gif" -> content.addView(GifPanel(this, theme, prefs.getString(Prefs.GIF_KEY, "") ?: "", currentWord().ifEmpty { previousWord() },
+                { sendGif(it) }, { showMode("keys") }, { openSettings() }), lp)
+            "size" -> content.addView(SizePanel(this, theme, prefs, { bar.requestLayout() }, { showMode("keys") }), lp)
             "more" -> content.addView(MorePanel(this, theme, Tools.bar(prefs), { runTool(it, fromPanel = true) }) { ids ->
                 Tools.setBar(prefs, ids); refreshToolbar()
             }, lp)
@@ -248,6 +263,7 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
         bar.tools = Tools.bar(prefs).mapNotNull { Tools.get(it) } + Tools.MORE
         bar.activeIds = buildSet {
             if (mode == "qs") add("settings"); if (mode == "clip") add("clip"); if (mode == "emoji") add("emoji"); if (mode == "more") add("more")
+            if (mode == "gif") add("gif"); if (mode == "size") add("size")
             if (trOn) add("translate"); if (incognito || autoIncognito) add("incognito")
         }
     }
@@ -349,6 +365,7 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
     private fun learnToken() {
         if (!learning() || password()) return
         val t = TokenStore.clean(textBefore(64).takeLastWhile { !it.isWhitespace() })
+        if (OtpHolder.isRecent(t)) return   // a verification code is never remembered
         if (TokenStore.learnable(t)) tokens.learn(t)
     }
 
@@ -409,6 +426,7 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
         val cw = currentWord()
         if (taps.size > cw.length) while (taps.size > cw.length) taps.removeAt(taps.size - 1)
         else if (taps.size < cw.length) taps.clear()
+        bar.otpOffer = if (!trOn && mode == "keys" && lastDeleted == null && currentWord().isEmpty()) OtpHolder.current() else null
         bar.clipOffer = if (clipOffer != null && !trOn && mode == "keys" && currentWord().isEmpty() && lastDeleted == null) clipOffer else null
         if (!bar.showSuggestions) return
         if (field == "email" && !trOn) {
@@ -646,14 +664,24 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
     private var selText = ""
     private var selStart = 0; private var selEnd = 0
 
+    /**
+     * Where the cursor is right now, asked from the editor. The position from onUpdateSelection can be a few
+     * keystrokes old (editors report late), and selecting from a stale spot lands in the middle of the sentence.
+     * With a selection already there, the text before the cursor ends at its start, so that is the anchor.
+     */
+    private fun liveCursor(ic: android.view.inputmethod.InputConnection): Int {
+        val et = runCatching { ic.getExtractedText(android.view.inputmethod.ExtractedTextRequest(), 0) }.getOrNull()
+        return if (et != null && et.selectionStart >= 0) et.startOffset + minOf(et.selectionStart, et.selectionEnd) else minOf(selStart, selEnd)
+    }
+
     override fun onBackSelect(words: Int) {
         sounds.play('d')
         if (trOn) { selText = trBuf.toString(); selAnchor = words; return }
         val ic = currentInputConnection ?: return
-        if (selAnchor < 0) { selAnchor = selEnd; selText = ic.getTextBeforeCursor(3000, 0)?.toString() ?: "" }
+        if (selAnchor < 0) { selAnchor = liveCursor(ic); selText = ic.getTextBeforeCursor(3000, 0)?.toString() ?: "" }
         val len = tailWords(selText, words)
         selLen = len
-        ic.setSelection(selAnchor - len, selAnchor)
+        ic.setSelection((selAnchor - len).coerceAtLeast(0), selAnchor)
     }
 
     override fun onBackSelectDone(cancel: Boolean) {
@@ -721,6 +749,8 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
             "clip" -> showMode(if (mode == "clip") "keys" else "clip")
             "emoji" -> showMode(if (mode == "emoji") "keys" else "emoji")
             "more" -> showMode(if (mode == "more") "keys" else "more")
+            "gif" -> showMode(if (mode == "gif") "keys" else "gif")
+            "size" -> showMode(if (mode == "size") "keys" else "size")
             "translate" -> {
                 trOn = !trOn; trBuf.clear()
                 if (trOn) { if (trTo == lang) trTo = langs.firstOrNull { it != lang } ?: "en"; buildTrBar(); refreshTr() }
@@ -758,6 +788,31 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
         }
         refreshToolbar()
         updateSuggestions()
+    }
+
+    /** Downloads the GIF, then hands it to the app as an image; apps that can't take one get the link, which chats unfold. */
+    private fun sendGif(item: GifItem) {
+        Toast.makeText(this, "بيحمّل الـGIF…", Toast.LENGTH_SHORT).show()
+        worker.execute {
+            val f = runCatching { GifApi.download(this, item) }.getOrNull()
+            main.post {
+                if (f == null) { Toast.makeText(this, "مقدرتش أحمّل الـGIF", Toast.LENGTH_SHORT).show(); return@post }
+                if (!commitGif(f, item)) { commit(item.page + " "); updateSuggestions() }
+            }
+        }
+    }
+
+    private fun commitGif(f: java.io.File, item: GifItem): Boolean {
+        if (Build.VERSION.SDK_INT < 25) return false
+        val ic = currentInputConnection ?: return false
+        val info = currentInputEditorInfo ?: return false
+        val types = androidx.core.view.inputmethod.EditorInfoCompat.getContentMimeTypes(info)
+        if (types.none { it == "image/gif" || it == "image/*" || it == "*/*" }) return false
+        return runCatching {
+            val uri = androidx.core.content.FileProvider.getUriForFile(this, "$packageName.gifs", f)
+            val content = android.view.inputmethod.InputContentInfo(uri, android.content.ClipDescription("gif", arrayOf("image/gif")), android.net.Uri.parse(item.page))
+            ic.commitContent(content, android.view.inputmethod.InputConnection.INPUT_CONTENT_GRANT_READ_URI_PERMISSION, null)
+        }.getOrDefault(false)
     }
 
     private fun openSettings() {

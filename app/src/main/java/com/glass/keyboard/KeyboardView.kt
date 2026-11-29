@@ -193,7 +193,7 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
         if (theme.glass && theme.dark) text.setShadowLayer(4f * u, 0f, 1.5f * u, 0x55000000) else text.clearShadowLayer()
         for (r in rows) for (k in r.keys) {
             if (k.type == KT.SPACER) continue
-            if (!hideLabels || k.type == KT.SPACE) drawKeyFace(c, k, u)
+            if (!hideLabels || k.type == KT.SPACE) drawKeyFace(c, k, u * faceScale)
         }
         if (glowing) postInvalidateOnAnimation()
     }
@@ -234,10 +234,20 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
         d.setBounds(l, t, l + size.toInt(), t + size.toInt()); d.draw(c)
     }
 
+    /** Letters, icons and labels follow the key height: taller keys (height setting) get bigger faces, kept inside the key's width. */
+    private val faceScale get() = (v / u).coerceIn(0.7f, 1.4f)
+
+    private fun drawFit(c: Canvas, k: Key, s: String, x: Float, y: Float) {
+        val maxW = k.width * 0.88f
+        val w = text.measureText(s)
+        if (w > maxW) text.textSize *= maxW / w
+        c.drawText(s, x, y, text)
+    }
+
     private fun drawKeyFace(c: Canvas, k: Key, u: Float) {
         text.typeface = if (theme.liquid) regular else semi
         text.color = theme.fg
-        val iconSize = 56f * u
+        val iconSize = minOf(56f * u, k.width * 0.7f, k.height * 0.7f)
         when (k.type) {
             KT.BACK -> drawIcon(c, R.drawable.ic_backspace, k, iconSize, theme.fg)
             KT.EMOJI -> drawIcon(c, R.drawable.ic_emoji, k, iconSize, theme.fg)
@@ -263,32 +273,32 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
                 text.textSize = 38f * u
                 if (moving) text.color = theme.acc
                 if (k.label == Layouts.SPACE_GLYPH && !moving) drawSpaceGlyph(c, k, u)
-                else c.drawText(if (moving) "◀   ▶" else k.label, k.cx, k.y + k.height / 2 + 13f * u, text)
+                else drawFit(c, k, if (moving) "◀   ▶" else k.label, k.cx, k.y + k.height / 2 + 13f * u)
             }
             KT.SYM, KT.PAGE, KT.NUMPAD -> {
                 text.textSize = (if (k.label.length > 3) 32f else 36f) * u * (if (k.pad) 1.12f else 1f)
-                c.drawText(k.label, k.cx, k.y + k.height / 2 + text.textSize * 0.34f, text)
+                drawFit(c, k, k.label, k.cx, k.y + k.height / 2 + text.textSize * 0.34f)
             }
             KT.CHAR -> {
                 if (k.parts.isNotEmpty()) { drawParts(c, k, u); return }
                 if (k.pad) {
                     // number pad: big face centred in the key (digits larger than operators and punctuation)
                     text.textSize = (if (k.label.length > 1) 44f else if (k.num && k.label[0].isDigit()) 74f else 62f) * u
-                    c.drawText(k.label, k.cx, k.y + k.height / 2 + text.textSize * 0.35f, text)
+                    drawFit(c, k, k.label, k.cx, k.y + k.height / 2 + text.textSize * 0.35f)
                     return
                 }
-                if (k.num) { text.textSize = 43f * u; c.drawText(k.label, k.cx, k.y + k.height / 2 + 15f * u, text); return }
+                if (k.num) { text.textSize = 43f * u; drawFit(c, k, k.label, k.cx, k.y + k.height / 2 + 15f * u); return }
                 val label = k.label
                 if (k.hint != null && showHints) {
                     text.textSize = 26f * u; text.color = theme.hint
-                    c.drawText(k.hint, k.cx, k.y + 29f * u, text)
+                    drawFit(c, k, k.hint, k.cx, k.y + 29f * u)
                     text.color = theme.fg
                 }
-                if (k.fn && k.label == ".") { text.textSize = 52f * u; c.drawText(".", k.cx, k.y + k.height - 18f * u, text); return }
-                if (k.big) { text.textSize = 54f * u; c.drawText(label, k.cx, k.y + k.height * 0.87f, text) }
-                else if (k.fn && label.length > 1) { text.textSize = 34f * u; c.drawText(label, k.cx, k.y + k.height / 2 + 12f * u, text) }
-                else if (k.fn) { text.textSize = 52f * u; c.drawText(label, k.cx, k.y + k.height / 2 + 18f * u, text) }
-                else { text.textSize = 56f * u; c.drawText(label, k.cx, k.y + k.height - 12f * u, text) }
+                if (k.fn && k.label == ".") { text.textSize = 52f * u; drawFit(c, k, ".", k.cx, k.y + k.height - 18f * u); return }
+                if (k.big) { text.textSize = 54f * u; drawFit(c, k, label, k.cx, k.y + k.height * 0.87f) }
+                else if (k.fn && label.length > 1) { text.textSize = 34f * u; drawFit(c, k, label, k.cx, k.y + k.height / 2 + 12f * u) }
+                else if (k.fn) { text.textSize = 52f * u; drawFit(c, k, label, k.cx, k.y + k.height / 2 + 18f * u) }
+                else { text.textSize = 56f * u; drawFit(c, k, label, k.cx, k.y + k.height - 12f * u) }
             }
             else -> {}
         }

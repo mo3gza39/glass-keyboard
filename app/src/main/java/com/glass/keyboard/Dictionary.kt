@@ -38,6 +38,7 @@ class Dictionary(
     /** Top words by frequency for short prefixes, whose matches are too many to scan on every key press. */
     private val prefixTop = HashMap<String, IntArray>()
     @Volatile var ready = false; private set
+    private var seenEpoch = epoch
     private var dirty = 0
 
     private val learnedFile get() = File(dir, "learned_$lang.tsv")
@@ -63,6 +64,13 @@ class Dictionary(
         val order = words.indices.sortedBy { norms[it] }
         sortedIdx = order.toIntArray()
         sortedNorm = Array(order.size) { norms[order[it]] }
+        loadUser()
+        ready = true
+    }
+
+    /** The part that changes while the keyboard runs: shipped word pairs, then what the user learned. */
+    private fun loadUser() {
+        learned.clear(); bigram.clear(); trigram.clear(); dirty = 0
         runCatching {
             seed()?.bufferedReader()?.useLines { lines -> lines.forEach { l ->
                 val p = l.split('\t')
@@ -80,7 +88,14 @@ class Dictionary(
                 val p = l.split('\t'); if (p.size == 3) trigram.getOrPut(p[0].split(' ').joinToString(" ") { nk(it) }) { HashMap() }[p[1]] = p[2].toIntOrNull() ?: 1
             }
         }
-        ready = true
+    }
+
+    private fun sync() { if (ready && seenEpoch != epoch) { seenEpoch = epoch; loadUser() } }
+
+    companion object {
+        /** Bumped when the learned files change behind a running keyboard (import, clear), so it reloads them. */
+        @Volatile private var epoch = 0
+        fun reloadAll() { epoch++ }
     }
 
     fun norm(s: String): String {
@@ -204,6 +219,7 @@ class Dictionary(
 
     /** Up to [n] best candidates for the partially typed word, best first. */
     fun candidates(typed: String, prev: String?, n: Int = 3, prev2: String? = null): List<String> {
+        sync()
         if (!ready || typed.isEmpty()) return emptyList()
         val p = norm(typed)
         val best = HashMap<String, Int>()
@@ -231,6 +247,7 @@ class Dictionary(
 
     /** The word to auto-correct [typed] to when the user finishes it, or null to keep it. */
     fun correction(typed: String, prev: String?): String? {
+        sync()
         if (!ready || typed.isEmpty() || typed.any { it.isDigit() }) return null
         if (lang == "en" && typed == "i") return "I"
         val p = norm(typed)
@@ -285,6 +302,7 @@ class Dictionary(
 
     /** Likely next words. With two words of context ([prev2] then [prev]) the three-word habits outrank the two-word ones. */
     fun predictions(prev: String?, n: Int = 3, prev2: String? = null): List<String> {
+        sync()
         // no previous word = the start of a sentence
         val score = HashMap<String, Int>()
         bigram[if (prev == null) START else nk(prev)]?.forEach { (w, c) -> score[w] = c }
@@ -297,6 +315,7 @@ class Dictionary(
      * Only follows a next word that was typed at least 3 times and makes up over 55% of what follows, up to [maxWords] words.
      */
     fun extend(first: String, maxWords: Int = 3): String {
+        sync()
         val words = arrayListOf(first)
         while (words.size < maxWords) {
             val m = bigram[nk(words.last())] ?: break
@@ -308,6 +327,7 @@ class Dictionary(
     }
 
     fun learn(word: String, prev: String?, weight: Int = 1, prev2: String? = null) {
+        sync()
         if (word.isBlank() || word.length > 40 || word.any { it.isDigit() }) return
         learned[word] = (learned[word] ?: 0) + weight
         val m = bigram.getOrPut(if (prev == null) START else nk(prev)) { HashMap() }
@@ -322,6 +342,7 @@ class Dictionary(
     fun forget(word: String) { learned.remove(word); dirty++ }
 
     @Synchronized fun save() {
+        sync()
         if (dirty == 0) return
         dirty = 0
         val l = HashMap(learned); val b = bigram.mapValues { HashMap(it.value) }; val t3 = trigram.mapValues { HashMap(it.value) }
@@ -341,5 +362,6 @@ class Dictionary(
     fun clearLearned() {
         learned.clear(); bigram.clear(); trigram.clear(); dirty = 0
         learnedFile.delete(); bigramFile.delete(); trigramFile.delete()
+        reloadAll()
     }
 }

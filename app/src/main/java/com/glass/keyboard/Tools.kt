@@ -23,6 +23,8 @@ object Tools {
         Tool("left", R.drawable.ic_left, "حرف لورا"),
         Tool("right", R.drawable.ic_right, "حرف لقدام"),
         Tool("end", R.drawable.ic_line_end, "آخر السطر"),
+        Tool("gif", R.drawable.ic_gif, "GIF"),
+        Tool("size", R.drawable.ic_size, "حجم الكيبورد"),
         Tool("theme", R.drawable.ic_theme, "غيّر الثيم"),
         Tool("app_settings", R.drawable.ic_sliders, "كل الإعدادات"),
         Tool("hide", R.drawable.ic_hide, "إخفاء الكيبورد"),

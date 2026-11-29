@@ -129,3 +129,60 @@ class PredictionTest {
         assertEquals("شاء", a.predictions("أن", 1).first())
     }
 }
+
+class BackupTest {
+    @Test fun exportThenImportMergesAndIsRepeatable() {
+        val a = Files.createTempDirectory("a").toFile(); val b = Files.createTempDirectory("b").toFile()
+        File(a, "learned_ar.tsv").writeText("شاء\t5\nكلمة\t2")
+        File(a, "bigram_ar.tsv").writeText("ان\tشاء\t9")
+        File(a, TokenStore.FILE).writeText("01012345678\t3")
+        File(b, "learned_ar.tsv").writeText("شاء\t7")      // the other device knows it better
+        val text = Backup.export(a)
+        assertTrue(text.startsWith(Backup.HEADER))
+        assertTrue(Backup.import(b, text) > 0)
+        val merged = File(b, "learned_ar.tsv").readLines().associate { it.substringBefore('\t') to it.substringAfter('\t').toInt() }
+        assertEquals(7, merged["شاء"]); assertEquals(2, merged["كلمة"])      // larger count wins, new words are added
+        assertEquals("ان\tشاء\t9", File(b, "bigram_ar.tsv").readText())
+        val once = File(b, "learned_ar.tsv").readText()
+        Backup.import(b, text)
+        assertEquals(once, File(b, "learned_ar.tsv").readText())                // importing twice changes nothing
+    }
+
+    @Test fun rejectsOtherFilesAndUnsafeNames() {
+        val d = Files.createTempDirectory("c").toFile()
+        assertEquals(-1, Backup.import(d, "hello"))
+        Backup.import(d, Backup.HEADER + "\n@@ ../evil.tsv\nx\t1\n@@ learned_en.tsv\nok\t1\n")
+        assertTrue(File(d, "learned_en.tsv").exists())
+        assertFalse(File(d.parentFile, "evil.tsv").exists())
+    }
+}
+
+class OtpTest {
+    @Test fun findsTheCode() {
+        assertEquals("482913", Otp.extract("Your verification code is 482913. Do not share it."))
+        assertEquals("1234", Otp.extract("1234 is your OTP for login"))
+        assertEquals("123456", Otp.extract("رمز التحقق الخاص بك هو ١٢٣٤٥٦"))
+        assertEquals("556677", Otp.extract("كود التفعيل: 556-677"))
+        assertEquals(null, Otp.extract("Your order 123456 has shipped"))      // no keyword: not a code
+        assertEquals(null, Otp.extract("Call 01012345678 for the code"))     // a phone number is not a code
+    }
+
+    @Test fun codesAreNotLearnedAsNumbers() {
+        OtpHolder.offer("908172")
+        assertTrue(OtpHolder.isRecent("908172"))
+        assertEquals("908172", OtpHolder.current())
+        OtpHolder.consume()
+        assertEquals(null, OtpHolder.current())
+        assertTrue(OtpHolder.isRecent("908172"))
+    }
+}
+
+class GifParseTest {
+    @Test fun readsGiphyResponse() {
+        val json = """{"data":[{"id":"abc","url":"https://giphy.com/gifs/abc","images":{"fixed_width_small_still":{"url":"https://m/s.gif"},"fixed_width":{"url":"https://m/200.gif"}}},
+            {"id":"bad","images":{}}],"meta":{"status":200}}"""
+        val items = GifApi.parse(json)
+        assertEquals(1, items.size)
+        assertEquals("https://m/s.gif", items[0].preview); assertEquals("https://m/200.gif", items[0].send); assertEquals("https://giphy.com/gifs/abc", items[0].page)
+    }
+}

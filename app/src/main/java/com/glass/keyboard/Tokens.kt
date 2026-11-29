@@ -18,10 +18,13 @@ class TokenStore(private val dir: File) {
 
     private val file get() = File(dir, FILE)
 
-    @Synchronized private fun sync() { if (seenEpoch != epoch) { counts.clear(); dirty = 0; seenEpoch = epoch } }
+    private var loaded = false
 
-    @Synchronized fun load() {
-        sync()
+    @Synchronized private fun sync() {
+        if (seenEpoch != epoch) { counts.clear(); dirty = 0; seenEpoch = epoch; if (loaded) readFile() }
+    }
+
+    private fun readFile() {
         runCatching {
             if (file.exists()) file.forEachLine { l ->
                 val p = l.split('\t')
@@ -29,6 +32,8 @@ class TokenStore(private val dir: File) {
             }
         }
     }
+
+    @Synchronized fun load() { sync(); readFile(); loaded = true }
 
     @Synchronized fun learn(token: String, weight: Int = 1) {
         sync()
@@ -73,6 +78,9 @@ class TokenStore(private val dir: File) {
         @Volatile private var epoch = 0
 
         fun clearAll(dir: File) { epoch++; runCatching { File(dir, FILE).delete() } }
+
+        /** The tokens file was replaced (import): running keyboards read it again. */
+        fun reloadAll() { epoch++ }
 
         private val OPEN = charArrayOf('(', '[', '{', '"', '\'', '“', '‘', '«', '<')
         private val CLOSE = charArrayOf('.', ',', '!', '?', '؟', '،', ';', '؛', ':', ')', ']', '}', '"', '\'', '”', '’', '»', '>', '…')

@@ -20,6 +20,7 @@ class BarView(ctx: Context, private val cb: Callback) : View(ctx) {
         fun onUndoCorrection()
         fun onToggleSuggestions()
         fun onClipOffer()
+        fun onOtpOffer()
     }
 
     companion object {
@@ -61,6 +62,9 @@ class BarView(ctx: Context, private val cb: Callback) : View(ctx) {
     /** Text copied a moment ago, offered in the suggestion strip until you type or paste it. */
     var clipOffer: String? = null
         set(v) { if (v != null && v != field) popIn(); field = v; invalidate() }
+    /** A verification code from an SMS, shown in place of the suggestions until you tap it or type. Held in memory only. */
+    var otpOffer: String? = null
+        set(v) { if (v != null && v != field) popIn(); field = v; invalidate() }
     /** Incognito: only 2 suggestions, and the last slot is always the "تخفي" reminder (tap to turn it off). */
     var incognito: Boolean = false; set(v) { field = v; invalidate() }
     private val glassesIcon by lazy { context.getDrawable(R.drawable.ic_incognito)!!.mutate() }
@@ -94,7 +98,8 @@ class BarView(ctx: Context, private val cb: Callback) : View(ctx) {
             c.drawRoundRect(r, r.height() / 2, r.height() / 2, p)
         } else c.drawRect(0f, 0f, width.toFloat(), TOOL_H * u, p)
         val n = tools.size
-        val slot = width / n.toFloat(); val sz = 58f * hu
+        val sc = (u / hu).coerceIn(0.7f, 1.4f)   // how much taller than the base the keyboard is set
+        val slot = width / n.toFloat(); val sz = minOf(58f * hu * sc, slot * 0.62f)
         val now = SystemClock.uptimeMillis()
         val dt = if (toolT == 0L) 16L else (now - toolT).coerceIn(1L, 50L); toolT = now
         var toolMoving = false
@@ -138,13 +143,14 @@ class BarView(ctx: Context, private val cb: Callback) : View(ctx) {
         }
         if (theme.glass && theme.dark) tp.setShadowLayer(4f * hu, 0f, 1.5f * hu, 0x55000000) else tp.clearShadowLayer()
         if (incognito) { drawIncognitoStrip(c, top, bandH, hu); return }
-        val offer = clipOffer
+        val otp = otpOffer
+        val offer = if (otp != null) "رمز التحقق: $otp" else clipOffer
         if (offer != null) {
             val left = 24f * hu; val right = width - 24f * hu
             r.set(left, top + pad, right, top + bandH - pad)
             c.saveLayerAlpha(null, (255 * pop.coerceIn(0f, 1f)).toInt())
             p.color = theme.pill(); c.drawRoundRect(r, r.height() / 2, r.height() / 2, p)
-            val ic = icon(R.drawable.ic_clipboard); ic.setTint(theme.fg)
+            val ic = icon(if (otp != null) R.drawable.ic_key else R.drawable.ic_clipboard); ic.setTint(theme.fg)
             val isz = 44f * hu; val ix = r.right - 30f * hu - isz
             ic.setBounds(ix.toInt(), (r.centerY() - isz / 2).toInt(), (ix + isz).toInt(), (r.centerY() + isz / 2).toInt()); ic.draw(c)
             tp.typeface = bold; tp.textSize = 38f * hu; tp.color = theme.fg; tp.textAlign = Paint.Align.RIGHT
@@ -164,7 +170,7 @@ class BarView(ctx: Context, private val cb: Callback) : View(ctx) {
         for (i in 1..2) { val x = area0 + sw * i; c.drawLine(x, dTop, x, dBot, p) }
         p.alpha = 255
         tp.typeface = bold
-        drawSlots(c, 3, area0, sw, cy, hu)
+        drawSlots(c, 3, area0, sw, cy, hu * sc)
     }
 
     private fun fadeAlpha(argb: Int, f: Float) = (((argb ushr 24) * f.coerceIn(0f, 1f)).toInt() shl 24) or (argb and 0xFFFFFF)
@@ -243,6 +249,7 @@ class BarView(ctx: Context, private val cb: Callback) : View(ctx) {
                     return true
                 }
                 if (undoWord != null) { cb.onUndoCorrection(); return true }
+                if (otpOffer != null) { cb.onOtpOffer(); return true }
                 if (clipOffer != null) { cb.onClipOffer(); return true }
                 val area0 = 24f * hu
                 val i = ((downX - area0) / ((width - area0 * 2) / 3f)).toInt()

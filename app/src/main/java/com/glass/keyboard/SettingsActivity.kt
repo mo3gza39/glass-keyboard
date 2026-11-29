@@ -41,9 +41,10 @@ class SettingsActivity : Activity() {
         "الشكل" to (R.drawable.ic_theme to "الثيم، الخلفية الزجاجية، معاينة الحروف"),
         "الصوت والاهتزاز" to (R.drawable.ic_sound to "صوت iOS أو Modern، العلو، الاهتزاز"),
         "اللغات" to (R.drawable.ic_globe to "اللغات المفعّلة، السحب على المسافة"),
-        "الكتابة" to (R.drawable.ic_edit to "التصحيح التلقائي، الكلمات اللي اتعلمها"),
+        "الكتابة" to (R.drawable.ic_edit to "التصحيح، الكلمات المتعلمة، نسخ احتياطي، أكواد التحقق"),
         "الإيموجي" to (R.drawable.ic_emoji to "خطوط الإيموجي"),
         "الترجمة" to (R.drawable.ic_translate to "تنزيل اللغات للترجمة من غير نت"),
+        "GIF" to (R.drawable.ic_gif to "مفتاح GIPHY المجاني"),
         "عن التطبيق" to (R.drawable.ic_info to "الإصدار والمصادر والخصوصية"),
     )
 
@@ -60,7 +61,7 @@ class SettingsActivity : Activity() {
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
     companion object {
-        const val PICK_BG = 1; const val PICK_FONT = 2
+        const val PICK_BG = 1; const val PICK_FONT = 2; const val EXPORT_LEARNED = 3; const val IMPORT_LEARNED = 4; const val REQ_SMS = 5
         /** name, direct download link, size shown to the user */
         val REMOTE_FONTS = listOf(
             Triple("iOS 18.4", "https://drive.usercontent.google.com/download?id=1YBfbI4g0deiXQJRorv2X3CH52gkiCxIR&export=download&confirm=t", "45 ميجا"),
@@ -228,14 +229,39 @@ class SettingsActivity : Activity() {
                 TokenStore.clearAll(this@SettingsActivity.filesDir)
                 Toast.makeText(this@SettingsActivity, "اتمسحت", Toast.LENGTH_SHORT).show()
             }
+            actionRow("صدّر الكلمات والأرقام اللي اتعلمها", "ملف واحد تحفظه وترجّعه بعد كده أو على موبايل تاني", null) {
+                startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("text/plain")
+                    .putExtra(Intent.EXTRA_TITLE, Backup.FILE_NAME), EXPORT_LEARNED)
+            }
+            actionRow("استورد من ملف", "بيضيف على اللي عندك من غير ما يمسح حاجة", null) {
+                startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), IMPORT_LEARNED)
+            }
+            switchRowRaw("أكواد التحقق (OTP) في الاقتراحات",
+                "لما توصلك رسالة فيها كود، بيظهر مكان الاقتراحات لحد ما تدوس عليه، من غير ما يتحفظ في أي حته ولا في الحافظة. محتاج إذن استقبال الرسائل.",
+                prefs.getBoolean(Prefs.OTP, false) && checkSelfPermission(android.Manifest.permission.RECEIVE_SMS) == android.content.pm.PackageManager.PERMISSION_GRANTED) { on ->
+                if (!on) prefs.edit().putBoolean(Prefs.OTP, false).apply()
+                else if (checkSelfPermission(android.Manifest.permission.RECEIVE_SMS) == android.content.pm.PackageManager.PERMISSION_GRANTED) prefs.edit().putBoolean(Prefs.OTP, true).apply()
+                else requestPermissions(arrayOf(android.Manifest.permission.RECEIVE_SMS), REQ_SMS)
+            }
+        }
+
+        section("GIF") {
+            val has = !prefs.getString(Prefs.GIF_KEY, "").isNullOrBlank()
+            actionRow("مفتاح GIPHY", if (has) "المفتاح متسجّل ✓ (دوس علشان تغيّره)" else "مش متسجّل. من غيره زرار GIF مش هيشتغل", null) {
+                val input = android.widget.EditText(this@SettingsActivity).apply {
+                    setText(prefs.getString(Prefs.GIF_KEY, "")); hint = "API Key"; setSingleLine(); textDirection = View.TEXT_DIRECTION_LTR
+                }
+                android.app.AlertDialog.Builder(this@SettingsActivity).setTitle("مفتاح GIPHY").setView(input)
+                    .setPositiveButton("حفظ") { _, _ -> prefs.edit().putString(Prefs.GIF_KEY, input.text.toString().trim()).apply(); build() }
+                    .setNegativeButton("إلغاء", null).show()
+            }
+            infoRow("ازاي تجيب المفتاح (مجاني)", "ادخل developers.giphy.com، اعمل حساب، Create an App واختار API، وانسخ الـAPI Key هنا. الحد المجاني 100 طلب في الساعة، وده كفاية.")
+            infoRow("بيشتغل ازاي", "اضغط على أداة GIF (من المزيد)، والبحث بيبدأ بآخر كلمة كنت بتكتبها. الصور الصغيرة ثابتة، والـGIF بينزل لما تدوس عليه بس.")
         }
 
         section("عن التطبيق") {
             val ver = runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull() ?: "1.0"
             infoRow("الإصدار", ver)
-            infoRow("محرك التوقعات", "Lens: قاموس + نموذج لمس بيعرف صباعك نزل فين + بيتعلم من كتابتك + فاهم البادئات واللواحق العربي")
-            infoRow("القواميس", if (packageName.endsWith(".build")) "FrequencyWords (CC BY-SA 4.0)، وكلماتك بيتعلمها الكيبورد وإنت بتكتب"
-                else "FrequencyWords (CC BY-SA 4.0) + كلماتك من SwiftKey")
             infoRow("الترجمة", "Google ML Kit على الجهاز")
             infoRow("بيانات الإيموجي", "Unicode · unicode-emoji-json (MIT)")
             infoRow("الخصوصية", "مفيش أي حاجة بتتبعت برّه الموبايل. النت بيستخدم بس لتنزيل لغات الترجمة.")
@@ -465,11 +491,28 @@ class SettingsActivity : Activity() {
             if (c.moveToFirst()) c.getString(0) else null
         } ?: "emoji.ttf"
 
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode != REQ_SMS) return
+        val ok = grantResults.firstOrNull() == android.content.pm.PackageManager.PERMISSION_GRANTED
+        prefs.edit().putBoolean(Prefs.OTP, ok).apply()
+        if (!ok) Toast.makeText(this, "من غير الإذن مش هقدر أقرا الأكواد", Toast.LENGTH_SHORT).show()
+        build()
+    }
+
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         val uri = data?.data ?: return
         if (resultCode != RESULT_OK) return
         when (requestCode) {
+            EXPORT_LEARNED -> Thread {
+                val ok = runCatching { contentResolver.openOutputStream(uri)!!.use { it.write(Backup.export(filesDir).toByteArray()) } }.isSuccess
+                runOnUiThread { Toast.makeText(this, if (ok) "اتصدّرت ✓" else "مقدرتش أكتب الملف", Toast.LENGTH_SHORT).show() }
+            }.start()
+            IMPORT_LEARNED -> Thread {
+                val n = runCatching { Backup.import(filesDir, contentResolver.openInputStream(uri)!!.bufferedReader().use { it.readText() }) }.getOrDefault(-1)
+                runOnUiThread { Toast.makeText(this, if (n >= 0) "اتضاف ✓" else "الملف ده مش نسخة من الكيبورد", Toast.LENGTH_SHORT).show() }
+            }.start()
             PICK_BG -> Thread {
                 val ok = runCatching {
                     val opts = BitmapFactory.Options().apply { inSampleSize = 4 }

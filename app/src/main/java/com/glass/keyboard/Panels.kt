@@ -373,3 +373,131 @@ class TranslateBar(ctx: Context, val t: KbTheme, onTarget: () -> Unit, onSend: (
         addView(boxes)
     }
 }
+
+/** Quick keyboard-size control: a slider, "reset to 105%" and done. The panel keeps its height while you drag. */
+@SuppressLint("ViewConstructor")
+class SizePanel(ctx: Context, private val t: KbTheme, private val prefs: android.content.SharedPreferences,
+                private val onApply: () -> Unit, private val onDone: () -> Unit) : LinearLayout(ctx) {
+    init {
+        orientation = VERTICAL; layoutDirection = LAYOUT_DIRECTION_RTL; gravity = Gravity.CENTER
+        val pad = ctx.dp(16f).toInt()
+        setPadding(pad, pad, pad, pad)
+        val cur = prefs.getInt(Prefs.HEIGHT, 100).coerceIn(70, 140)
+        val head = LinearLayout(ctx).apply { orientation = HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        head.addView(TextView(ctx).apply { text = "حجم الكيبورد"; textSize = 17f; setTextColor(t.fg); typeface = Fonts.w(600) }, LayoutParams(0, WRAP, 1f))
+        val value = TextView(ctx).apply { text = "$cur%"; textSize = 17f; setTextColor(t.acc); typeface = Fonts.w(700); textDirection = View.TEXT_DIRECTION_LTR }
+        head.addView(value)
+        addView(head, LayoutParams(MATCH, WRAP))
+        val seek = android.widget.SeekBar(ctx).apply {
+            max = 70; progress = cur - 70
+            progressTintList = android.content.res.ColorStateList.valueOf(t.acc); thumbTintList = android.content.res.ColorStateList.valueOf(t.acc)
+            setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(s: android.widget.SeekBar?, p: Int, fromUser: Boolean) {
+                    prefs.edit().putInt(Prefs.HEIGHT, 70 + p).apply(); value.text = "${70 + p}%"; onApply()
+                }
+                override fun onStartTrackingTouch(s: android.widget.SeekBar?) {}
+                override fun onStopTrackingTouch(s: android.widget.SeekBar?) {}
+            })
+        }
+        addView(seek, LayoutParams(MATCH, WRAP).apply { topMargin = pad; bottomMargin = pad })
+        val row = LinearLayout(ctx).apply { orientation = HORIZONTAL; gravity = Gravity.CENTER }
+        row.addView(ctx.pill("رجّع 105%", t) { seek.progress = 105 - 70 }, LayoutParams(WRAP, WRAP).apply { marginEnd = pad })
+        row.addView(ctx.pill("تم ✓", t, on = true) { onDone() })
+        addView(row)
+    }
+}
+
+/**
+ * GIF picker. Light on purpose: one request per search, tiny still previews in a 3-column grid (nothing animates),
+ * the GIF itself is downloaded only when you tap it. The search word is the word you were typing.
+ */
+@SuppressLint("ViewConstructor", "NotifyDataSetChanged")
+class GifPanel(ctx: Context, private val t: KbTheme, private val key: String, startQuery: String?,
+               private val onPick: (GifItem) -> Unit, private val onBack: () -> Unit, private val onKeySettings: () -> Unit) : LinearLayout(ctx) {
+    private val main = android.os.Handler(android.os.Looper.getMainLooper())
+    private val items = ArrayList<GifItem>()
+    private val grid = RecyclerView(ctx)
+    private val status = TextView(ctx)
+    private var seq = 0
+
+    private companion object {
+        // label shown (Arabic) -> what is searched (English finds the most GIFs)
+        val CATS = listOf("الأكثر رواجاً" to "", "تمام" to "ok", "شكراً" to "thank you", "ضحك" to "laugh", "حب" to "love",
+            "حزين" to "sad", "مفاجأة" to "wow", "غضب" to "angry", "مبروك" to "congratulations", "صباح الخير" to "good morning", "تعبان" to "tired")
+        val cache = HashMap<String, List<GifItem>>()
+    }
+
+    init {
+        orientation = VERTICAL; layoutDirection = LAYOUT_DIRECTION_RTL
+        val pad = ctx.dp(8f).toInt()
+        val chips = LinearLayout(ctx).apply { orientation = HORIZONTAL; setPadding(pad, pad, pad, pad / 2) }
+        CATS.forEach { (label, q) -> chips.addView(ctx.pill(label, t) { search(q) }.apply { textSize = 13f }, LayoutParams(WRAP, WRAP).apply { marginEnd = pad / 2 }) }
+        addView(HorizontalScrollView(ctx).apply { isHorizontalScrollBarEnabled = false; addView(chips) }, LayoutParams(MATCH, WRAP))
+
+        val body = FrameLayout(ctx)
+        grid.layoutManager = GridLayoutManager(ctx, 3)
+        grid.adapter = Adapter()
+        body.addView(grid, FrameLayout.LayoutParams(MATCH, MATCH))
+        status.apply { textSize = 14f; setTextColor(t.hint); gravity = Gravity.CENTER; setPadding(pad * 2, pad, pad * 2, pad) }
+        body.addView(status, FrameLayout.LayoutParams(MATCH, MATCH))
+        addView(body, LayoutParams(MATCH, 0, 1f))
+
+        val bottom = LinearLayout(ctx).apply { orientation = HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(pad, pad / 2, pad, pad / 2) }
+        bottom.addView(ctx.pill("أبج", t) { onBack() })
+        bottom.addView(TextView(ctx).apply { text = "Powered by GIPHY"; textSize = 11f; setTextColor(t.hint); gravity = Gravity.CENTER }, LayoutParams(0, WRAP, 1f))
+        addView(bottom, LayoutParams(MATCH, WRAP))
+
+        if (key.isBlank()) {
+            status.text = "ضيف مفتاح GIPHY (مجاني) من الإعدادات علشان تشتغل الـGIF. دوس هنا."
+            status.setOnClickListener { onKeySettings() }
+        } else search(startQuery.orEmpty())
+    }
+
+    private fun search(q: String) {
+        val my = ++seq
+        cache[q]?.let { show(it); return }
+        status.text = "بيحمّل…"; status.visibility = VISIBLE
+        Thread {
+            val res = runCatching { GifApi.fetch(key, q, "ar") }
+            main.post {
+                if (my != seq) return@post
+                res.onSuccess { if (it.isNotEmpty()) cache[q] = it; show(it) }
+                res.onFailure {
+                    status.text = when ((it as? GifException)?.reason) {
+                        "key" -> "المفتاح مش صح. اتأكد منه في الإعدادات."
+                        "limit" -> "وصلت للحد المجاني للساعة. جرّب بعد شوية."
+                        else -> "مفيش نت أو الخدمة مش متاحة."
+                    }
+                }
+            }
+        }.start()
+    }
+
+    private fun show(list: List<GifItem>) {
+        items.clear(); items.addAll(list)
+        grid.adapter?.notifyDataSetChanged(); grid.scrollToPosition(0)
+        status.visibility = if (list.isEmpty()) VISIBLE else GONE
+        if (list.isEmpty()) status.text = "مفيش نتايج"
+    }
+
+    private inner class Adapter : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
+        override fun getItemCount() = items.size
+        override fun onCreateViewHolder(parent: ViewGroup, type: Int): RecyclerView.ViewHolder {
+            val m = context.dp(3f).toInt()
+            val cell = (parent.measuredWidth / 3).coerceAtLeast(context.dp(80f).toInt())
+            val iv = android.widget.ImageView(context).apply {
+                scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
+                background = roundBg(t.key, context.dp(10f))
+                clipToOutline = true
+                layoutParams = RecyclerView.LayoutParams(cell, cell * 3 / 4 + m * 2).apply { setMargins(m, m, m, m) }
+            }
+            return object : RecyclerView.ViewHolder(iv) {}
+        }
+        override fun onBindViewHolder(h: RecyclerView.ViewHolder, i: Int) {
+            val item = items[i]
+            val iv = h.itemView as android.widget.ImageView
+            GifImages.load(item.preview, iv)
+            iv.setOnClickListener { onPick(item) }
+        }
+    }
+}
