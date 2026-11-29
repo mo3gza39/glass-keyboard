@@ -99,3 +99,33 @@ class TrigramTest {
         assertEquals("كلمة", d.extend("كلمة"))
     }
 }
+
+class PredictionTest {
+    private fun dict(lang: String, seed: String? = null) = Dictionary(lang, Files.createTempDirectory("kb").toFile(),
+        { seed?.byteInputStream() }) { File("src/public/assets/dict_$lang.txt").inputStream() }.also { it.load() }
+
+    @Test fun completionsSeeTheWholeWordList() {
+        // "ا" matches ~30k Arabic words; the best ones must come from all of them, not from the first alphabetical slice
+        val d = dict("ar")
+        val c = d.candidates("ا", null, 3)
+        assertEquals(3, c.size)
+        println("ar ا -> $c")
+    }
+
+    @Test fun seededPairsPredictBeforeAnythingIsLearned() {
+        val d = dict("ar", "ان\tشاء\t12\nشاء\tالله\t12\n^\tازيك\t9\n")
+        assertEquals("شاء", d.predictions("ان", 1).first())
+        assertEquals("شاء الله", d.extend("شاء"))
+        assertEquals("ازيك", d.predictions(null, 1).first())     // start of a sentence
+        assertEquals("شاء", d.candidates("ش", "ان", 3).first())  // and completions favour it
+    }
+
+    @Test fun contextIgnoresCaseAndSpellingVariants() {
+        val d = dict("en")
+        d.learn("morning", "Good"); d.learn("morning", "good")
+        assertEquals("morning", d.predictions("GOOD", 1).first())
+        val a = dict("ar")
+        a.learn("شاء", "إن"); a.learn("شاء", "ان")
+        assertEquals("شاء", a.predictions("أن", 1).first())
+    }
+}

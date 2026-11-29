@@ -215,8 +215,23 @@ class MorePanel(ctx: Context, private val t: KbTheme, barIds: List<String>, priv
         editBtn.setTextColor(if (editing) (if (t.glass) t.popSelFg else t.bar) else t.fg)
         resetBtn.visibility = if (editing) VISIBLE else GONE
         grid.removeAllViews(); grid.setPadding(pad / 2, 0, pad / 2, pad)
+        if (!editing) { addTiles(Tools.ALL); return }
+        // Editing: the tools already on the bar are listed once, on top (tap to remove); only the rest is offered below.
+        val chosen = bar.mapNotNull { Tools.get(it) }
+        label("في الشريط (${chosen.size}/${Tools.MAX})")
+        if (chosen.isEmpty()) label("فاضي، اختار من اللي تحت")
+        addTiles(chosen)
+        val rest = Tools.ALL.filter { it.id !in bar }
+        if (rest.isNotEmpty()) { label("أدوات تانية"); addTiles(rest) }
+    }
+
+    private fun label(s: String) = grid.addView(TextView(context).apply {
+        text = s; textSize = 12f; setTextColor(t.hint); typeface = Fonts.w(600); setPadding(pad, pad / 2, pad, 0)
+    })
+
+    private fun addTiles(list: List<Tool>) {
         val cols = 4
-        Tools.ALL.chunked(cols).forEach { chunk ->
+        list.chunked(cols).forEach { chunk ->
             val row = LinearLayout(context).apply { orientation = HORIZONTAL }
             chunk.forEach { tool -> row.addView(tile(tool), LayoutParams(0, context.dp(68f).toInt(), 1f).apply { setMargins(pad / 3, pad / 3, pad / 3, pad / 3) }) }
             repeat(cols - chunk.size) { row.addView(View(context), LayoutParams(0, 1, 1f)) }

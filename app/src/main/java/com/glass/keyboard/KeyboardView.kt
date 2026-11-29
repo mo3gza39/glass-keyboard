@@ -2,6 +2,7 @@ package com.glass.keyboard
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.RectF
@@ -9,6 +10,7 @@ import android.graphics.Typeface
 import android.graphics.drawable.Drawable
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.View
 import kotlin.math.abs
@@ -51,7 +53,9 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
     private val h = Handler(Looper.getMainLooper())
 
     private class Touch(val id: Int, val key: Key, val x0: Float, val y0: Float = 0f) {
+        val t0 = SystemClock.uptimeMillis(); var popT0 = 0L
         var popup: List<String>? = null; var popX = 0f; var popY = 0f; var cellW = 0f; var cellH = 0f; var sel = 0
+        var popCols = 1; var popRows = 1
         var repeating = false; var swipeDir = 0; var long: Runnable? = null
         var cursor = false; var lastX = 0f
         var selecting = false; var selWords = 0; var reps = 0
@@ -88,39 +92,77 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
         }
     }
 
-    // Language switch: letters fade out of their keys, then the other language fades in. Keys don't move.
-    private var labelAlpha = 255
-    private var anim: android.animation.ValueAnimator? = null
+    // Crossfade: a language or page change (letters, symbols, number pad) dissolves from a snapshot of the old
+    // keyboard into the new one, instead of cutting. The keys themselves never jump.
+    private var ghost: Bitmap? = null
+    private var ghostAlpha = 0
+    private val ghostPaint = Paint()
+    private var fade: android.animation.ValueAnimator? = null
 
-    fun animateChange(@Suppress("UNUSED_PARAMETER") dir: Int, change: () -> Unit) {
-        if (width == 0 || height == 0) { change(); return }
-        anim?.cancel()
-        var changed = false
-        anim = android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = 260
-            addUpdateListener {
-                val p = it.animatedValue as Float
-                if (p >= 0.5f && !changed) { changed = true; change() }
-                labelAlpha = ((if (p < 0.5f) 1f - p * 2 else p * 2 - 1f) * 255).toInt().coerceIn(0, 255)
-                invalidate()
-            }
+    fun transition(change: () -> Unit) {
+        if (width == 0 || height == 0 || !isAttachedToWindow) { change(); return }
+        fade?.cancel(); endGhost()
+        val snap = runCatching { Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888) }.getOrNull()
+        if (snap == null) { change(); return }
+        draw(Canvas(snap))
+        ghost = snap; ghostAlpha = 255
+        change()
+        fade = android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 190; interpolator = android.view.animation.DecelerateInterpolator(1.5f)
+            addUpdateListener { ghostAlpha = ((1f - it.animatedValue as Float) * 255).toInt().coerceIn(0, 255); invalidate() }
             addListener(object : android.animation.AnimatorListenerAdapter() {
-                override fun onAnimationEnd(a: android.animation.Animator) { if (!changed) { changed = true; change() }; labelAlpha = 255; invalidate() }
+                override fun onAnimationEnd(a: android.animation.Animator) { endGhost(); invalidate() }
+                override fun onAnimationCancel(a: android.animation.Animator) { endGhost() }
             })
             start()
         }
     }
 
+    private fun endGhost() { ghost?.recycle(); ghost = null }
+
+    fun animateChange(@Suppress("UNUSED_PARAMETER") dir: Int, change: () -> Unit) = transition(change)
+
+    // Key press glow: a key lights up fast and fades out slowly, instead of snapping between two colours.
+    private val glow = HashMap<Key, Float>()
+    private var glowT = 0L
+
+    /** Moves every key's glow towards pressed (1) or released (0). Returns true while something is still moving. */
+    private fun stepGlow(pressed: Set<Key>): Boolean {
+        val now = SystemClock.uptimeMillis()
+        val dt = if (glowT == 0L) 16L else (now - glowT).coerceIn(1L, 50L)
+        glowT = now
+        for (k in pressed) glow[k] = minOf(1f, (glow[k] ?: 0f) + dt / 55f)
+        val it = glow.entries.iterator()
+        var moving = false
+        while (it.hasNext()) {
+            val e = it.next()
+            if (e.key in pressed) { if (e.value < 1f) moving = true; continue }
+            val v = e.value - dt / 190f
+            if (v <= 0f) it.remove() else { e.setValue(v); moving = true }
+        }
+        if (glow.isEmpty()) glowT = 0L
+        return moving
+    }
+
+    private fun fadeAlpha(argb: Int, f: Float) = (((argb ushr 24) * f.coerceIn(0f, 1f)).toInt() shl 24) or (argb and 0xFFFFFF)
+
     override fun onDraw(c: Canvas) {
+        drawAll(c)
+        ghost?.let { g -> ghostPaint.alpha = ghostAlpha; c.drawBitmap(g, 0f, 0f, ghostPaint) }
+    }
+
+    private fun drawAll(c: Canvas) {
         // Long-press on space: the letters disappear while the finger moves the cursor.
         val hide = touches.values.any { it.cursor }
         drawKeys(c, hide)
         if (hide) return
+        var moving = false
         touches.values.forEach { t ->
             val p = t.popup
-            if (p != null) drawPopup(c, t, p)
-            else if (showPreview && t.key.type == KT.CHAR && !t.key.num && !t.key.fn) drawPreview(c, t.key)
+            if (p != null) moving = drawPopup(c, t, p) || moving
+            else if (showPreview && t.key.type == KT.CHAR && !t.key.num && !t.key.fn) moving = drawPreview(c, t) || moving
         }
+        if (moving) postInvalidateOnAnimation()
     }
 
     // Sizes (text, icons, radii, strokes) use the horizontal unit so they never outgrow a key's fixed
@@ -131,14 +173,16 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
         linePaint.strokeWidth = max(1f, 1.2f * u * 2)
         linePaint.color = theme.line
         val pressed = touches.values.map { it.key }.toSet()
+        val glowing = stepGlow(if (hideLabels) emptySet() else pressed)
         for (r in rows) for (k in r.keys) {
             if (k.type == KT.SPACER) continue
             rect.set(k.x, k.y, k.x + k.width, k.y + k.height)
             var col = if (k.fn) theme.fn else theme.key
-            if (k in pressed && !hideLabels) col = if (theme.dark) blend(col, 0x33FFFFFF) else blend(col, 0x1A000000)
+            val g = if (hideLabels) 0f else (glow[k] ?: 0f)
+            if (g > 0f) col = blend(col, fadeAlpha(if (theme.dark) 0x33FFFFFF else 0x1A000000, g))
             if (incognitoTint) col = blend(col, if (theme.dark) 0x1A9B7BFF else 0x149B7BFF)
             val kr = if (k.pill) min(k.width, k.height) / 2 else radius
-            if (theme.glass) drawGlassKey(c, k, kr, u, k in pressed && !hideLabels)
+            if (theme.glass) drawGlassKey(c, k, kr, u, g)
             else if (theme.liquid) {
                 val rr = if (k.pill) kr else 22f * u
                 if (!theme.dark) { keyPaint.color = 0x12000000; c.drawRoundRect(RectF(rect.left, rect.top + 2.5f * u, rect.right, rect.bottom + 2.5f * u), rr, rr, keyPaint) }
@@ -147,25 +191,23 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
             else { keyPaint.color = col; c.drawRoundRect(rect, kr, kr, keyPaint) }
         }
         if (theme.glass && theme.dark) text.setShadowLayer(4f * u, 0f, 1.5f * u, 0x55000000) else text.clearShadowLayer()
-        val layer = labelAlpha < 255
-        if (layer) c.saveLayerAlpha(null, labelAlpha)
         for (r in rows) for (k in r.keys) {
             if (k.type == KT.SPACER) continue
             if (!hideLabels || k.type == KT.SPACE) drawKeyFace(c, k, u)
         }
-        if (layer) c.restore()
+        if (glowing) postInvalidateOnAnimation()
     }
 
     /** Glass key: frosted fill with a soft top sheen, a light rim brighter at the top, and a faint shadow. */
     private val glassFill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val glassRim = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val glassShadow = Paint(Paint.ANTI_ALIAS_FLAG)
-    private fun drawGlassKey(c: Canvas, k: Key, radius: Float, u: Float, pressed: Boolean) {
+    private fun drawGlassKey(c: Canvas, k: Key, radius: Float, u: Float, press: Float) {
         val top = k.y; val bot = k.y + k.height
         glassShadow.color = if (theme.dark) 0x26000000 else 0x14000000
         c.drawRoundRect(RectF(k.x, top + 3f * u, k.x + k.width, bot + 3f * u), radius, radius, glassShadow)
         val base = if (k.fn) theme.glassBase * 0.6f else theme.glassBase
-        val boost = if (pressed) 0.16f else 0f
+        val boost = 0.16f * press
         fun white(a: Float) = ((a.coerceIn(0f, 1f) * 255).toInt() shl 24) or 0xFFFFFF
         glassFill.shader = android.graphics.LinearGradient(0f, top, 0f, bot,
             intArrayOf(white(base + 0.12f + boost), white(base + boost), white(base - 0.03f + boost)), floatArrayOf(0f, 0.45f, 1f),
@@ -274,8 +316,14 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
         return k.parts[i]
     }
 
-    private fun drawPreview(c: Canvas, k: Key) {
+    /** Returns true while it is still animating. */
+    private fun drawPreview(c: Canvas, t: Touch): Boolean {
+        val k = t.key
+        val p = ((SystemClock.uptimeMillis() - t.t0) / 90f).coerceIn(0f, 1f)
+        val e = android.view.animation.DecelerateInterpolator(2f).getInterpolation(p)
         val u = u
+        c.save(); c.scale(0.88f + 0.12f * e, 0.88f + 0.12f * e, k.cx, k.y)
+        if (p < 1f) c.saveLayerAlpha(null, (255 * e).toInt())
         val w = k.width * 1.25f; val hh = k.height * 1.15f
         val l = min(max(2f, k.cx - w / 2), width - w - 2f); val t = k.y - hh - k.height * 0.12f
         rect.set(l, t, l + w, t + hh)
@@ -284,25 +332,37 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
         text.color = theme.fg; text.textSize = hh * 0.55f
         val label = if (k.big) k.label else k.out.let { if (shiftState > 0) it.uppercase() else it }
         c.drawText(label, rect.centerX(), rect.centerY() + hh * 0.2f, text)
+        if (p < 1f) c.restore()
+        c.restore()
+        return p < 1f
     }
 
-    private fun drawPopup(c: Canvas, t: Touch, p: List<String>) {
+    /** Returns true while it is still animating. */
+    private fun drawPopup(c: Canvas, t: Touch, p: List<String>): Boolean {
         val u = u
-        rect.set(t.popX, t.popY, t.popX + t.cellW * p.size, t.popY + t.cellH)
+        val a = ((SystemClock.uptimeMillis() - t.popT0) / 150f).coerceIn(0f, 1f)
+        val e = android.view.animation.OvershootInterpolator(1.1f).getInterpolation(a)
+        val s0 = 0.86f + 0.14f * e
+        c.save(); c.scale(s0, s0, t.popX + t.cellW * t.popCols / 2, t.popY + t.cellH * t.popRows)
+        if (a < 1f) c.saveLayerAlpha(null, (255 * a).toInt())
+        rect.set(t.popX, t.popY, t.popX + t.cellW * t.popCols, t.popY + t.cellH * t.popRows)
         keyPaint.color = 0x40000000; c.drawRoundRect(RectF(rect.left, rect.top + 4 * u, rect.right, rect.bottom + 4 * u), 18 * u, 18 * u, keyPaint)
         keyPaint.color = theme.pop; c.drawRoundRect(rect, 18 * u, 18 * u, keyPaint)
         text.textSize = t.cellH * 0.48f
         p.forEachIndexed { i, s ->
-            val x = t.popX + i * t.cellW
+            val x = t.popX + (i % t.popCols) * t.cellW; val y = t.popY + (i / t.popCols) * t.cellH
             if (i == t.sel) {
                 keyPaint.color = theme.acc
-                c.drawRoundRect(RectF(x, t.popY, x + t.cellW, t.popY + t.cellH), 18 * u, 18 * u, keyPaint)
+                c.drawRoundRect(RectF(x, y, x + t.cellW, y + t.cellH), 18 * u, 18 * u, keyPaint)
                 text.color = if (theme.glass) theme.popSelFg else 0xFFFFFFFF.toInt()
             } else text.color = theme.fg
             // a lone Arabic diacritic is drawn on a tatweel so it is visible; the key still types only the mark
             val shown = if (s.length == 1 && s[0] in 'ً'..'ْ') "ـ$s" else s
-            c.drawText(shown, x + t.cellW / 2, t.popY + t.cellH / 2 + t.cellH * 0.17f, text)
+            c.drawText(shown, x + t.cellW / 2, y + t.cellH / 2 + t.cellH * 0.17f, text)
         }
+        if (a < 1f) c.restore()
+        c.restore()
+        return a < 1f
     }
 
     private fun keyAt(x: Float, y: Float): Key? {
@@ -316,7 +376,8 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
         for ((ri, r) in rows.withIndex()) {
             val k0 = r.keys.firstOrNull() ?: continue
             val top = if (ri == 0) -1e9f else k0.y - Layouts.ROW_GAP * u / 2
-            val bot = if (ri == rows.size - 1) 1e9f else k0.y + k0.height + Layouts.ROW_GAP * u / 2
+            // the row's own height, not its first key's: in the number pad that key is the tall + - * / one
+            val bot = if (ri == rows.size - 1) 1e9f else k0.y + r.h * u + Layouts.ROW_GAP * u / 2
             if (y < top || y >= bot) continue
             var bd = Float.MAX_VALUE
             for (k in r.keys) {
@@ -366,7 +427,9 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
                     val t = touches[e.getPointerId(i)] ?: continue
                     val x = e.getX(i)
                     t.popup?.let { p ->
-                        val s = ((x - t.popX) / t.cellW).toInt().coerceIn(0, p.size - 1)
+                        val col = ((x - t.popX) / t.cellW).toInt().coerceIn(0, t.popCols - 1)
+                        val row = ((e.getY(i) - t.popY) / t.cellH).toInt().coerceIn(0, t.popRows - 1)
+                        val s = (row * t.popCols + col).coerceAtMost(p.size - 1)
                         if (s != t.sel) { t.sel = s; invalidate() }
                     }
                     // Backspace: slide left to select words (released → deleted).
@@ -437,11 +500,13 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
         val k = t.key
         val list = k.alts.toMutableList()
         t.cellW = max(k.width, 76f * u); t.cellH = min(k.height, Layouts.ROW_H * v)
-        val total = t.cellW * list.size
+        t.popCols = if (k.altCols > 0) k.altCols else list.size
+        t.popRows = (list.size + t.popCols - 1) / t.popCols
+        val total = t.cellW * t.popCols
         var left = k.x
         if (left + total > width - 2) left = k.x + k.width - total
-        t.popX = max(2f, left); t.popY = k.y - t.cellH - k.height * 0.12f
-        t.popup = list; t.sel = 0
+        t.popX = max(2f, left); t.popY = k.y - t.cellH * t.popRows - k.height * 0.12f
+        t.popup = list; t.sel = 0; t.popT0 = SystemClock.uptimeMillis()
         performHapticFeedback(HAPTIC_FEEDBACK_ENABLED)
         invalidate()
     }

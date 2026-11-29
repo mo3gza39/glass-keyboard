@@ -24,7 +24,9 @@ class Key(
     /** Tall key covering this many rows (the + - * / column of the number pad). */
     val span: Int = 1,
     /** Stacked tap zones of a tall key, top to bottom: each one types its own text. */
-    val parts: List<String> = emptyList()
+    val parts: List<String> = emptyList(),
+    /** Long-press popup laid out in rows of this many cells (0 = one row). */
+    val altCols: Int = 0
 ) {
     var x = 0f; var y = 0f; var width = 0f; var height = 0f
     val cx get() = x + width / 2
@@ -188,7 +190,8 @@ object Layouts {
             if (padKey) bottom += Key(KT.NUMPAD, "0-9", fn = true)
             bottom += Key(KT.SPACE, Prefs.LANG_NAMES[lang] ?: lang, out = " ", w = (if (globe) 356f else 464f) - (if (padKey) 108f else 0f))
             bottom += Key(KT.CHAR, ".", hint = if (ar) "؟!" else ",!?",
-                alts = if (ar) listOf("؟", "!", "،", ":", "ً", "ٌ", "ٍ", "َ", "ُ", "ِ", "ّ", "ْ") else listOf("?", "!", ",", "'", ":"), fn = true)
+                alts = if (ar) listOf("؟", "!", "،", ":", "ّ", "ْ", "َ", "ُ", "ِ", "ً", "ٌ", "ٍ") else listOf("?", "!", ",", "'", ":"),
+                altCols = if (ar) 6 else 0, fn = true)
         }
         bottom += enter
         rows += Row(bottom, ROW_H)

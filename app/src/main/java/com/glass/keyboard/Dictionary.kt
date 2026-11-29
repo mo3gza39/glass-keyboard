@@ -10,8 +10,14 @@ import java.text.Normalizer
  * Word list for one language (frequency 1..250, from public subtitle frequency lists),
  * plus what the keyboard learns while typing: word counts and which word follows which.
  */
-class Dictionary(val lang: String, private val dir: File, private val open: () -> java.io.InputStream) {
-    constructor(ctx: Context, lang: String) : this(lang, ctx.filesDir, { ctx.assets.open("dict_$lang.txt") })
+class Dictionary(
+    val lang: String, private val dir: File,
+    /** Common word pairs shipped with the app (prev, next, count per line), so predictions are sensible before anything is learned. */
+    private val seed: () -> java.io.InputStream? = { null },
+    private val open: () -> java.io.InputStream
+) {
+    constructor(ctx: Context, lang: String) : this(lang, ctx.filesDir,
+        { runCatching { ctx.assets.open("seed_$lang.tsv") }.getOrNull() }, { ctx.assets.open("dict_$lang.txt") })
     private var words: Array<String> = emptyArray()
     private var freq = IntArray(0)
     private var sortedNorm: Array<String> = emptyArray()
@@ -23,6 +29,14 @@ class Dictionary(val lang: String, private val dir: File, private val open: () -
     /** Two words of context: "see you" → soon. Key is "first second". */
     private val trigram = HashMap<String, HashMap<String, Int>>()
     private val alphabet = Layouts.alphabet(lang)
+    /** Context key: case, accents and Arabic spelling variants don't split what was learned ("The" = "the", "ان" = "إن"). */
+    private var nkIn: String? = null; private var nkOut = ""
+    private fun nk(s: String): String { if (s != nkIn) { nkOut = norm(s); nkIn = s }; return nkOut }
+    private fun k3(prev2: String, prev: String) = nk(prev2) + " " + nk(prev)
+    /** The "word" before the first word of a sentence. */
+    private val START = "^"
+    /** Top words by frequency for short prefixes, whose matches are too many to scan on every key press. */
+    private val prefixTop = HashMap<String, IntArray>()
     @Volatile var ready = false; private set
     private var dirty = 0
 
@@ -50,14 +64,20 @@ class Dictionary(val lang: String, private val dir: File, private val open: () -
         sortedIdx = order.toIntArray()
         sortedNorm = Array(order.size) { norms[order[it]] }
         runCatching {
+            seed()?.bufferedReader()?.useLines { lines -> lines.forEach { l ->
+                val p = l.split('\t')
+                if (p.size == 3) bigram.getOrPut(nk(p[0])) { HashMap() }.merge(p[1], p[2].toIntOrNull() ?: 1) { a, b -> maxOf(a, b) }
+            } }
+        }
+        runCatching {
             if (learnedFile.exists()) learnedFile.forEachLine { l ->
                 val p = l.split('\t'); if (p.size == 2) learned[p[0]] = p[1].toIntOrNull() ?: 1
             }
             if (bigramFile.exists()) bigramFile.forEachLine { l ->
-                val p = l.split('\t'); if (p.size == 3) bigram.getOrPut(p[0]) { HashMap() }[p[1]] = p[2].toIntOrNull() ?: 1
+                val p = l.split('\t'); if (p.size == 3) bigram.getOrPut(nk(p[0])) { HashMap() }[p[1]] = p[2].toIntOrNull() ?: 1
             }
             if (trigramFile.exists()) trigramFile.forEachLine { l ->
-                val p = l.split('\t'); if (p.size == 3) trigram.getOrPut(p[0]) { HashMap() }[p[1]] = p[2].toIntOrNull() ?: 1
+                val p = l.split('\t'); if (p.size == 3) trigram.getOrPut(p[0].split(' ').joinToString(" ") { nk(it) }) { HashMap() }[p[1]] = p[2].toIntOrNull() ?: 1
             }
         }
         ready = true
@@ -82,11 +102,12 @@ class Dictionary(val lang: String, private val dir: File, private val open: () -
 
     private fun known(w: String): Boolean = exact.containsKey(w.lowercase()) || (learned[w] ?: 0) >= 2
 
-    private fun score(word: String, idx: Int, prev: String?): Int {
+    private fun score(word: String, idx: Int, prev: String?, prev2: String? = null): Int {
         var s = if (idx >= 0) freq[idx] else 120
         val l = learned[word] ?: 0
         if (l > 0) s += minOf(40 + l * 12, 140)
-        if (prev != null) bigram[prev]?.get(word)?.let { s += 80 + minOf(it * 15, 120) }
+        if (prev != null) bigram[nk(prev)]?.get(word)?.let { s += 80 + minOf(it * 15, 120) }
+        if (prev != null && prev2 != null) trigram[k3(prev2, prev)]?.get(word)?.let { s += 60 + minOf(it * 12, 100) }
         return s
     }
 
@@ -173,21 +194,38 @@ class Dictionary(val lang: String, private val dir: File, private val open: () -
     private fun matchCase(typed: String, w: String): String =
         if (lang != "ar" && typed.isNotEmpty() && typed[0].isUpperCase()) w.replaceFirstChar { it.uppercase() } else w
 
+    /** Positions (in the sorted list) of the most frequent words that start with [p]; cached for the short prefixes that match thousands. */
+    private fun topPositions(p: String, lo: Int, hi: Int): IntArray = prefixTop.getOrPut(p) {
+        if (prefixTop.size > 4000) prefixTop.clear()
+        val heap = java.util.PriorityQueue<Int>(compareBy<Int> { freq[sortedIdx[it]] })
+        for (i in lo until hi) { heap.add(i); if (heap.size > 80) heap.poll() }
+        heap.toIntArray()
+    }
+
     /** Up to [n] best candidates for the partially typed word, best first. */
-    fun candidates(typed: String, prev: String?, n: Int = 3): List<String> {
+    fun candidates(typed: String, prev: String?, n: Int = 3, prev2: String? = null): List<String> {
         if (!ready || typed.isEmpty()) return emptyList()
         val p = norm(typed)
         val best = HashMap<String, Int>()
         fun put(w: String, s: Int) { if ((best[w] ?: Int.MIN_VALUE) < s) best[w] = s }
-        var i = lowerBound(p); var scanned = 0
-        while (i < sortedNorm.size && sortedNorm[i].startsWith(p) && scanned < 12000) {
+        val lo = lowerBound(p); val hi = lowerBound(p + Character.MAX_VALUE)
+        // every match for a long prefix; for a short one (thousands of matches) the 80 most frequent
+        val positions: Iterable<Int> = if (hi - lo <= 3000) lo until hi else topPositions(p, lo, hi).asIterable()
+        for (i in positions) {
             val idx = sortedIdx[i]; val w = words[idx]
-            var s = score(w, idx, prev)
+            var s = score(w, idx, prev, prev2)
             if (sortedNorm[i].length == p.length) s += 60 else s -= (sortedNorm[i].length - p.length) * 2
-            put(w, s); i++; scanned++
+            put(w, s)
         }
-        for ((w, c) in learned) if (c > 0 && norm(w).startsWith(p)) put(w, score(w, exact[w.lowercase()] ?: -1, prev) + if (norm(w) == p) 60 else 0)
-        if (p.length >= 3) for (e in edits1(p)) byNorm[e]?.forEach { idx -> put(words[idx], score(words[idx], idx, prev) - 45) }
+        for ((w, c) in learned) if (c > 0 && norm(w).startsWith(p)) put(w, score(w, exact[w.lowercase()] ?: -1, prev, prev2) + if (norm(w) == p) 60 else 0)
+        // words that tend to follow the previous one count even when rare ("شاء" after "ان")
+        if (prev != null) {
+            val ctx = HashSet<String>()
+            bigram[nk(prev)]?.keys?.let { ctx += it }
+            if (prev2 != null) trigram[k3(prev2, prev)]?.keys?.let { ctx += it }
+            for (w in ctx) if (norm(w).startsWith(p)) put(w, score(w, exact[w.lowercase()] ?: -1, prev, prev2) + if (norm(w) == p) 60 else 0)
+        }
+        if (p.length >= 3) for (e in edits1(p)) byNorm[e]?.forEach { idx -> put(words[idx], score(words[idx], idx, prev, prev2) - 45) }
         return best.entries.sortedByDescending { it.value }.take(n).map { matchCase(typed, it.key) }
     }
 
@@ -247,10 +285,10 @@ class Dictionary(val lang: String, private val dir: File, private val open: () -
 
     /** Likely next words. With two words of context ([prev2] then [prev]) the three-word habits outrank the two-word ones. */
     fun predictions(prev: String?, n: Int = 3, prev2: String? = null): List<String> {
-        if (prev == null) return emptyList()
+        // no previous word = the start of a sentence
         val score = HashMap<String, Int>()
-        bigram[prev]?.forEach { (w, c) -> score[w] = c }
-        if (prev2 != null) trigram["$prev2 $prev"]?.forEach { (w, c) -> score[w] = (score[w] ?: 0) + c * 4 }
+        bigram[if (prev == null) START else nk(prev)]?.forEach { (w, c) -> score[w] = c }
+        if (prev != null && prev2 != null) trigram[k3(prev2, prev)]?.forEach { (w, c) -> score[w] = (score[w] ?: 0) + c * 4 }
         return score.entries.sortedByDescending { it.value }.take(n).map { it.key }
     }
 
@@ -261,7 +299,7 @@ class Dictionary(val lang: String, private val dir: File, private val open: () -
     fun extend(first: String, maxWords: Int = 3): String {
         val words = arrayListOf(first)
         while (words.size < maxWords) {
-            val m = bigram[words.last()] ?: break
+            val m = bigram[nk(words.last())] ?: break
             val best = m.entries.maxByOrNull { it.value } ?: break
             if (best.value < 3 || best.value * 100 < m.values.sum() * 55 || best.key in words) break
             words += best.key
@@ -272,13 +310,11 @@ class Dictionary(val lang: String, private val dir: File, private val open: () -
     fun learn(word: String, prev: String?, weight: Int = 1, prev2: String? = null) {
         if (word.isBlank() || word.length > 40 || word.any { it.isDigit() }) return
         learned[word] = (learned[word] ?: 0) + weight
-        if (prev != null) {
-            val m = bigram.getOrPut(prev) { HashMap() }
-            m[word] = (m[word] ?: 0) + 1
-            if (prev2 != null) {
-                val t = trigram.getOrPut("$prev2 $prev") { HashMap() }
-                t[word] = (t[word] ?: 0) + 1
-            }
+        val m = bigram.getOrPut(if (prev == null) START else nk(prev)) { HashMap() }
+        m[word] = (m[word] ?: 0) + 1
+        if (prev != null && prev2 != null) {
+            val t = trigram.getOrPut(k3(prev2, prev)) { HashMap() }
+            t[word] = (t[word] ?: 0) + 1
         }
         if (++dirty >= 25) save()
     }

@@ -216,6 +216,7 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
     }
 
     private fun showMode(m: String) {
+        val changed = m != mode
         mode = m
         content.removeAllViews()
         val lp = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, panelHeight())
@@ -230,6 +231,14 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
                 Tools.setBar(prefs, ids); refreshToolbar()
             }, lp)
             else -> { mode = "keys"; content.addView(kv, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)) }
+        }
+        // switching between the keys and a panel (emoji, clipboard, settings…) fades the new one in
+        content.getChildAt(0)?.let { v ->
+            v.animate().cancel()
+            if (changed && content.isAttachedToWindow) {
+                v.alpha = 0f
+                v.animate().alpha(1f).setDuration(170).setInterpolator(android.view.animation.DecelerateInterpolator(1.5f)).start()
+            } else v.alpha = 1f
         }
         refreshToolbar()
     }
@@ -438,7 +447,7 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
             val emoji = prev?.let { kw.find(it).firstOrNull() } ?: topEmoji().firstOrNull() ?: "😂"
             list = listOf(p.getOrElse(1) { "" }, p.getOrElse(0) { "" }, emoji)
         } else {
-            val c = d.candidates(if (earlier != null) full else w, prev, 3)
+            val c = d.candidates(if (earlier != null) full else w, prev, 3, prev2)
             val original = earlier
             val emoji = kw.find(if (earlier != null) full else w).firstOrNull()
             val sc = if (earlier != null) null else correctionFor(w, prev)
@@ -584,7 +593,7 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
                     autocorrectCurrent(); commit(" ")
                 }
                 lastSpaceTime = now
-                if ((page == 1 || page == 2) && !isNumberField()) { lastSymPage = page; page = 0; rebuildLayout() }
+                if ((page == 1 || page == 2) && !isNumberField()) { lastSymPage = page; page = 0; kv.transition { rebuildLayout() } }
             }
             KT.BACK -> {
                 val c = lastCorrection
@@ -593,9 +602,9 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
             KT.ENTER -> { learnToken(); onEnter() }
             KT.SHIFT -> { shift = if (shift == 0) 1 else 0; rebuildLayout(); return }
             // letters <-> whichever of symbols / number pad you used last
-            KT.SYM -> { if (page == 0) page = lastSymPage else { lastSymPage = page; page = 0 }; rebuildLayout() }
-            KT.PAGE -> { page = if (page == 1) 2 else 1; lastSymPage = page; rebuildLayout() }  // symbols 1 <-> 2; from the pad to symbols
-            KT.NUMPAD -> { page = Layouts.PAGE_NUMPAD; lastSymPage = page; rebuildLayout() }
+            KT.SYM -> { if (page == 0) page = lastSymPage else { lastSymPage = page; page = 0 }; kv.transition { rebuildLayout() } }
+            KT.PAGE -> { page = if (page == 1) 2 else 1; lastSymPage = page; kv.transition { rebuildLayout() } }  // symbols 1 <-> 2; from the pad to symbols
+            KT.NUMPAD -> { page = Layouts.PAGE_NUMPAD; lastSymPage = page; kv.transition { rebuildLayout() } }
             KT.EMOJI -> showMode("emoji")
             KT.GLOBE -> switchLang(1)
             KT.SPACER -> {}

@@ -7,6 +7,7 @@ import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Typeface
 import android.graphics.drawable.Drawable
+import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.View
 
@@ -29,7 +30,14 @@ class BarView(ctx: Context, private val cb: Callback) : View(ctx) {
     var theme: KbTheme = KbTheme.LIGHT; set(v) { field = v; invalidate() }
     var tools: List<Tool> = Tools.DEFAULT.mapNotNull { Tools.get(it) } + Tools.MORE; set(v) { field = v; invalidate() }
     var activeIds: Set<String> = emptySet(); set(v) { field = v; invalidate() }
-    var suggestions: List<String> = emptyList(); set(v) { field = v; invalidate() }
+    var suggestions: List<String> = emptyList()
+        set(v) { if (v != field) { prevSugg = field; sT0 = SystemClock.uptimeMillis() }; field = v; invalidate() }
+    // Suggestions change by a short crossfade (old slides up and fades, new rises in) instead of swapping.
+    private var prevSugg: List<String> = emptyList()
+    private var sT0 = 0L
+    // Tool highlight: the accent pill fades in and out when a tool turns on or off.
+    private val toolGlow = HashMap<String, Float>()
+    private var toolT = 0L
     var centerIndex = 1
     var undoWord: String? = null
         set(v) {
@@ -87,19 +95,28 @@ class BarView(ctx: Context, private val cb: Callback) : View(ctx) {
         } else c.drawRect(0f, 0f, width.toFloat(), TOOL_H * u, p)
         val n = tools.size
         val slot = width / n.toFloat(); val sz = 58f * hu
+        val now = SystemClock.uptimeMillis()
+        val dt = if (toolT == 0L) 16L else (now - toolT).coerceIn(1L, 50L); toolT = now
+        var toolMoving = false
+        val onFg = if (theme.glass || theme.liquid) theme.popSelFg else theme.bar
         for (i in 0 until n) {
             val cx = slot * i + slot / 2; val cy = TOOL_H * u / 2
-            val on = tools[i].id in activeIds
-            if (on) {
-                p.color = theme.acc
+            val id = tools[i].id
+            val target = if (id in activeIds) 1f else 0f
+            var g = toolGlow[id] ?: target
+            if (g != target) { g = if (target > g) minOf(target, g + dt / 140f) else maxOf(target, g - dt / 180f); toolMoving = toolMoving || g != target }
+            toolGlow[id] = g
+            if (g > 0f) {
+                p.color = fadeAlpha(theme.acc, g)
                 r.set(cx - 50 * hu, cy - 42 * hu, cx + 50 * hu, cy + 42 * hu)
                 c.drawRoundRect(r, 20 * hu, 20 * hu, p)
             }
             val d = icon(tools[i].icon)
-            d.setTint(if (on) (if (theme.glass || theme.liquid) theme.popSelFg else theme.bar) else theme.fg)
+            d.setTint(mix(theme.fg, onFg, g))
             d.setBounds((cx - sz / 2).toInt(), (cy - sz / 2).toInt(), (cx + sz / 2).toInt(), (cy + sz / 2).toInt())
             d.draw(c)
         }
+        if (toolMoving) postInvalidateOnAnimation() else if (toolGlow.values.none { it > 0f && it < 1f }) toolT = 0L
         if (!showSuggestions) return
         val top = TOOL_H * u
         val bandH = SUGG_H * u
@@ -147,17 +164,40 @@ class BarView(ctx: Context, private val cb: Callback) : View(ctx) {
         for (i in 1..2) { val x = area0 + sw * i; c.drawLine(x, dTop, x, dBot, p) }
         p.alpha = 255
         tp.typeface = bold
-        suggestions.take(3).forEachIndexed { i, s ->
-            if (s.isEmpty()) return@forEachIndexed
-            val cx = area0 + sw * i + sw / 2
-            val emoji = s.codePointAt(0).let { Character.getType(it) == Character.OTHER_SYMBOL.toInt() || Character.isSurrogate(s[0]) }
-            tp.typeface = if (emoji && emojiFace != null) emojiFace else bold
-            tp.textSize = (if (emoji) 50f else 46f) * hu
-            tp.color = theme.fg
-            var label = s
-            while (tp.measureText(label) > sw - 20 * hu && label.length > 2) label = label.dropLast(2) + "…"
-            c.drawText(label, cx, cy + 16 * hu, tp)
+        drawSlots(c, 3, area0, sw, cy, hu)
+    }
+
+    private fun fadeAlpha(argb: Int, f: Float) = (((argb ushr 24) * f.coerceIn(0f, 1f)).toInt() shl 24) or (argb and 0xFFFFFF)
+
+    private fun mix(a: Int, b: Int, t: Float): Int {
+        fun ch(s: Int) = ((a shr s and 0xFF) * (1 - t) + (b shr s and 0xFF) * t).toInt()
+        return (0xFF shl 24) or (ch(16) shl 16) or (ch(8) shl 8) or ch(0)
+    }
+
+    private fun drawSlot(c: Canvas, s: String, i: Int, area0: Float, sw: Float, cy: Float, u: Float, a: Float, dy: Float) {
+        if (s.isEmpty() || a <= 0f) return
+        val cx = area0 + sw * i + sw / 2
+        val emoji = s.codePointAt(0).let { Character.getType(it) == Character.OTHER_SYMBOL.toInt() || Character.isSurrogate(s[0]) }
+        tp.typeface = if (emoji && emojiFace != null) emojiFace else bold
+        tp.textSize = (if (emoji) 50f else 46f) * u
+        tp.color = fadeAlpha(theme.fg, a)
+        var label = s
+        while (tp.measureText(label) > sw - 20 * u && label.length > 2) label = label.dropLast(2) + "…"
+        c.drawText(label, cx, cy + 16 * u + dy, tp)
+    }
+
+    /** The suggestion slots, crossfading from what they showed a moment ago. */
+    private fun drawSlots(c: Canvas, count: Int, area0: Float, sw: Float, cy: Float, u: Float) {
+        val sp = ((SystemClock.uptimeMillis() - sT0) / 130f).coerceIn(0f, 1f)
+        for (i in 0 until count) {
+            val new = suggestions.getOrElse(i) { "" }; val old = prevSugg.getOrElse(i) { "" }
+            if (sp >= 1f || new == old) drawSlot(c, new, i, area0, sw, cy, u, 1f, 0f)
+            else {
+                drawSlot(c, old, i, area0, sw, cy, u, 1f - sp, -6f * u * sp)
+                drawSlot(c, new, i, area0, sw, cy, u, sp, 6f * u * (1f - sp))
+            }
         }
+        if (sp < 1f) postInvalidateOnAnimation()
     }
 
     private fun KbTheme.pill() = if (glass) 0x29FFFFFF else if (dark) 0xFF2A2A2E.toInt() else 0xFFD0D0D0.toInt()
@@ -171,17 +211,7 @@ class BarView(ctx: Context, private val cb: Callback) : View(ctx) {
         for (i in 1..2) { val x = area0 + sw * i; c.drawLine(x, dTop, x, dBot, p) }
         p.alpha = 255
         tp.typeface = bold
-        suggestions.take(2).forEachIndexed { i, s ->
-            if (s.isEmpty()) return@forEachIndexed
-            val cx = area0 + sw * i + sw / 2
-            val emoji = s.codePointAt(0).let { Character.getType(it) == Character.OTHER_SYMBOL.toInt() || Character.isSurrogate(s[0]) }
-            tp.typeface = if (emoji && emojiFace != null) emojiFace else bold
-            tp.textSize = (if (emoji) 50f else 46f) * u
-            tp.color = theme.fg
-            var label = s
-            while (tp.measureText(label) > sw - 20 * u && label.length > 2) label = label.dropLast(2) + "…"
-            c.drawText(label, cx, cy + 16 * u, tp)
-        }
+        drawSlots(c, 2, area0, sw, cy, u)
         // reserved last slot: glasses + "تخفي"
         val rcx = area0 + sw * 2 + sw / 2
         tp.typeface = bold; tp.textSize = 38f * u; tp.color = theme.incogAccent()
