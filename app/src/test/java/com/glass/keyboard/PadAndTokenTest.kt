@@ -2,6 +2,7 @@ package com.glass.keyboard
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -222,5 +223,48 @@ class TranslationTest {
             if (e.size != 4 || e.any { t -> t.isBlank() || Regex("\\{\\d}").findAll(t).map { it.value }.toSet() != ph }) bad += key
         }
         assertTrue("bad entries: $bad", bad.isEmpty())
+    }
+}
+
+class SpaceSplitTest {
+    private fun dict(lang: String) = Dictionary(lang, Files.createTempDirectory("kb").toFile(),
+        { File("src/main/assets/seed_$lang.tsv").inputStream() }) { File("src/public/assets/dict_$lang.txt").inputStream() }.also { it.load() }
+
+    @Test fun english() {
+        val d = dict("en")
+        for ((typed, want) in listOf("howare" to "how are", "thankyou" to "thank you", "inthe" to "in the", "toomuch" to "too much",
+            "iloveyou" to "I love you", "ofthe" to "of the")) {
+            val r = d.spaceSplit(typed)
+            assertEquals(typed, want, r?.text)
+            assertTrue("$typed should be applied on space", r!!.auto)
+        }
+        // a piece as short as "up" has no pair behind it, so that one is only suggested, not applied
+        assertEquals("whats up", d.spaceSplit("whatsup")?.text)
+        assertFalse(d.spaceSplit("whatsup")!!.auto)
+        // real words are left alone
+        for (w in listOf("together", "already", "tomorrow", "nowhere", "however", "alright", "myself", "nothing", "without", "another", "hello"))
+            assertNull(w, d.spaceSplit(w))
+    }
+
+    @Test fun typosAreNotTurnedIntoPhrases() {
+        val d = dict("en")
+        for (w in listOf("youol", "aregt", "hoube", "whoee", "gotha", "timus")) assertFalse(w, d.spaceSplit(w)?.auto == true)
+    }
+
+    @Test fun arabic() {
+        val d = dict("ar")
+        for ((typed, want) in listOf("انشاءالله" to "ان شاء الله", "كيفحالك" to "كيف حالك", "مشعارف" to "مش عارف", "شكراجدا" to "شكرا جدا", "انتفين" to "انت فين")) {
+            val r = d.spaceSplit(typed)
+            assertEquals(typed, want, r?.text)
+            assertTrue("$typed should be applied on space", r!!.auto)
+        }
+        for (w in listOf("الحمدلله", "بعدين", "وبعدين", "شكرا", "ازيك")) assertNull(w, d.spaceSplit(w))
+    }
+
+    @Test fun keepsCaseAndLearnedWords() {
+        val d = dict("en")
+        assertEquals("How are", d.spaceSplit("Howare")?.text)
+        d.learn("howare", null, 2)
+        assertNull(d.spaceSplit("howare"))      // something the user types on purpose is never split
     }
 }

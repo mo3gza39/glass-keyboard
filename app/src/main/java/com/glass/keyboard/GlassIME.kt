@@ -127,6 +127,7 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
         lang = prefs.getString(Prefs.LANG, langs.first())?.takeIf { it in langs } ?: langs.first()
         trTo = prefs.getString(Prefs.TR_TO, if (lang == "en") "ar" else "en") ?: "en"
         dict(lang)
+        emojiFor(lang)
     }
 
     override fun onDestroy() {
@@ -143,7 +144,10 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
     }
 
     private fun dict(l: String): Dictionary = dicts.getOrPut(l) {
-        Dictionary(this, l).also { d -> worker.execute { runCatching { d.load() }; main.post { updateSuggestions() } } }
+        Dictionary(this, l).also { d -> worker.execute {
+            runCatching { d.load() }; main.post { updateSuggestions() }
+            runCatching { d.warmUp() }      // the short-prefix caches, so the first key doesn't pay for them
+        } }
     }
 
     override fun onEvaluateFullscreenMode() = false
@@ -311,7 +315,7 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
         shift = 0
         showMode("keys")
         updateShiftAuto(); rebuildLayout(); updateSuggestions()
-        syncSubtype()
+        main.postDelayed({ syncSubtype() }, 300)   // system calls: not on the way of the first key
         // the first show after the keyboard slept: make sure the navigation-bar inset is applied before it is drawn
         root?.let { r -> r.requestApplyInsets(); r.rootWindowInsets?.let { applyNavInset(it) } }
     }
@@ -329,7 +333,23 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
         if (trOn) return
         main.removeCallbacks(selRefresh); main.postDelayed(selRefresh, 30)
     }
-    private val selRefresh = Runnable { updateShiftAuto(); updateSuggestions() }
+    // Typing used to read the text around the cursor ~14 times per key (each read waits for the other app), twice per key.
+    // Now: suggestions are computed once after the key was handled, from a single read; the refresh that the app's
+    // selection callback would cause right after our own edit is skipped.
+    private var lastComputeAt = 0L
+    private val selRefresh = Runnable {
+        if (SystemClock.uptimeMillis() - lastComputeAt >= 150) { updateShiftAuto(); updateSuggestions() }
+    }
+    private val sugRun = Runnable { computeSuggestions() }
+
+    /** One read of the text before the cursor shared by everything that runs inside [withContext]. */
+    private var ctxCache: String? = null
+
+    private inline fun <T> withContext(block: () -> T): T {
+        if (ctxCache != null) return block()
+        ctxCache = if (trOn) null else currentInputConnection?.getTextBeforeCursor(160, 0)?.toString() ?: ""
+        try { return block() } finally { ctxCache = null }
+    }
 
     // ---------------------------------------------------------------- text helpers
     /** Email and web-address fields always get the Latin layout. */
@@ -354,7 +374,7 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
     private fun learning() = !(incognito || autoIncognito)
 
     private fun textBefore(n: Int): String =
-        if (trOn) trBuf.toString().takeLast(n) else currentInputConnection?.getTextBeforeCursor(n, 0)?.toString() ?: ""
+        if (trOn) trBuf.toString().takeLast(n) else ctxCache?.takeLast(n) ?: currentInputConnection?.getTextBeforeCursor(n, 0)?.toString() ?: ""
 
     private fun isWordChar(c: Char) = c.isLetter() || c == '\'' || c == '’' || c in 'ً'..'ْ'
 
@@ -372,7 +392,9 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
     private fun currentToken(): String = textBefore(64).takeLastWhile { !it.isWhitespace() }.trimStart(*TOKEN_OPEN)
 
     /** Remember the chunk just typed if it is a number or has digits/symbols in it (letters-only words go to the dictionary). */
-    private fun learnToken() {
+    private fun learnToken() = withContext { learnTokenNow() }
+
+    private fun learnTokenNow() {
         if (!learning() || password()) return
         val t = TokenStore.clean(textBefore(64).takeLastWhile { !it.isWhitespace() })
         if (OtpHolder.isRecent(t)) return   // a verification code is never remembered
@@ -426,8 +448,14 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
     }
 
     // ---------------------------------------------------------------- suggestions
-    private fun updateSuggestions() {
+    /** Asks for fresh suggestions; several asks in a row (fast typing) become one computation after the touch was handled. */
+    private fun updateSuggestions() { main.removeCallbacks(sugRun); main.post(sugRun) }
+
+    private fun computeSuggestions() = withContext { computeSuggestionsNow() }
+
+    private fun computeSuggestionsNow() {
         if (root == null) return
+        lastComputeAt = SystemClock.uptimeMillis()
         tokenSugg = emptySet(); restoreAround = false
         val d = dict(lang)
         val corr = lastCorrection
@@ -461,9 +489,11 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
         }
         val w = currentWord(); val prev = previousWord(); val prev2 = previousWord2()
         val kw = emojiFor(lang)
-        val list: List<String>
+        var list: List<String>
         // Cursor on (or inside) a word the keyboard corrected earlier, even a sentence ago: look at the whole word.
-        val after = if (trOn) "" else currentInputConnection?.getTextAfterCursor(32, 0)?.toString()?.takeWhile { isWordChar(it) } ?: ""
+        // text after the cursor is only read when the cursor could be inside a word the keyboard corrected earlier
+        val after = if (trOn || w.isEmpty() || recentCorrections.isEmpty() || recentCorrections.keys.none { it.startsWith(w) }) ""
+            else currentInputConnection?.getTextAfterCursor(32, 0)?.toString()?.takeWhile { isWordChar(it) } ?: ""
         val full = w + after
         val earlier = if (full.isNotEmpty()) recentCorrections[full] else null
         if (earlier != null) restoreAround = true
@@ -482,7 +512,11 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
             val original = earlier
             val emoji = kw.find(if (earlier != null) full else w).firstOrNull()
             val sc = if (earlier != null) null else correctionFor(w, prev)
+            // a missing space is only looked for when there is no spelling fix, and never on a word corrected earlier
+            val sp = if (earlier != null || (sc != null && sc != w)) null else splitFor(w)
             list = when {
+                // the middle is what space will write: the word with its space put in
+                sp != null && sp.auto -> listOf("\"$w\"", sp.text, emoji ?: c.firstOrNull { it != w } ?: "")
                 // the middle is always what space will write
                 original == null && sc != null && sc != w -> listOf("\"$w\"", sc, emoji ?: c.firstOrNull { it != sc && it != w } ?: "")
                 // back on a word the keyboard corrected: offer what you originally typed, in the middle
@@ -493,6 +527,9 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
             }
         }
         // letters that start something saved with symbols in it ("c++", "abc123"): it takes the emoji slot
+        val spOnly = if (earlier == null && w.isNotEmpty()) splitFor(w)?.takeIf { !it.auto } else null
+        if (spOnly != null && list[0].isEmpty()) list = listOf(spOnly.text, list[1], list[2])
+        else if (spOnly != null && list[0] != spOnly.text) list = listOf(spOnly.text, list[1], list[2])
         val tm = if (tok.isNotEmpty() && w == tok) tokens.matches(w, 1).firstOrNull() else null
         if (tm != null && w.isNotEmpty() && !restoreAround) { tokenSugg = setOf(tm); bar.suggestions = listOf(list[0], list[1], tm) }
         else bar.suggestions = list
@@ -564,6 +601,12 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
         updateSuggestions()
     }
 
+    /** A missing space inside [w] ("howare" -> "how are"), when the keyboard is allowed to correct here. */
+    private fun splitFor(w: String): Dictionary.SpaceSplit? {
+        if (page != 0 || noCorrect || !prefs.getBoolean(Prefs.AUTOCORRECT, true)) return null
+        return dict(lang).spaceSplit(w)
+    }
+
     /** What space would turn [w] into: touch-aware first, then spelling edits. */
     private fun correctionFor(w: String, prev: String?): String? {
         if (page != 0 || noCorrect || !prefs.getBoolean(Prefs.AUTOCORRECT, true)) return null
@@ -574,7 +617,9 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
 
     override fun onTapOptions(options: List<Pair<String, Float>>) { pendingTap = options }
 
-    private fun autocorrectCurrent() {
+    private fun autocorrectCurrent() = withContext { autocorrectNow() }
+
+    private fun autocorrectNow() {
         val w = currentWord()
         if (w.isEmpty()) return
         val d = dict(lang); val prev = previousWord(); val prev2 = previousWord2()
@@ -586,8 +631,17 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
             recentCorrections[c] = w
             if (learning()) d.learn(c, prev, 1, prev2)
         } else {
-            lastCorrection = null
-            if (learning()) d.learn(w, prev, 1, prev2)
+            val sp = splitFor(w)?.takeIf { it.auto }
+            if (sp != null) {
+                // "howare" + space -> "how are ": the missing space is put in; the delete key brings the original back
+                replaceBefore(w.length, sp.text)
+                lastCorrection = w to sp.text
+                recentCorrections[sp.text] = w
+                if (learning()) { var p1 = prev; var p2 = prev2; for (part in sp.words) { d.learn(part, p1, 1, p2); p2 = p1; p1 = part } }
+            } else {
+                lastCorrection = null
+                if (learning()) d.learn(w, prev, 1, prev2)
+            }
         }
     }
 

@@ -194,13 +194,13 @@ class BarView(ctx: Context, private val cb: Callback) : View(ctx) {
 
     /** The suggestion slots, crossfading from what they showed a moment ago. */
     private fun drawSlots(c: Canvas, count: Int, area0: Float, sw: Float, cy: Float, u: Float) {
-        val sp = ((SystemClock.uptimeMillis() - sT0) / 130f).coerceIn(0f, 1f)
+        val sp = ((SystemClock.uptimeMillis() - sT0) / 40f).coerceIn(0f, 1f)
         for (i in 0 until count) {
             val new = suggestions.getOrElse(i) { "" }; val old = prevSugg.getOrElse(i) { "" }
             if (sp >= 1f || new == old) drawSlot(c, new, i, area0, sw, cy, u, 1f, 0f)
             else {
-                drawSlot(c, old, i, area0, sw, cy, u, 1f - sp, -6f * u * sp)
-                drawSlot(c, new, i, area0, sw, cy, u, sp, 6f * u * (1f - sp))
+                drawSlot(c, old, i, area0, sw, cy, u, 1f - sp, 0f)
+                drawSlot(c, new, i, area0, sw, cy, u, sp, 0f)
             }
         }
         if (sp < 1f) postInvalidateOnAnimation()

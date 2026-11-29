@@ -32,15 +32,20 @@ interface KeyListener {
 
 @SuppressLint("ViewConstructor")
 class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) {
-    var theme: KbTheme = KbTheme.LIGHT; set(v) { field = v; invalidate() }
+    var theme: KbTheme = KbTheme.LIGHT; set(v) { field = v; keysDirty = true; invalidate() }
     var rows: List<Row> = emptyList(); set(v) { field = v; requestLayout(); layoutKeys(); invalidate() }
-    var shiftState = 0; set(v) { field = v; invalidate() }   // 0 off, 1 once, 2 locked
-    var enterIcon = R.drawable.ic_enter; set(v) { field = v; invalidate() }
+    var shiftState = 0; set(v) { field = v; keysDirty = true; invalidate() }   // 0 off, 1 once, 2 locked
+    var enterIcon = R.drawable.ic_enter; set(v) { field = v; keysDirty = true; invalidate() }
     var showPreview = true
-    var showHints = true; set(v) { field = v; invalidate() }
+    var showHints = true; set(v) { field = v; keysDirty = true; invalidate() }
     /** Incognito: a gentle purple tint on the keys, letters stay fully readable. */
-    var incognitoTint = false; set(v) { field = v; invalidate() }
+    var incognitoTint = false; set(v) { field = v; keysDirty = true; invalidate() }
     private val regular = Fonts.w(400)
+
+    // The keys (shapes, letters, icons) change only with the layout, theme, shift state or size, so they are drawn once
+    // into a bitmap; a key press then costs one bitmap blit plus a small highlight, not a redraw of every key.
+    private var keysBmp: android.graphics.Bitmap? = null
+    private var keysDirty = true
 
     private val u get() = width / Layouts.U_W
     private val v get() = vScale(context, width)
@@ -72,6 +77,8 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
 
     override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) = layoutKeys()
 
+    override fun onDetachedFromWindow() { keysBmp?.recycle(); keysBmp = null; keysDirty = true; super.onDetachedFromWindow() }
+
     private fun layoutKeys() {
         if (width == 0) return
         val u = u; val v = v
@@ -90,6 +97,7 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
             val last = rows.getOrNull(ri + k.span - 1)?.keys?.firstOrNull() ?: continue
             k.height = last.y + last.height - k.y
         }
+        keysDirty = true
     }
 
     // Crossfade: a language or page change (letters, symbols, number pad) dissolves from a snapshot of the old
@@ -154,9 +162,10 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
     private fun drawAll(c: Canvas) {
         // Long-press on space: the letters disappear while the finger moves the cursor.
         val hide = touches.values.any { it.cursor }
-        drawKeys(c, hide)
-        if (hide) return
         var moving = false
+        if (hide) { drawKeys(c, true, live = true); return }
+        val bmp = ensureKeys()
+        if (bmp != null) { c.drawBitmap(bmp, 0f, 0f, null); moving = drawGlowOverlays(c) } else drawKeys(c, false, live = true)
         touches.values.forEach { t ->
             val p = t.popup
             if (p != null) moving = drawPopup(c, t, p) || moving
@@ -167,18 +176,48 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
 
     // Sizes (text, icons, radii, strokes) use the horizontal unit so they never outgrow a key's fixed
     // width; only row height/spacing follows the user's keyboard-height setting (vScale/`v`).
-    private fun drawKeys(c: Canvas, hideLabels: Boolean) {
+    /** The key layer, redrawn only when [keysDirty]. */
+    private fun ensureKeys(): android.graphics.Bitmap? {
+        if (width == 0 || height == 0) return null
+        var b = keysBmp
+        if (b == null || b.width != width || b.height != height) {
+            b?.recycle()
+            b = runCatching { android.graphics.Bitmap.createBitmap(width, height, android.graphics.Bitmap.Config.ARGB_8888) }.getOrNull() ?: return null
+            keysBmp = b; keysDirty = true
+        }
+        if (keysDirty) { b.eraseColor(0); drawKeys(Canvas(b), false, live = false); keysDirty = false }
+        return b
+    }
+
+    /** The press highlight of the keys being touched (and the ones still fading out), drawn over the key layer. Returns true while moving. */
+    private fun drawGlowOverlays(c: Canvas): Boolean {
+        val moving = stepGlow(touches.values.map { it.key }.toSet())
+        if (glow.isEmpty()) return moving
+        val u = u
+        for (r in rows) for (k in r.keys) {
+            val g = glow[k] ?: continue
+            if (g <= 0f || k.type == KT.SPACER) continue
+            val kr = if (k.pill) min(k.width, k.height) / 2 else if (theme.liquid) 22f * u else 15f * u
+            rect.set(k.x, k.y, k.x + k.width, k.y + k.height)
+            keyPaint.color = if (theme.glass) (((0.16f * g).coerceIn(0f, 1f) * 255).toInt() shl 24) or 0xFFFFFF
+                else fadeAlpha(if (theme.dark) 0x33FFFFFF else 0x1A000000, g)
+            c.drawRoundRect(rect, kr, kr, keyPaint)
+        }
+        return moving
+    }
+
+    private fun drawKeys(c: Canvas, hideLabels: Boolean, live: Boolean) {
         val u = u
         val radius = 15f * u
         linePaint.strokeWidth = max(1f, 1.2f * u * 2)
         linePaint.color = theme.line
         val pressed = touches.values.map { it.key }.toSet()
-        val glowing = stepGlow(if (hideLabels) emptySet() else pressed)
+        val glowing = if (live) stepGlow(if (hideLabels) emptySet() else pressed) else false
         for (r in rows) for (k in r.keys) {
             if (k.type == KT.SPACER) continue
             rect.set(k.x, k.y, k.x + k.width, k.y + k.height)
             var col = if (k.fn) theme.fn else theme.key
-            val g = if (hideLabels) 0f else (glow[k] ?: 0f)
+            val g = if (!live || hideLabels) 0f else (glow[k] ?: 0f)
             if (g > 0f) col = blend(col, fadeAlpha(if (theme.dark) 0x33FFFFFF else 0x1A000000, g))
             if (incognitoTint) col = blend(col, if (theme.dark) 0x1A9B7BFF else 0x149B7BFF)
             val kr = if (k.pill) min(k.width, k.height) / 2 else radius

@@ -35,8 +35,16 @@ class Dictionary(
     private fun k3(prev2: String, prev: String) = nk(prev2) + " " + nk(prev)
     /** The "word" before the first word of a sentence. */
     private val START = "^"
+    /** Word list is sorted by frequency, so a word's index is its rank (0 = most common). Otherwise [rankArr] holds the ranks. */
+    private var rankArr: IntArray? = null
+    /** Words shipped in the seed pairs (curated, common) in normalized form; they count as common even if the word list ranks them low. */
+    private val seedWords = HashSet<String>()
+    /** Word pairs with both sides normalized: "how" -> {"are": 7}. Used to tell that two words really go together. */
+    private val bigramN = HashMap<String, HashMap<String, Int>>()
     /** Top words by frequency for short prefixes, whose matches are too many to scan on every key press. */
-    private val prefixTop = HashMap<String, IntArray>()
+    private val prefixTop = java.util.concurrent.ConcurrentHashMap<String, IntArray>()
+    /** True while [bigram], [trigram], [learned] are complete (they are filled on a background thread before the word list). */
+    @Volatile private var userReady = false
     @Volatile var ready = false; private set
     private var seenEpoch = epoch
     private var dirty = 0
@@ -46,6 +54,7 @@ class Dictionary(
     private val trigramFile get() = File(dir, "trigram_$lang.tsv")
 
     fun load() {
+        loadUser()   // pairs and learned words first: next-word suggestions work while the big word list is still being built
         val w = ArrayList<String>(60000); val f = ArrayList<Int>(60000)
         open().bufferedReader().useLines { lines ->
             lines.forEach { line ->
@@ -54,6 +63,9 @@ class Dictionary(
             }
         }
         words = w.toTypedArray(); freq = f.toIntArray()
+        rankArr = if ((1 until freq.size).none { freq[it] > freq[it - 1] }) null else {
+            val r = IntArray(freq.size); words.indices.sortedByDescending { freq[it] }.forEachIndexed { rank, i -> r[i] = rank }; r
+        }
         val norms = Array(words.size) { norm(words[it]) }
         val tmp = HashMap<String, ArrayList<Int>>()
         for (i in words.indices) {
@@ -64,17 +76,24 @@ class Dictionary(
         val order = words.indices.sortedBy { norms[it] }
         sortedIdx = order.toIntArray()
         sortedNorm = Array(order.size) { norms[order[it]] }
-        loadUser()
         ready = true
     }
 
     /** The part that changes while the keyboard runs: shipped word pairs, then what the user learned. */
     private fun loadUser() {
-        learned.clear(); bigram.clear(); trigram.clear(); dirty = 0
+        userReady = false
+        learned.clear(); bigram.clear(); trigram.clear(); seedWords.clear(); bigramN.clear(); dirty = 0
         runCatching {
             seed()?.bufferedReader()?.useLines { lines -> lines.forEach { l ->
                 val p = l.split('\t')
-                if (p.size == 3) bigram.getOrPut(nk(p[0])) { HashMap() }.merge(p[1], p[2].toIntOrNull() ?: 1) { a, b -> maxOf(a, b) }
+                if (p.size == 3) {
+                    val c = p[2].toIntOrNull() ?: 1
+                    bigram.getOrPut(nk(p[0])) { HashMap() }.merge(p[1], c) { a, b -> maxOf(a, b) }
+                    val a0 = norm(p[0]); val b0 = norm(p[1])
+                    bigramN.getOrPut(a0) { HashMap() }.merge(b0, c) { a, b -> maxOf(a, b) }
+                    if (a0 != "^") seedWords += a0
+                    seedWords += b0
+                }
                 else if (p.size == 4) trigram.getOrPut(k3(p[0], p[1])) { HashMap() }.merge(p[2], p[3].toIntOrNull() ?: 1) { a, b -> maxOf(a, b) }
             } }
         }
@@ -83,12 +102,18 @@ class Dictionary(
                 val p = l.split('\t'); if (p.size == 2) learned[p[0]] = p[1].toIntOrNull() ?: 1
             }
             if (bigramFile.exists()) bigramFile.forEachLine { l ->
-                val p = l.split('\t'); if (p.size == 3) bigram.getOrPut(nk(p[0])) { HashMap() }[p[1]] = p[2].toIntOrNull() ?: 1
+                val p = l.split('\t')
+                if (p.size == 3) {
+                    val c = p[2].toIntOrNull() ?: 1
+                    bigram.getOrPut(nk(p[0])) { HashMap() }[p[1]] = c
+                    bigramN.getOrPut(norm(p[0])) { HashMap() }.merge(norm(p[1]), c) { a, b -> maxOf(a, b) }
+                }
             }
             if (trigramFile.exists()) trigramFile.forEachLine { l ->
                 val p = l.split('\t'); if (p.size == 3) trigram.getOrPut(p[0].split(' ').joinToString(" ") { nk(it) }) { HashMap() }[p[1]] = p[2].toIntOrNull() ?: 1
             }
         }
+            userReady = true
     }
 
     private fun sync() { if (ready && seenEpoch != epoch) { seenEpoch = epoch; loadUser() } }
@@ -304,11 +329,121 @@ class Dictionary(
     /** Likely next words. With two words of context ([prev2] then [prev]) the three-word habits outrank the two-word ones. */
     fun predictions(prev: String?, n: Int = 3, prev2: String? = null): List<String> {
         sync()
+        if (!userReady) return emptyList()
         // no previous word = the start of a sentence
         val score = HashMap<String, Int>()
         bigram[if (prev == null) START else nk(prev)]?.forEach { (w, c) -> score[w] = c }
         if (prev != null && prev2 != null) trigram[k3(prev2, prev)]?.forEach { (w, c) -> score[w] = (score[w] ?: 0) + c * 4 }
         return score.entries.sortedByDescending { it.value }.take(n).map { it.key }
+    }
+
+    /** [words] is how the typed text reads with spaces put in. [auto]: sure enough to apply when the user presses space. */
+    class SpaceSplit(val words: List<String>, val gain: Double, val auto: Boolean) { val text get() = words.joinToString(" ") }
+
+    private fun rankOfIdx(i: Int) = rankArr?.get(i) ?: i
+
+    /** Fills the caches of the short prefixes (one and two letters) once, in the background, so the first key press doesn't pay for it. */
+    fun warmUp() {
+        if (!ready) return
+        val letters = normAlphabet.toList()
+        for (x in letters) {
+            val p1 = x.toString()
+            val lo1 = lowerBound(p1); val hi1 = lowerBound(p1 + Character.MAX_VALUE)
+            if (hi1 - lo1 > 3000) topPositions(p1, lo1, hi1)
+            for (y in letters) {
+                val p2 = p1 + y
+                val lo2 = lowerBound(p2); val hi2 = lowerBound(p2 + Character.MAX_VALUE)
+                if (hi2 - lo2 > 3000) topPositions(p2, lo2, hi2)
+            }
+        }
+    }
+
+    /** Rank of a normalized word: 0 = most common, null = not a word. */
+    private fun normRank(n: String): Int? {
+        val ids = byNorm[n] ?: return null
+        var r = Int.MAX_VALUE
+        for (i in ids) r = minOf(r, rankOfIdx(i))
+        return r
+    }
+
+    /**
+     * Space inference: "howare" -> "how are", "انشاءالله" -> "ان شاء الله". Cuts [typed] into 2 or 3 dictionary words
+     * and compares how likely that is with the string being one word. A word's likelihood comes from its rank
+     * (Zipf: about 1/rank), two words that really go together (a pair in the seed/learned pairs) get a bonus, and every
+     * missing space costs a fixed penalty. A string that is not a word at all is very unlikely as a single word.
+     * Very short or rare pieces are refused, so typos don't turn into "words" (youol -> you ol).
+     * Common words are left alone ("together" is not "to get her").
+     */
+    fun spaceSplit(typed: String): SpaceSplit? {
+        sync()
+        if (!ready || typed.length !in 4..30 || !typed.all { it.isLetter() }) return null
+        val t = norm(typed); val n = t.length
+        if (n < 4 || (learned[typed] ?: 0) >= 2) return null
+        val wholeRank = normRank(t)
+        if (wholeRank != null && wholeRank <= 3000) return null            // a common word: leave it
+        var whole = if (wholeRank != null) -Math.log(wholeRank + 1.0) else -20.0
+
+        val memo = HashMap<String, Int>()      // piece -> rank, or -1 when it can't be a piece
+        fun pieceRank(piece: String): Int {
+            memo[piece]?.let { return it }
+            var r = normRank(piece)
+            if (piece in seedWords) r = minOf(r ?: 1000, 1000)          // words of the shipped pairs are common ones
+            if ((learned[piece] ?: 0) >= 2) r = minOf(r ?: 1400, 1400)   // so are the ones the user types a lot
+            val ok = when {
+                lang == "en" && (piece == "a" || piece == "i") -> { r = r ?: 0; true }
+                r == null || piece.length < 2 -> false
+                piece.length == 2 -> r < 1500
+                piece.length == 3 -> r < 2500
+                piece.length <= 5 -> r < 10000
+                else -> r < (if (lang == "ar") 40000 else 30000)
+            }
+            return (if (ok) r!! else -1).also { memo[piece] = it }
+        }
+        fun lp(r: Int) = -Math.log(minOf(r, 8000) + 1.0) - 1.0
+
+        val maxW = 3
+        val neg = Double.NEGATIVE_INFINITY
+        val score = Array(maxW + 1) { DoubleArray(n + 1) { neg } }
+        val aff = Array(maxW + 1) { DoubleArray(n + 1) }
+        val from = Array(maxW + 1) { IntArray(n + 1) { -1 } }
+        val last = Array(maxW + 1) { arrayOfNulls<String>(n + 1) }
+        score[0][0] = 0.0
+        for (i in 1..n) for (k in 1..maxW) for (j in 0 until i) {
+            val base = score[k - 1][j]
+            if (base == neg) continue
+            val piece = t.substring(j, i)
+            val r = pieceRank(piece)
+            if (r < 0) continue
+            val c = last[k - 1][j]?.let { bigramN[it]?.get(piece) } ?: 0
+            val a = if (c > 0) Math.log(1.0 + 8 * c) else 0.0
+            val sc = base + lp(r) + a
+            if (sc > score[k][i]) { score[k][i] = sc; from[k][i] = j; last[k][i] = piece; aff[k][i] = aff[k - 1][j] + a }
+        }
+        var bestK = -1; var best = neg
+        for (k in 2..maxW) { val sc = score[k][n] - 2.5 * (k - 1); if (sc > best) { best = sc; bestK = k } }
+        if (bestK < 0) return null
+        val cuts = ArrayList<Int>(); var pos = n; var k = bestK
+        while (k > 0) { cuts += pos; pos = from[k][pos]; k-- }
+        cuts.reverse()
+        val pieces = ArrayList<String>(); var start = 0
+        for (c in cuts) { pieces += t.substring(start, c); start = c }
+        // two common words glued together as a rare "word" (word lists contain these, "howare") is not a real word
+        val junkWhole = wholeRank != null && wholeRank > 20000 && pieces.all { pieceRank(it) in 0..4999 }
+        if (junkWhole) whole -= 4.0
+        val gain = best - whole
+        if (gain <= 0) return null
+        val minLen = pieces.minOf { it.length }
+        val affinity = aff[bestK][n]
+        val auto = if (wholeRank == null || junkWhole) gain >= 1.0 && (affinity > 0 || minLen >= 3)
+                   else affinity >= 2.0 && gain >= 2.0
+        // the pieces as they were typed when that is possible, else as the word list spells them
+        val shown: List<String> = if (t.length == typed.length) {
+            var p0 = 0
+            pieces.map { piece -> typed.substring(p0, p0 + piece.length).also { p0 += piece.length } }
+        } else pieces.map { p -> byNorm[p]?.minByOrNull { rankOfIdx(it) }?.let { words[it] } ?: p }
+        val cased = shown.map { if (lang == "en" && it == "i") "I" else it }.toMutableList()
+        if (lang != "ar" && typed[0].isUpperCase()) cased[0] = cased[0].replaceFirstChar { it.uppercase() }
+        return SpaceSplit(cased, gain, auto)
     }
 
     /**
@@ -317,6 +452,7 @@ class Dictionary(
      */
     fun extend(first: String, maxWords: Int = 3): String {
         sync()
+        if (!userReady) return first
         val words = arrayListOf(first)
         while (words.size < maxWords) {
             val m = bigram[nk(words.last())] ?: break
@@ -329,10 +465,12 @@ class Dictionary(
 
     fun learn(word: String, prev: String?, weight: Int = 1, prev2: String? = null) {
         sync()
+        if (!userReady) return
         if (word.isBlank() || word.length > 40 || word.any { it.isDigit() }) return
         learned[word] = (learned[word] ?: 0) + weight
         val m = bigram.getOrPut(if (prev == null) START else nk(prev)) { HashMap() }
         m[word] = (m[word] ?: 0) + 1
+        bigramN.getOrPut(if (prev == null) START else nk(prev)) { HashMap() }.merge(norm(word), m[word] ?: 1) { a, b -> maxOf(a, b) }
         if (prev != null && prev2 != null) {
             val t = trigram.getOrPut(k3(prev2, prev)) { HashMap() }
             t[word] = (t[word] ?: 0) + 1
