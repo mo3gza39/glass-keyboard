@@ -2,9 +2,16 @@
 <input-method xmlns:android="http://schemas.android.com/apk/res/android"
     android:settingsActivity="com.glass.keyboard.SettingsActivity"
     android:supportsSwitchingToNextInputMethod="true">
-    <subtype android:label="العربية" android:imeSubtypeLocale="ar" android:imeSubtypeMode="keyboard" />
-    <subtype android:label="English" android:imeSubtypeLocale="en_US" android:imeSubtypeMode="keyboard" />
-    <subtype android:label="Français" android:imeSubtypeLocale="fr" android:imeSubtypeMode="keyboard" />
-    <subtype android:label="Español" android:imeSubtypeLocale="es" android:imeSubtypeMode="keyboard" />
-    <subtype android:label="Deutsch" android:imeSubtypeLocale="de" android:imeSubtypeMode="keyboard" />
+    <!-- overridesImplicitlyEnabledSubtype: all five are enabled without the user ticking them. Without it Android enabled only
+         the phone's language, the keyboard could not switch to Arabic, and the spell checker kept underlining Arabic as English. -->
+    <subtype android:label="العربية" android:imeSubtypeLocale="ar" android:imeSubtypeMode="keyboard"
+        android:overridesImplicitlyEnabledSubtype="true" />
+    <subtype android:label="English" android:imeSubtypeLocale="en_US" android:imeSubtypeMode="keyboard"
+        android:overridesImplicitlyEnabledSubtype="true" />
+    <subtype android:label="Français" android:imeSubtypeLocale="fr" android:imeSubtypeMode="keyboard"
+        android:overridesImplicitlyEnabledSubtype="true" />
+    <subtype android:label="Español" android:imeSubtypeLocale="es" android:imeSubtypeMode="keyboard"
+        android:overridesImplicitlyEnabledSubtype="true" />
+    <subtype android:label="Deutsch" android:imeSubtypeLocale="de" android:imeSubtypeMode="keyboard"
+        android:overridesImplicitlyEnabledSubtype="true" />
 </input-method>

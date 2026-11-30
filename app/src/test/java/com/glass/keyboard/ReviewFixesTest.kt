@@ -222,3 +222,14 @@ class SecondReviewTest {
         assertTrue(t.contains("new#1"))
     }
 }
+
+class SubtypeTest {
+    /** Every language must be enabled without the user ticking it: otherwise the keyboard can't tell the spell checker it is typing Arabic. */
+    @Test fun allSubtypesAreEnabledByDefault() {
+        val xml = File("src/main/res/xml/method.xml").readText()
+        val subtypes = Regex("<subtype[^>]*/>", RegexOption.DOT_MATCHES_ALL).findAll(xml).map { it.value }.toList()
+        assertEquals(5, subtypes.size)
+        for (s in subtypes) assertTrue(s, s.contains("android:overridesImplicitlyEnabledSubtype=\"true\""))
+        assertTrue(subtypes.any { it.contains("imeSubtypeLocale=\"ar\"") })
+    }
+}

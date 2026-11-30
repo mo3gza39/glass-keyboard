@@ -844,7 +844,9 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
             val id = android.content.ComponentName(this, GlassIME::class.java).flattenToShortString()
             val imi = imm.enabledInputMethodList.firstOrNull { it.id == id } ?: return
             val want = layoutLang
-            val target = imm.getEnabledInputMethodSubtypeList(imi, true).firstOrNull { it.locale.substringBefore('_') == want } ?: return
+            // enabled ones first; any of ours as a fallback (an older install may still have only the phone's language enabled)
+            val target = imm.getEnabledInputMethodSubtypeList(imi, true).firstOrNull { it.locale.substringBefore('_') == want }
+                ?: (0 until imi.subtypeCount).map { imi.getSubtypeAt(it) }.firstOrNull { it.locale.substringBefore('_') == want } ?: return
             if (imm.currentInputMethodSubtype?.locale?.substringBefore('_') == want) return
             if (Build.VERSION.SDK_INT >= 28) switchInputMethod(id, target)
             else window.window?.attributes?.token?.let { @Suppress("DEPRECATION") imm.setInputMethodAndSubtype(it, id, target) }
