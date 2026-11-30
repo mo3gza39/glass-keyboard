@@ -39,6 +39,8 @@ object Backup {
             } else if (cur != null && l.isNotBlank()) cur.add(l)
         }
         var count = 0
+        // under the keyboards' file locks: a save that was waiting can't write over what is being merged here
+        Dictionary.withFiles { TokenStore.withFiles {
         for ((name, rows) in sections) {
             val merged = LinkedHashMap<String, Int>()
             fun read(l: String) {
@@ -53,6 +55,7 @@ object Backup {
             rows.forEach { read(it) }
             f.writeText(merged.entries.joinToString("\n") { "${it.key}\t${it.value}" })
         }
+        } }
         // keyboards that are already running pick the merged files up
         Dictionary.reloadAll(); TokenStore.reloadAll()
         return count

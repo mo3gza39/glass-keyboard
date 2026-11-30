@@ -112,7 +112,9 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
         val cm = getSystemService(ClipboardManager::class.java) ?: return@OnPrimaryClipChangedListener
         val clip = runCatching { cm.primaryClip }.getOrNull() ?: return@OnPrimaryClipChangedListener
         if (Build.VERSION.SDK_INT >= 33 && clip.description?.extras?.getBoolean(ClipDescription.EXTRA_IS_SENSITIVE) == true) return@OnPrimaryClipChangedListener
-        val text = clip.getItemAt(0)?.coerceToText(this)?.toString() ?: return@OnPrimaryClipChangedListener
+        if (clip.itemCount == 0) return@OnPrimaryClipChangedListener
+        // a copied link to content can throw when read (no permission): then there is just nothing to keep
+        val text = runCatching { clip.getItemAt(0)?.coerceToText(this)?.toString() }.getOrNull() ?: return@OnPrimaryClipChangedListener
         clips.add(text)
         main.post { refreshClipOffer(); updateSuggestions() }
     }
@@ -246,7 +248,13 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
         val changed = m != mode
         mode = m
         content.removeAllViews()
-        val lp = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, panelHeight() + if (m != "keys" && emojiRowAllowed()) emojiRow.heightFor(resources.displayMetrics.widthPixels) else 0)
+        // the emoji and clipboard panels take the suggestion strip's place (the emoji tabs sit where it was); every panel takes
+        // the emoji row's place when that row is on. The keyboard keeps its height either way.
+        val w = resources.displayMetrics.widthPixels
+        val hideStrip = m == "emoji" || m == "clip"
+        bar.stripHidden = hideStrip
+        val extra = (if (m != "keys" && emojiRowAllowed()) emojiRow.heightFor(w) else 0) + (if (hideStrip) bar.stripHeightFor(w) else 0)
+        val lp = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, panelHeight() + extra)
         when (m) {
             "emoji" -> content.addView(EmojiPanel(this, theme, Glass.emojiTypeface(this), recentEmoji(),
                 { e -> commit(e); pushRecent(e) }, { showMode("keys") }, { deleteBack() }), lp)
@@ -630,6 +638,7 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
     override fun onToggleSuggestions() {
         prefs.edit().putBoolean(Prefs.SUGG, !bar.showSuggestions).apply()
         bar.showSuggestions = !bar.showSuggestions
+        if (bar.stripHidden) showMode(mode)   // the emoji / clipboard panel holds the strip's height: it is sized again
         updateSuggestions()
     }
 
@@ -1002,9 +1011,9 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
 
     private fun pushRecent(e: String) {
         if (learning()) {
-            val counts = prefs.getString("emoji_counts", "")!!.split('\u0001').filter { it.isNotEmpty() }.associate {
-                val i = it.lastIndexOf(':'); it.substring(0, i) to (it.substring(i + 1).toIntOrNull() ?: 0)
-            }.toMutableMap()
+            val counts = prefs.getString("emoji_counts", "")!!.split('\u0001').mapNotNull {
+                val i = it.lastIndexOf(':'); if (i > 0) it.substring(0, i) to (it.substring(i + 1).toIntOrNull() ?: 0) else null
+            }.toMap().toMutableMap()
             counts[e] = (counts[e] ?: 0) + 1
             prefs.edit().putString("emoji_counts", counts.entries.sortedByDescending { it.value }.take(60).joinToString("\u0001") { "${it.key}:${it.value}" }).apply()
         }

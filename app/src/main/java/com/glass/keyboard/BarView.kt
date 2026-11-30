@@ -58,6 +58,16 @@ class BarView(ctx: Context, private val cb: Callback) : View(ctx) {
         }
     }
     var showSuggestions = true; set(v) { field = v; requestLayout(); invalidate() }
+    /** The emoji and clipboard panels take the suggestion strip's place: only the toolbar is left. */
+    var stripHidden = false; set(v) { if (v != field) { field = v; requestLayout(); invalidate() } }
+    private val stripShown get() = showSuggestions && !stripHidden
+
+    /** Height in pixels the suggestion strip takes on a keyboard [w] wide (0 when it is switched off). */
+    fun stripHeightFor(w: Int): Int {
+        if (!showSuggestions) return 0
+        val v = vScale(context, w)
+        return (v * (TOOL_H + SUGG_H)).toInt() - (v * TOOL_H).toInt()
+    }
     var emojiFace: Typeface? = null
     /** Text copied a moment ago, offered in the suggestion strip until you type or paste it. */
     var clipOffer: String? = null
@@ -83,7 +93,7 @@ class BarView(ctx: Context, private val cb: Callback) : View(ctx) {
 
     override fun onMeasure(wSpec: Int, hSpec: Int) {
         val w = MeasureSpec.getSize(wSpec)
-        val units = TOOL_H + if (showSuggestions) SUGG_H else 0f
+        val units = TOOL_H + if (stripShown) SUGG_H else 0f
         setMeasuredDimension(w, (vScale(context, w) * units).toInt())
     }
 
@@ -122,7 +132,7 @@ class BarView(ctx: Context, private val cb: Callback) : View(ctx) {
             d.draw(c)
         }
         if (toolMoving) postInvalidateOnAnimation() else if (toolGlow.values.none { it > 0f && it < 1f }) toolT = 0L
-        if (!showSuggestions) return
+        if (!stripShown) return
         val top = TOOL_H * u
         val bandH = SUGG_H * u
         val pad = minOf(14f * hu, bandH * 0.22f)
@@ -249,7 +259,7 @@ class BarView(ctx: Context, private val cb: Callback) : View(ctx) {
             MotionEvent.ACTION_UP -> {
                 val u = u; val hu = hu
                 if (downY < TOOL_H * u) { tools.getOrNull((downX / (width / tools.size.toFloat())).toInt())?.let { cb.onTool(it.id) }; return true }
-                if (!showSuggestions) return true
+                if (!stripShown) return true
                 if (incognito) {
                     val area0 = 24f * hu; val sw = (width - area0 * 2) / 3f
                     val i = ((downX - area0) / sw).toInt()

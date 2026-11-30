@@ -43,7 +43,11 @@ class TokenStore(private val dir: File) {
         while (counts.size > MAX) {
             // drop the oldest token that was only typed once, else simply the oldest
             var victim: String? = null
-            for (e in counts.entries) { if (victim == null) victim = e.key; if (e.value <= 1) { victim = e.key; break } }
+            for (e in counts.entries) {
+                if (e.key == token) continue   // never the one just learned
+                if (victim == null) victim = e.key
+                if (e.value <= 1) { victim = e.key; break }
+            }
             if (victim == null) break
             counts.remove(victim)
         }
@@ -63,12 +67,13 @@ class TokenStore(private val dir: File) {
     @Synchronized fun contains(token: String): Boolean { sync(); return counts.containsKey(token) }
 
     @Synchronized fun save() {
+        val gen = fileGen
+        sync()   // after an import or a clear the copy in memory is stale: it must not be written over the new file
         if (dirty == 0) return
         dirty = 0
         val text = counts.entries.joinToString("\n") { "${it.key}\t${it.value}" }
         val target = file
-        val gen = synchronized(fileLock) { fileGen }
-        Thread {
+        io.execute {
             // under the same lock as clear / import, and dropped when one of them happened since: an old save never brings cleared data back
             synchronized(fileLock) {
                 if (gen != fileGen) return@synchronized
@@ -78,7 +83,7 @@ class TokenStore(private val dir: File) {
                     if (!tmp.renameTo(target)) { target.delete(); tmp.renameTo(target) }
                 }
             }
-        }.start()
+        }
     }
 
     @Synchronized fun clear() {
@@ -92,12 +97,17 @@ class TokenStore(private val dir: File) {
         /** Bumped by [clearAll] so a keyboard that is already running forgets its in-memory copy too. */
         @Volatile private var epoch = 0
         private val fileLock = Any()
-        private var fileGen = 0
+        @Volatile private var fileGen = 0
+        /** One writer: saves land in the order they were made. */
+        private val io = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "tokens-save").apply { isDaemon = true } }
 
         fun clearAll(dir: File) { synchronized(fileLock) { fileGen++; runCatching { File(dir, FILE).delete() } }; epoch++ }
 
         /** The tokens file was replaced (import): running keyboards read it again. */
         fun reloadAll() { synchronized(fileLock) { fileGen++ }; epoch++ }
+
+        /** For writing the tokens file from outside (import): saves prepared before it are dropped, none can land in the middle. */
+        fun <T> withFiles(block: () -> T): T = synchronized(fileLock) { fileGen++; block() }
 
         private val OPEN = charArrayOf('(', '[', '{', '"', '\'', '“', '‘', '«', '<')
         private val CLOSE = charArrayOf('.', ',', '!', '?', '؟', '،', ';', '؛', ':', ')', ']', '}', '"', '\'', '”', '’', '»', '>', '…')
@@ -105,8 +115,23 @@ class TokenStore(private val dir: File) {
         /** Letters, apostrophes, Arabic marks: what a plain word is made of. */
         private fun letterish(c: Char) = c.isLetter() || c == '\'' || c == '’' || c in 'ً'..'ْ' || c in '\u0653'..'\u0655' || c == '\u0670' || c == 'ـ'
 
-        /** A whitespace-free chunk without the quotes, brackets and sentence punctuation around it. */
-        fun clean(raw: String): String = raw.trimStart(*OPEN).trimEnd(*CLOSE)
+        private val PAIR = mapOf(')' to '(', ']' to '[', '}' to '{', '>' to '<', '»' to '«', '”' to '“', '’' to '‘')
+
+        /**
+         * A whitespace-free chunk without the quotes, brackets and sentence punctuation around it. A closing bracket whose
+         * opening one is inside stays: "f(x)," -> "f(x)", while "(0100)" -> "0100".
+         */
+        fun clean(raw: String): String {
+            var s = raw.trimStart(*OPEN)
+            while (s.isNotEmpty()) {
+                val c = s.last()
+                if (c !in CLOSE) break
+                val open = PAIR[c]
+                if (open != null && s.dropLast(1).contains(open)) break
+                s = s.dropLast(1)
+            }
+            return s
+        }
 
         /** True for a word the dictionary handles (letters only), false for anything with a digit or symbol in it. */
         fun isPlainWord(t: String) = t.all { letterish(it) }

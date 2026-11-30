@@ -37,12 +37,11 @@ class Dictionary(
     private fun touch(set: LinkedHashSet<String>, key: String, limit: Int) { set.remove(key); set.add(key); if (set.size > limit) set.remove(set.first()) }
     private val alphabet = Layouts.alphabet(lang)
     /** Context key: case, accents and Arabic spelling variants don't split what was learned ("The" = "the", "ان" = "إن"). */
-    /** One pair so a reader on another thread never sees an input with the output of a different one. */
-    @Volatile private var nkCache: Pair<String, String>? = null
+    /** A few hundred recent ones: [k3] asks for two different words in a row, which kept evicting a one-slot cache. */
+    private val nkCache = java.util.concurrent.ConcurrentHashMap<String, String>()
     private fun nk(s: String): String {
-        val c = nkCache
-        if (c != null && c.first == s) return c.second
-        return norm(s).also { nkCache = s to it }
+        nkCache[s]?.let { return it }
+        return norm(s).also { if (nkCache.size > 512) nkCache.clear(); nkCache[s] = it }
     }
     /** Normalized form of each learned word: normalizing all of them on every key press was a cost that grew with use. */
     private val lnorm = HashMap<String, String>()
@@ -146,9 +145,15 @@ class Dictionary(
         /** Everything that touches the learned files holds this, so a save that was already running can't write after a clear or an import. */
         private val fileLock = Any()
         /** Bumped by every clear / import: a background save that was prepared before it is dropped instead of bringing the old data back. */
-        private var fileGen = 0
+        /** Changed only under [fileLock]; read without it, so the keyboard never waits for a write in progress. */
+        @Volatile private var fileGen = 0
         private const val SEP = '\u0001'
+        /** One writer for every language: saves are written in the order they were made, an older one never lands last. */
+        private val io = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "lens-save").apply { isDaemon = true } }
         fun reloadAll() { synchronized(fileLock) { fileGen++ }; epoch++ }
+
+        /** For writing the learned files from outside (import): saves prepared before it are dropped, none can land in the middle. */
+        fun <T> withFiles(block: () -> T): T = synchronized(fileLock) { fileGen++; block() }
     }
 
     fun norm(s: String): String {
@@ -218,6 +223,7 @@ class Dictionary(
      * find the dictionary words of the same length that best explain the taps, weighted by how common they are.
      */
     fun spatial(taps: List<List<Pair<String, Float>>>, prev: String?, beam: Int = 48): List<Pair<String, Double>> {
+        sync()
         if (!ready || taps.isEmpty() || taps.size > 20) return emptyList()
         val cur = beamFor(taps, beam) ?: return emptyList()
         val out = HashMap<String, Double>()
@@ -247,7 +253,7 @@ class Dictionary(
         val idx = exact[typed.lowercase()]
         var own = 0.0
         for (i in typed.indices) own += taps[i].firstOrNull { norm(it.first) == norm(typed[i].toString()) }?.second?.toDouble() ?: -4.5
-        own += if (idx != null) lm(typed, idx, prev) else if (lang == "ar" && arabicParts(norm(typed))) 2.6 else 1.2
+        own += if (idx != null) maxOf(lm(typed, idx, prev), lm(words[idx], idx, prev)) else if (lang == "ar" && arabicParts(norm(typed))) 2.6 else 1.2
         val (best, bs) = res[0]
         if (norm(best) == norm(typed)) return null
         val margin = if (idx != null || (lang == "ar" && arabicParts(norm(typed)))) 3.0 else 0.4
@@ -285,7 +291,7 @@ class Dictionary(
     /** Positions (in the sorted list) of the most frequent words that start with [p]; cached for the short prefixes that match thousands. */
     private fun topPositions(p: String, lo: Int, hi: Int): IntArray = prefixTop.getOrPut(p) {
         if (prefixTop.size > 4000) prefixTop.clear()
-        val heap = java.util.PriorityQueue<Int>(compareBy<Int> { freq[sortedIdx[it]] })
+        val heap = java.util.PriorityQueue<Int>(82, compareBy<Int> { freq[sortedIdx[it]] })   // (capacity, comparator): the one-argument form needs Android 8
         for (i in lo until hi) { heap.add(i); if (heap.size > 80) heap.poll() }
         heap.toIntArray()
     }
@@ -295,6 +301,7 @@ class Dictionary(
         sync()
         if (!ready || typed.isEmpty()) return emptyList()
         val p = norm(typed)
+        if (p.isEmpty()) return emptyList()   // only an apostrophe or a tatweel: it would match the whole list
         val best = HashMap<String, Int>()
         fun put(w: String, s: Int) { if ((best[w] ?: Int.MIN_VALUE) < s) best[w] = s }
         val lo = lowerBound(p); val hi = lowerBound(p + Character.MAX_VALUE)
@@ -315,7 +322,8 @@ class Dictionary(
             for (w in ctx) if (norm(w).startsWith(p)) put(w, score(w, exact[w.lowercase()] ?: -1, prev, prev2) + if (norm(w) == p) 60 else 0)
         }
         if (p.length >= 3) for (e in edits1(p)) byNorm[e]?.forEach { idx -> put(words[idx], score(words[idx], idx, prev, prev2) - 45) }
-        return best.entries.sortedByDescending { it.value }.take(n).map { matchCase(typed, it.key) }
+        // "the" from the list and "The" learned at a sentence start would both show as the same word
+        return best.entries.sortedByDescending { it.value }.asSequence().map { matchCase(typed, it.key) }.distinct().take(n).toList()
     }
 
     /** The word to auto-correct [typed] to when the user finishes it, or null to keep it. */
@@ -323,7 +331,9 @@ class Dictionary(
         sync()
         if (!ready || typed.isEmpty() || typed.any { it.isDigit() }) return null
         if (lang == "en" && typed == "i") return "I"
+        if (typed.length > 1 && typed.all { !it.isLetter() || it.isUpperCase() }) return null   // NASA, USB: typed in capitals on purpose
         val p = norm(typed)
+        if (p.isEmpty()) return null
         val own = exact[typed.lowercase()]
         if ((learned[typed] ?: 0) >= 2) return null
         if (own != null) {
@@ -366,6 +376,7 @@ class Dictionary(
 
     /** Most used words: what the user types most, then the language's most common words. */
     fun topWords(n: Int, exclude: Collection<String> = emptyList()): List<String> {
+        sync()
         val out = ArrayList<String>()
         learned.entries.filter { it.value >= 2 }.sortedByDescending { it.value }.forEach { if (out.size < n && it.key !in exclude) out += it.key }
         var i = 0
@@ -381,7 +392,9 @@ class Dictionary(
         val score = HashMap<String, Int>()
         bigram[if (prev == null) START else nk(prev)]?.forEach { (w, c) -> score[w] = c }
         if (prev != null && prev2 != null) trigram[k3(prev2, prev)]?.forEach { (w, c) -> score[w] = (score[w] ?: 0) + c * 4 }
-        return score.entries.sortedByDescending { it.value }.take(n).map { it.key }
+        // "The" and "the" are one word here; on a tie the order is fixed (alphabetical) instead of the map's
+        return score.entries.sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key })
+            .distinctBy { nk(it.key) }.take(n).map { it.key }
     }
 
     /** [words] is how the typed text reads with spaces put in. [auto]: sure enough to apply when the user presses space. */
@@ -513,7 +526,8 @@ class Dictionary(
     fun learn(word: String, prev: String?, weight: Int = 1, prev2: String? = null) {
         sync()
         if (!userReady) return
-        if (word.isBlank() || word.length > 40 || word.any { it.isDigit() }) return
+        if (word.isBlank() || word.length > 40 || word.any { it.isDigit() } || !safe(word)) return
+        if ((prev != null && !safe(prev)) || (prev2 != null && !safe(prev2))) return
         learned[word] = (learned[word] ?: 0) + weight
         val bk = if (prev == null) START else nk(prev)
         val m = bigram.getOrPut(bk) { HashMap() }
@@ -529,14 +543,20 @@ class Dictionary(
         if (++dirty >= 25) save()
     }
 
+    /** Tabs and line breaks split the lines of the files, [SEP] splits the pair keys: a word with one of them is never stored. */
+    private fun safe(s: String) = s.none { it == '\t' || it == '\n' || it == '\r' || it == SEP }
+
     /** Forgets a word: its count, and the pairs it is part of (as the next word and as the context). Pairs shipped with the app come back after a restart. */
     fun forget(word: String) {
+        sync()
         learned.remove(word); lnorm.remove(word)
         val n = nk(word)
         bigram.values.forEach { it.remove(word) }; bigram.remove(n)
         trigram.values.forEach { it.remove(word) }
+        trigram.keys.removeAll { k -> k.split(' ').any { it == n } }   // "see you" -> soon: gone when "you" is forgotten
         bigramN.values.forEach { it.remove(norm(word)) }; bigramN.remove(n)
         dirty++
+        save()   // written now: closing the keyboard before 25 more words must not bring it back
     }
 
     /**
@@ -544,6 +564,7 @@ class Dictionary(
      * another thread under [fileLock], and is dropped when a clear or import happened in between.
      */
     @Synchronized fun save() {
+        val gen = fileGen
         sync()
         if (dirty == 0) return
         dirty = 0
@@ -552,8 +573,7 @@ class Dictionary(
             .joinToString("\n")
         val t3 = uti.mapNotNull { e -> val i = e.indexOf(SEP); val c = trigram[e.substring(0, i)]?.get(e.substring(i + 1)); if (c == null) null else e.substring(0, i) + "\t" + e.substring(i + 1) + "\t" + c }
             .joinToString("\n")
-        val gen = synchronized(fileLock) { fileGen }
-        Thread {
+        io.execute {
             synchronized(fileLock) {
                 if (gen != fileGen) return@synchronized
                 runCatching {
@@ -562,7 +582,7 @@ class Dictionary(
                     writeAtomic(trigramFile, t3)
                 }
             }
-        }.start()
+        }
     }
 
     /** Written next to the file and renamed over it, so a crash in the middle never leaves a half-written file. */

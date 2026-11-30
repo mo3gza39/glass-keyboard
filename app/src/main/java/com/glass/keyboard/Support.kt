@@ -61,8 +61,6 @@ class ClipStore(ctx: Context) {
     private val file = File(ctx.filesDir, "clips.json")
     val items = ArrayList<Clip>()
     private val week = 7L * 24 * 3600 * 1000
-    /** Writes happen one after the other on this thread, never on the keyboard's main thread. */
-    private val writer = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "clip-save").apply { isDaemon = true } }
 
     init {
         var tooBig = false
@@ -113,6 +111,8 @@ class ClipStore(ctx: Context) {
     companion object {
         /** Longest text kept in the history. A copy above this stays on the phone's clipboard but is not stored here. */
         const val MAX_CHARS = 50_000
+        /** Writes happen one after the other on this thread, never on the keyboard's main thread. */
+        private val writer = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "clip-save").apply { isDaemon = true } }
     }
 
     fun ageLabel(ctx: Context, c: Clip): String {

@@ -150,7 +150,8 @@ object Layouts {
         val rows = ArrayList<Row>()
         rows += Row((1..10).map { n ->
             val d = n % 10
-            Key(KT.CHAR, digitFace(d, arDigits), alts = digitAlts(d, arDigits), num = true, altCols = if (digitAlts(d, arDigits).size > 6) 5 else 0)
+            // one row: even the 10 choices of 1 fit across the keyboard, and a second row would rise past the top of the window
+            Key(KT.CHAR, digitFace(d, arDigits), alts = digitAlts(d, arDigits), num = true)
         }, NUM_H)
         when {
             page == 0 && ar -> {

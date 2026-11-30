@@ -116,7 +116,9 @@ class DigitsAndClipTest {
         assertTrue(keys[2].alts.containsAll(listOf("3", "¾")))                // 3
         assertEquals(listOf("6"), keys[5].alts)                                // no fraction starts with 6
         assertEquals(listOf("0"), keys[9].alts)
-        assertTrue(keys[0].altCols > 0 && keys[1].altCols == 0)                // the long list wraps into rows
+        assertTrue(keys.all { it.altCols == 0 })                                // the number row's pop-up is one row
+        val pad1 = Layouts.build("ar", Layouts.PAGE_NUMPAD, false, false, enter, "text", "ar").flatMap { it.keys }.single { it.label == "١" }
+        assertTrue(pad1.altCols > 0)                                             // the pad's wide keys wrap the long list
     }
 
     @Test fun numberPadHasThemToo() {
@@ -168,5 +170,55 @@ class BottomRowOrderTest {
         val n = sym.indexOfFirst { it.type == KT.NUMPAD }
         assertEquals(KT.SPACE, sym[n + 1].type)
         assertEquals(KT.EMOJI, sym[n - 1].type)
+    }
+}
+
+class SecondReviewTest {
+    private fun dict() = Dictionary("en", Files.createTempDirectory("kb").toFile()) { File("src/public/assets/dict_en.txt").inputStream() }.also { it.load() }
+
+    @Test fun noTwoSuggestionsReadTheSame() {
+        val d = dict()
+        d.learn("The", null); d.learn("The", null); d.learn("the", "of")
+        val c = d.candidates("th", null)
+        assertEquals(c.size, c.distinct().size)
+        d.learn("Morning", "good"); d.learn("morning", "good")
+        val p = d.predictions("good")
+        assertEquals(1, p.count { it.lowercase() == "morning" })
+    }
+
+    @Test fun capitalsAndEmptyPrefixesAreLeftAlone() {
+        val d = dict()
+        assertEquals(null, d.correction("NASA", null))
+        assertEquals(null, d.correction("USB", null))
+        assertTrue(d.candidates("'", null).isEmpty())
+    }
+
+    @Test fun forgetDropsTheTwoWordContextsToo() {
+        val d = dict()
+        d.learn("soon", "you", 1, "see"); d.learn("soon", "you", 1, "see")
+        assertTrue(d.predictions("you", 3, "see").contains("soon"))
+        d.forget("you")
+        assertFalse(d.predictions("you", 3, "see").contains("soon"))
+    }
+
+    @Test fun wordsThatWouldBreakTheFilesAreNotLearned() {
+        val d = dict()
+        d.learn("bad\tword", "good"); d.learn("ok", "bad\nline")
+        assertFalse(d.predictions("good").contains("bad\tword"))
+        assertTrue(d.predictions("bad\nline").isEmpty())
+    }
+
+    @Test fun balancedBracketsStay() {
+        assertEquals("f(x)", TokenStore.clean("f(x),"))
+        assertEquals("0100", TokenStore.clean("(0100)"))
+        assertEquals("a[0]", TokenStore.clean("a[0]."))
+        assertEquals("abc123", TokenStore.clean("\"abc123\"!"))
+    }
+
+    @Test fun theTokenJustLearnedIsNeverTheOneDropped() {
+        val t = TokenStore(Files.createTempDirectory("tk").toFile()).also { it.load() }
+        for (i in 0 until 1500) { t.learn("x$i#"); t.learn("x$i#") }   // full, every one typed twice
+        t.learn("new#1")
+        assertTrue(t.contains("new#1"))
     }
 }

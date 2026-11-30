@@ -63,15 +63,18 @@ object GifApi {
         dir.listFiles()?.forEach { if (System.currentTimeMillis() - it.lastModified() > 2 * 3600_000L) it.delete() }
         val f = File(dir, "${item.id.filter { it.isLetterOrDigit() }.ifEmpty { "gif" }}.gif")
         if (f.exists() && f.length() > 0) return f
+        // written to a side file and renamed when complete: a download cut in the middle left a broken GIF that was sent from then on
+        val part = File(dir, f.name + ".part")
         val c = URL(item.send).openConnection() as HttpURLConnection
         c.connectTimeout = 6000; c.readTimeout = 10000
         try {
             if (c.responseCode != 200) throw GifException("net")
-            c.inputStream.use { i -> f.outputStream().use { o ->
+            c.inputStream.use { i -> part.outputStream().use { o ->
                 val buf = ByteArray(16 * 1024); var total = 0
-                while (true) { val n = i.read(buf); if (n < 0) break; total += n; if (total > 4_000_000) { f.delete(); throw GifException("big") }; o.write(buf, 0, n) }
+                while (true) { val n = i.read(buf); if (n < 0) break; total += n; if (total > 4_000_000) throw GifException("big"); o.write(buf, 0, n) }
             } }
-        } finally { c.disconnect() }
+            if (!part.renameTo(f)) throw GifException("net")
+        } catch (e: Exception) { part.delete(); throw e } finally { c.disconnect() }
         return f
     }
 }

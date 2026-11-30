@@ -26,6 +26,24 @@ fun roundBg(color: Int, radius: Float, stroke: Int = 0, strokeW: Int = 0) = Grad
     setColor(color); cornerRadius = radius; if (strokeW > 0) setStroke(strokeW, stroke)
 }
 
+/**
+ * Light glass for a button: the colour a bit see-through and brighter at the top, with a light rim. On the glass theme
+ * it is the frosted white of the glass keys.
+ */
+fun glassBg(t: KbTheme, radius: Float, rim: Int): GradientDrawable {
+    fun white(a: Float) = ((a.coerceIn(0f, 1f) * 255).toInt() shl 24) or 0xFFFFFF
+    fun toWhite(c: Int, k: Float): Int {
+        fun ch(s: Int) = ((c shr s and 0xFF) + (255 - (c shr s and 0xFF)) * k).toInt()
+        return (ch(16) shl 16) or (ch(8) shl 8) or ch(0)
+    }
+    val colors = if (t.glass) { val b = t.glassBase * 0.6f; intArrayOf(white(b + 0.14f), white(b + 0.02f), white(b - 0.02f)) }
+        else intArrayOf((0xF2 shl 24) or toWhite(t.fn, if (t.dark) 0.12f else 0.55f), (0xDE shl 24) or (t.fn and 0xFFFFFF))
+    return GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, colors).apply {
+        cornerRadius = radius
+        setStroke(rim, if (t.dark || t.glass) 0x40FFFFFF else 0xCCFFFFFF.toInt())
+    }
+}
+
 fun Context.pill(text: String, t: KbTheme, on: Boolean = false, click: () -> Unit): TextView = TextView(this).apply {
     this.text = L.t(this@pill, text); textSize = 14f; gravity = Gravity.CENTER
     setTextColor(if (on) (if (t.glass) t.popSelFg else t.bar) else t.fg)
@@ -84,19 +102,17 @@ class EmojiPanel(ctx: Context, t: KbTheme, face: Typeface?, recent: List<String>
                 }
             }
         }
-        addView(rv, LayoutParams(MATCH, 0, 1f))
         val tabs = LinearLayout(ctx).apply { orientation = HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; layoutDirection = LAYOUT_DIRECTION_LTR }
         fun tab(label: String, w: Float, fn: Boolean, click: () -> Unit) = TextView(ctx).apply {
             text = label; gravity = Gravity.CENTER; textSize = if (fn) 14f else 19f; setTextColor(t.fg)
             if (!fn && face != null) typeface = face
-            if (fn) { typeface = Fonts.w(600); background = roundBg(t.fn, ctx.dp(6f)) }
+            if (fn) { typeface = Fonts.w(600); isSingleLine = true; background = glassBg(t, ctx.dp(9f), ctx.dp(1f).toInt()) }
             setOnClickListener { click() }
             layoutParams = LayoutParams(0, ctx.dp(38f).toInt(), w).apply { setMargins(ctx.dp(3f).toInt(), 0, ctx.dp(3f).toInt(), 0) }
         }
-        tabs.addView(tab("ABC", 1.3f, true) { onAbc() })
+        tabs.addView(tab("ABC", 2.1f, true) { onAbc() })
         starts.forEach { (icon, pos) -> tabs.addView(tab(icon, 1f, false) { glm.scrollToPositionWithOffset(pos, 0) }) }
-        val back = tab("", 1.3f, true) {}.apply {
-            background = roundBg(t.fn, ctx.dp(6f))
+        val back = tab("", 2.1f, true) {}.apply {
             setCompoundDrawablesRelativeWithIntrinsicBounds(null, ctx.getDrawable(R.drawable.ic_backspace)!!.mutate().apply { setTint(t.fg) }, null, null)
             setPadding(0, ctx.dp(6f).toInt(), 0, 0)
         }
@@ -109,7 +125,9 @@ class EmojiPanel(ctx: Context, t: KbTheme, face: Typeface?, recent: List<String>
             true
         }
         tabs.addView(back)
-        addView(tabs, LayoutParams(MATCH, WRAP).apply { setMargins(ctx.dp(4f).toInt(), ctx.dp(4f).toInt(), ctx.dp(4f).toInt(), ctx.dp(8f).toInt()) })
+        // the tabs sit on top, where the suggestion strip is on the letters
+        addView(tabs, LayoutParams(MATCH, WRAP).apply { setMargins(ctx.dp(4f).toInt(), ctx.dp(8f).toInt(), ctx.dp(4f).toInt(), ctx.dp(4f).toInt()) })
+        addView(rv, LayoutParams(MATCH, 0, 1f))
     }
 }
 

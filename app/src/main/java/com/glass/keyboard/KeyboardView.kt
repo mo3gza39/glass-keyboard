@@ -608,7 +608,8 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
         val items = k.alts
         val cols = if (k.altCols > 0) k.altCols else items.size
         val rowsN = (items.size + cols - 1) / cols
-        t.cellW = max(k.width, 76f * u); t.cellH = min(k.height, Layouts.ROW_H * v)
+        // never wider than the keyboard: the number pad's wide keys with many choices (1 and its fractions) used to run off the edge
+        t.cellW = min(max(k.width, 76f * u), (width - 4f) / cols); t.cellH = min(k.height, Layouts.ROW_H * v)
         val total = t.cellW * cols
         var left = k.x
         val rightAligned = left + total > width - 2
