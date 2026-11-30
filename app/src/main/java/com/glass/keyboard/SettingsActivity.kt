@@ -171,7 +171,7 @@ class SettingsActivity : Activity() {
                 prefs.edit().putString(Prefs.DIGITS, it).apply(); build()
             }
             note(L.t(this@SettingsActivity, "الضغط المطوّل على الرقم بيفتح الشكل التاني والكسور (½ ¼ ¾)"))
-            switchRow(L.t(this@SettingsActivity, "صف إيموجي فوق الحروف"), L.t(this@SettingsActivity, "أكتر ٦ إيموجي بتستخدمهم، بضغطة واحدة"), Prefs.EMOJI_ROW, false)
+            switchRow(L.t(this@SettingsActivity, "صف إيموجي فوق الحروف"), L.t(this@SettingsActivity, "أكتر ٨ إيموجي بتستخدمهم، بضغطة واحدة"), Prefs.EMOJI_ROW, false)
         }
 
         section("الصوت والاهتزاز") {

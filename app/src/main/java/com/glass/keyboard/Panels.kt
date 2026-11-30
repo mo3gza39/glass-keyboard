@@ -183,7 +183,7 @@ class QuickSettingsPanel(ctx: Context, t: KbTheme, onChanged: () -> Unit, openAl
             p.edit().putString(Prefs.DIGITS, listOf("ar", "en")[it]).apply(); onChanged()
         }
         val er = p.getBoolean(Prefs.EMOJI_ROW, false)
-        section(L.t(context, "صف إيموجي فوق الحروف"), L.t(context, "أكتر ٦ إيموجي بتستخدمهم، بضغطة واحدة"),
+        section(L.t(context, "صف إيموجي فوق الحروف"), L.t(context, "أكتر ٨ إيموجي بتستخدمهم، بضغطة واحدة"),
             listOf(L.t(context, "شغال") to er, L.t(context, "مقفول") to !er)) { p.edit().putBoolean(Prefs.EMOJI_ROW, it == 0).apply(); onChanged() }
         val th = p.getString(Prefs.THEME, "auto")
         section(L.t(context, "الثيم"), null, listOf(L.t(context, "حسب الجهاز") to (th == "auto"), L.t(context, "فاتح") to (th == "light"), L.t(context, "غامق") to (th == "dark"), L.t(context, "زجاجي") to (th == "glass"), "Liquid" to (th == "liquid"))) {

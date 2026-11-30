@@ -274,7 +274,7 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
         refreshEmojiRow()
     }
 
-    /** The row of the 6 most used emoji above the letters: only when switched on, not in password and number fields. */
+    /** The row of the 8 most used emoji above the letters: only when switched on, not in password and number fields. */
     private fun emojiRowAllowed() = prefs.getBoolean(Prefs.EMOJI_ROW, false) && !password() && !isNumberField()
 
     private fun refreshEmojiRow() {

@@ -211,6 +211,6 @@ object L {
         "عربي ١٢٣" to arrayOf("Arabic ١٢٣", "Arabe ١٢٣", "Árabe ١٢٣", "Arabisch ١٢٣"),
         "الضغط المطوّل على الرقم بيفتح الشكل التاني والكسور (½ ¼ ¾)" to arrayOf("Long press a digit for the other shape and fractions (½ ¼ ¾)", "Appui long sur un chiffre : l'autre forme et les fractions (½ ¼ ¾)", "Pulsación larga en un número: la otra forma y fracciones (½ ¼ ¾)", "Lange auf eine Ziffer tippen: andere Form und Brüche (½ ¼ ¾)"),
         "صف إيموجي فوق الحروف" to arrayOf("Emoji row above the letters", "Rangée d'émojis au-dessus des lettres", "Fila de emojis sobre las letras", "Emoji-Reihe über den Buchstaben"),
-        "أكتر ٦ إيموجي بتستخدمهم، بضغطة واحدة" to arrayOf("Your 6 most used emoji, one tap each", "Vos 6 émojis les plus utilisés, un seul toucher", "Tus 6 emojis más usados, con un toque", "Deine 6 meistgenutzten Emojis, ein Tipp genügt"),
+        "أكتر ٨ إيموجي بتستخدمهم، بضغطة واحدة" to arrayOf("Your 8 most used emoji, one tap each", "Vos 8 émojis les plus utilisés, un seul toucher", "Tus 8 emojis más usados, con un toque", "Deine 8 meistgenutzten Emojis, ein Tipp genügt"),
     )
 }

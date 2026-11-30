@@ -197,9 +197,9 @@ object Layouts {
         bottom += Key(KT.SYM, symLabel, fn = true)
         // Symbol pages get a key to the number pad, right next to the space bar (it takes its room from the bar).
         val padKey = (page == 1 || page == 2) && field == "text"
-        bottom += Key(KT.EMOJI, fn = true)
-        if (globe) bottom += Key(KT.GLOBE, fn = true)
         val web = field == "email" || field == "url"
+        if (web) bottom += Key(KT.EMOJI, fn = true)
+        if (globe && web) bottom += Key(KT.GLOBE, fn = true)
         if (web) {
             // Email / web address fields: @ or / next to space, and a .com key (long-press for .net, .org, .eg …).
             bottom += if (field == "email") Key(KT.CHAR, "@", alts = listOf("_", "-", "."), fn = true) else Key(KT.CHAR, "/", alts = listOf(":", "-", "_"), fn = true)
@@ -207,8 +207,11 @@ object Layouts {
             bottom += Key(KT.CHAR, ".", alts = listOf("-", "_", ":", "/"), fn = true)
             bottom += Key(KT.CHAR, ".com", alts = listOf(".com", ".net", ".org", ".eg", ".com.eg", ".io"), fn = true)
         } else {
+            // the comma sits next to the symbols key and the emoji key next to the space bar, where the thumb is
             bottom += if (ar) Key(KT.CHAR, "،", hint = null, alts = listOf("؛", ","), fn = true)
             else Key(KT.CHAR, ",", alts = listOf(";", "،"), fn = true)
+            if (globe) bottom += Key(KT.GLOBE, fn = true)
+            bottom += Key(KT.EMOJI, fn = true)
             if (padKey) bottom += Key(KT.NUMPAD, "0-9", fn = true)
             bottom += Key(KT.SPACE, Prefs.LANG_NAMES[lang] ?: lang, out = " ", w = (if (globe) 356f else 464f) - (if (padKey) 108f else 0f))
             bottom += Key(KT.CHAR, ".", hint = if (ar) "؟!" else ",!?",

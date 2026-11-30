@@ -9,16 +9,16 @@ import android.view.MotionEvent
 import android.view.View
 
 /**
- * A row above the letters with the emoji you use most (6 of them), one tap to type each. Optional: off until it is
+ * A row above the letters with the emoji you use most (8 of them), one tap to type each. Optional: off until it is
  * switched on in the settings. Before there is any history it shows a few common ones.
  */
 @SuppressLint("ViewConstructor")
 class EmojiRowView(ctx: Context, private val onEmoji: (String) -> Unit) : View(ctx) {
     companion object {
-        const val COUNT = 6
+        const val COUNT = 8
         /** Height in keyboard units (the toolbar is 110, a letter row 98). */
         const val H = 72f
-        val DEFAULTS = listOf("😂", "❤️", "👍", "😍", "🙏", "😊")
+        val DEFAULTS = listOf("😂", "❤️", "👍", "😍", "🙏", "😊", "😭", "🔥")
 
         /** [used] (most used first) completed with the common ones, [COUNT] in all. */
         fun fill(used: List<String>): List<String> = (used + DEFAULTS).distinct().take(COUNT)
@@ -50,7 +50,11 @@ class EmojiRowView(ctx: Context, private val onEmoji: (String) -> Unit) : View(c
         val pad = 24f * hu
         val cw = (width - pad * 2) / COUNT
         tp.typeface = face ?: Typeface.DEFAULT
-        tp.textSize = minOf(cw * 0.5f, height * 0.62f)
+        tp.textSize = minOf(cw * 0.56f, height * 0.62f)
+        // faint dividers between them, like the ones between the suggestions
+        p.color = theme.hint; p.alpha = 70; p.strokeWidth = maxOf(1f, 2f * hu)
+        for (i in 1 until COUNT) { val x = pad + cw * i; c.drawLine(x, height * 0.3f, x, height * 0.7f, p) }
+        p.alpha = 255
         items.take(COUNT).forEachIndexed { i, e ->
             val cx = pad + cw * i + cw / 2
             if (i == down) {

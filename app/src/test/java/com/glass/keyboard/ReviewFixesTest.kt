@@ -141,12 +141,32 @@ class DigitsAndClipTest {
         assertEquals("😀".repeat(50), cut.removeSuffix("…"))
     }
 
-    @Test fun emojiRowIsAlwaysSixDistinct() {
-        assertEquals(6, EmojiRowView.fill(emptyList()).size)
+    @Test fun emojiRowIsAlwaysEightDistinct() {
+        assertEquals(8, EmojiRowView.fill(emptyList()).size)
         val r = EmojiRowView.fill(listOf("🎉", "😂", "🎉"))
         assertEquals(listOf("🎉", "😂"), r.take(2))
-        assertEquals(6, r.size)
-        assertEquals(6, r.distinct().size)
-        assertEquals(6, EmojiRowView.fill(listOf("a", "b", "c", "d", "e", "f", "g", "h")).size)
+        assertEquals(8, r.size)
+        assertEquals(8, r.distinct().size)
+        assertEquals(8, EmojiRowView.fill(listOf("a", "b", "c", "d", "e", "f", "g", "h", "i", "j")).size)
+    }
+}
+
+class BottomRowOrderTest {
+    private val enter = Key(KT.ENTER, w = 140f, fn = true)
+
+    @Test fun emojiKeyIsNextToTheSpaceBarAndTheCommaNextToSymbols() {
+        for (lang in listOf("ar", "en")) for (globe in listOf(false, true)) {
+            val keys = Layouts.build(lang, 0, false, globe, enter).last().keys
+            assertEquals(KT.SYM, keys[0].type)
+            assertTrue(keys[1].type == KT.CHAR && (keys[1].label == "," || keys[1].label == "،"))
+            val e = keys.indexOfFirst { it.type == KT.EMOJI }
+            assertEquals(KT.SPACE, keys[e + 1].type)
+            assertEquals(1058.0, keys.sumOf { it.w.toDouble() } + Layouts.GAP * (keys.size - 1), 0.01)
+        }
+        // symbol pages: the pad key stays right before the space bar, the emoji key right before it
+        val sym = Layouts.build("en", 1, false, false, enter).last().keys
+        val n = sym.indexOfFirst { it.type == KT.NUMPAD }
+        assertEquals(KT.SPACE, sym[n + 1].type)
+        assertEquals(KT.EMOJI, sym[n - 1].type)
     }
 }
