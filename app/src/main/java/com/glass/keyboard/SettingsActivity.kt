@@ -163,6 +163,12 @@ class SettingsActivity : Activity() {
                         startActivity(Intent(Settings.ACTION_INPUT_METHOD_SUBTYPE_SETTINGS).putExtra(Settings.EXTRA_INPUT_METHOD_ID, imi.id))
                     }.onFailure { startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)) }
                 }
+                // what the keyboard last told the system about its language: tap to copy it
+                val dbg = prefs.getString("subtype_dbg", null) ?: "—"
+                actionRow(L.t(this@SettingsActivity, "تشخيص لغة الكيبورد عند النظام"), dbg, null) {
+                    getSystemService(android.content.ClipboardManager::class.java)?.setPrimaryClip(android.content.ClipData.newPlainText("subtype", dbg))
+                    Toast.makeText(this@SettingsActivity, L.t(this@SettingsActivity, "اتنسخ"), Toast.LENGTH_SHORT).show()
+                }
             }
             add(EditText(this@SettingsActivity).apply {
                 hint = L.t(this@SettingsActivity, "جرّب الكتابة هنا"); setTextColor(fg); setHintTextColor(muted); textSize = 16f
