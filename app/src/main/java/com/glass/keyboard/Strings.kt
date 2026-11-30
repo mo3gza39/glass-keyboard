@@ -207,5 +207,10 @@ object L {
         "من {0} يوم" to arrayOf("{0} d ago", "il y a {0} j", "hace {0} d", "vor {0} T."),
         "رمز التحقق: {0}" to arrayOf("Verification code: {0}", "Code de vérification : {0}", "Código de verificación: {0}", "Bestätigungscode: {0}"),
         "تخفي" to arrayOf("Incognito", "Incognito", "Incógnito", "Inkognito"),
+        "شكل الأرقام" to arrayOf("Number shape", "Forme des chiffres", "Forma de los números", "Ziffernform"),
+        "عربي ١٢٣" to arrayOf("Arabic ١٢٣", "Arabe ١٢٣", "Árabe ١٢٣", "Arabisch ١٢٣"),
+        "الضغط المطوّل على الرقم بيفتح الشكل التاني والكسور (½ ¼ ¾)" to arrayOf("Long press a digit for the other shape and fractions (½ ¼ ¾)", "Appui long sur un chiffre : l'autre forme et les fractions (½ ¼ ¾)", "Pulsación larga en un número: la otra forma y fracciones (½ ¼ ¾)", "Lange auf eine Ziffer tippen: andere Form und Brüche (½ ¼ ¾)"),
+        "صف إيموجي فوق الحروف" to arrayOf("Emoji row above the letters", "Rangée d'émojis au-dessus des lettres", "Fila de emojis sobre las letras", "Emoji-Reihe über den Buchstaben"),
+        "أكتر ٦ إيموجي بتستخدمهم، بضغطة واحدة" to arrayOf("Your 6 most used emoji, one tap each", "Vos 6 émojis les plus utilisés, un seul toucher", "Tus 6 emojis más usados, con un toque", "Deine 6 meistgenutzten Emojis, ein Tipp genügt"),
     )
 }

@@ -167,6 +167,11 @@ class SettingsActivity : Activity() {
             switchRow(L.t(this@SettingsActivity, "الرموز الصغيرة على الحروف"), L.t(this@SettingsActivity, "زي % و # و ١ فوق كل حرف. بتفضل موجودة بالضغط المطوّل"), Prefs.HINTS, true)
             switchRow(L.t(this@SettingsActivity, "Blur حقيقي ورا الكيبورد"), L.t(this@SettingsActivity, "لثيم Liquid، على أندرويد ١٢ وطالع لو الموبايل بيدعمه"), Prefs.REAL_BLUR, true)
             switchRow(L.t(this@SettingsActivity, "معاينة الحرف فوق الزرار"), null, Prefs.POPUP, true)
+            segmentRow(L.t(this@SettingsActivity, "شكل الأرقام"), listOf("ar" to L.t(this@SettingsActivity, "عربي ١٢٣"), "en" to "English 123"), prefs.getString(Prefs.DIGITS, "ar")) {
+                prefs.edit().putString(Prefs.DIGITS, it).apply(); build()
+            }
+            note(L.t(this@SettingsActivity, "الضغط المطوّل على الرقم بيفتح الشكل التاني والكسور (½ ¼ ¾)"))
+            switchRow(L.t(this@SettingsActivity, "صف إيموجي فوق الحروف"), L.t(this@SettingsActivity, "أكتر ٦ إيموجي بتستخدمهم، بضغطة واحدة"), Prefs.EMOJI_ROW, false)
         }
 
         section("الصوت والاهتزاز") {

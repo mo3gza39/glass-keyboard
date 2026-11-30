@@ -44,18 +44,36 @@ class Sounds(private val ctx: Context) {
     fun release() = pool.release()
 }
 
-/** Clipboard history. Unpinned items are removed after 7 days. */
+/**
+ * The first [n] characters of a text with "…" after them when it is longer (never cuts a surrogate pair in half).
+ * Long copied texts are only ever shown like this: laying out or measuring the whole text freezes the keyboard.
+ */
+fun String.preview(n: Int): String {
+    if (length <= n) return this
+    var e = n
+    if (e > 0 && Character.isHighSurrogate(this[e - 1])) e--
+    return substring(0, e).trimEnd() + "…"
+}
+
+/** Clipboard history. Unpinned items are removed after 7 days. A text longer than [MAX_CHARS] is not kept. */
 class ClipStore(ctx: Context) {
     class Clip(val text: String, val time: Long, var pinned: Boolean)
     private val file = File(ctx.filesDir, "clips.json")
     val items = ArrayList<Clip>()
     private val week = 7L * 24 * 3600 * 1000
+    /** Writes happen one after the other on this thread, never on the keyboard's main thread. */
+    private val writer = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "clip-save").apply { isDaemon = true } }
 
     init {
+        var tooBig = false
         runCatching {
             val a = JSONArray(file.readText())
-            for (i in 0 until a.length()) a.getJSONObject(i).let { items += Clip(it.getString("t"), it.getLong("d"), it.optBoolean("p")) }
+            for (i in 0 until a.length()) a.getJSONObject(i).let {
+                val t = it.getString("t")
+                if (t.length <= MAX_CHARS) items += Clip(t, it.getLong("d"), it.optBoolean("p")) else tooBig = true
+            }
         }
+        if (tooBig) save()
         purge()
     }
 
@@ -65,7 +83,7 @@ class ClipStore(ctx: Context) {
     }
 
     fun add(text: String) {
-        if (text.isBlank()) return
+        if (text.isBlank() || text.length > MAX_CHARS) return
         val old = items.firstOrNull { it.text == text }
         items.remove(old)
         items.add(0, Clip(text, System.currentTimeMillis(), old?.pinned ?: false))
@@ -78,10 +96,23 @@ class ClipStore(ctx: Context) {
 
     fun sorted(): List<Clip> = items.filter { it.pinned } + items.filter { !it.pinned }
 
+    /** The list is copied here (cheap: the texts are shared); the JSON is built and written in the background. */
     private fun save() {
-        val a = JSONArray()
-        items.forEach { a.put(JSONObject().put("t", it.text).put("d", it.time).put("p", it.pinned)) }
-        runCatching { file.writeText(a.toString()) }
+        val snap = items.map { Triple(it.text, it.time, it.pinned) }
+        writer.execute {
+            runCatching {
+                val a = JSONArray()
+                snap.forEach { (t, d, p) -> a.put(JSONObject().put("t", t).put("d", d).put("p", p)) }
+                val tmp = File(file.parentFile, file.name + ".tmp")
+                tmp.writeText(a.toString())
+                if (!tmp.renameTo(file)) { file.delete(); tmp.renameTo(file) }
+            }
+        }
+    }
+
+    companion object {
+        /** Longest text kept in the history. A copy above this stays on the phone's clipboard but is not stored here. */
+        const val MAX_CHARS = 50_000
     }
 
     fun ageLabel(ctx: Context, c: Clip): String {
@@ -212,8 +243,8 @@ class EmojiKeywords(private val ctx: Context, private val lang: String) {
     private fun key(s: String): String {
         val b = StringBuilder()
         for (ch in s.lowercase()) when (ch) {
-            'أ', 'إ', 'آ', 'ٱ' -> b.append('ا'); 'ة' -> b.append('ه'); 'ى' -> b.append('ي')
-            in '\u064B'..'\u0652', 'ـ' -> {}
+            'أ', 'إ', 'آ', 'ٱ' -> b.append('ا'); 'ة' -> b.append('ه'); 'ى', 'ئ' -> b.append('ي'); 'ؤ' -> b.append('و')
+            in '\u064B'..'\u0652', in '\u0653'..'\u0655', '\u0670', 'ـ' -> {}
             else -> b.append(ch)
         }
         return b.toString()

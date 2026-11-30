@@ -28,10 +28,25 @@ class Dictionary(
     private val bigram = HashMap<String, HashMap<String, Int>>()
     /** Two words of context: "see you" → soon. Key is "first second". */
     private val trigram = HashMap<String, HashMap<String, Int>>()
+    /**
+     * Pairs the user made or changed, newest last ("context" + SEP + "word"). Only these are written to the files: the
+     * shipped pairs live in the same maps, and saving "the biggest contexts" let them push the user's own pairs out.
+     */
+    private val ubi = LinkedHashSet<String>()
+    private val uti = LinkedHashSet<String>()
+    private fun touch(set: LinkedHashSet<String>, key: String, limit: Int) { set.remove(key); set.add(key); if (set.size > limit) set.remove(set.first()) }
     private val alphabet = Layouts.alphabet(lang)
     /** Context key: case, accents and Arabic spelling variants don't split what was learned ("The" = "the", "ان" = "إن"). */
-    private var nkIn: String? = null; private var nkOut = ""
-    private fun nk(s: String): String { if (s != nkIn) { nkOut = norm(s); nkIn = s }; return nkOut }
+    /** One pair so a reader on another thread never sees an input with the output of a different one. */
+    @Volatile private var nkCache: Pair<String, String>? = null
+    private fun nk(s: String): String {
+        val c = nkCache
+        if (c != null && c.first == s) return c.second
+        return norm(s).also { nkCache = s to it }
+    }
+    /** Normalized form of each learned word: normalizing all of them on every key press was a cost that grew with use. */
+    private val lnorm = HashMap<String, String>()
+    private fun ln(w: String): String = lnorm.getOrPut(w) { norm(w) }
     private fun k3(prev2: String, prev: String) = nk(prev2) + " " + nk(prev)
     /** The "word" before the first word of a sentence. */
     private val START = "^"
@@ -82,7 +97,7 @@ class Dictionary(
     /** The part that changes while the keyboard runs: shipped word pairs, then what the user learned. */
     private fun loadUser() {
         userReady = false
-        learned.clear(); bigram.clear(); trigram.clear(); seedWords.clear(); bigramN.clear(); dirty = 0
+        learned.clear(); lnorm.clear(); bigram.clear(); trigram.clear(); seedWords.clear(); bigramN.clear(); ubi.clear(); uti.clear(); dirty = 0
         runCatching {
             seed()?.bufferedReader()?.useLines { lines -> lines.forEach { l ->
                 val p = l.split('\t')
@@ -105,15 +120,22 @@ class Dictionary(
                 val p = l.split('\t')
                 if (p.size == 3) {
                     val c = p[2].toIntOrNull() ?: 1
-                    bigram.getOrPut(nk(p[0])) { HashMap() }[p[1]] = c
+                    val k = nk(p[0])
+                    bigram.getOrPut(k) { HashMap() }[p[1]] = c
+                    ubi += k + SEP + p[1]
                     bigramN.getOrPut(norm(p[0])) { HashMap() }.merge(norm(p[1]), c) { a, b -> maxOf(a, b) }
                 }
             }
             if (trigramFile.exists()) trigramFile.forEachLine { l ->
-                val p = l.split('\t'); if (p.size == 3) trigram.getOrPut(p[0].split(' ').joinToString(" ") { nk(it) }) { HashMap() }[p[1]] = p[2].toIntOrNull() ?: 1
+                val p = l.split('\t')
+                if (p.size == 3) {
+                    val k = p[0].split(' ').joinToString(" ") { nk(it) }
+                    trigram.getOrPut(k) { HashMap() }[p[1]] = p[2].toIntOrNull() ?: 1
+                    uti += k + SEP + p[1]
+                }
             }
         }
-            userReady = true
+        userReady = true
     }
 
     private fun sync() { if (ready && seenEpoch != epoch) { seenEpoch = epoch; loadUser() } }
@@ -121,16 +143,26 @@ class Dictionary(
     companion object {
         /** Bumped when the learned files change behind a running keyboard (import, clear), so it reloads them. */
         @Volatile private var epoch = 0
-        fun reloadAll() { epoch++ }
+        /** Everything that touches the learned files holds this, so a save that was already running can't write after a clear or an import. */
+        private val fileLock = Any()
+        /** Bumped by every clear / import: a background save that was prepared before it is dropped instead of bringing the old data back. */
+        private var fileGen = 0
+        private const val SEP = '\u0001'
+        fun reloadAll() { synchronized(fileLock) { fileGen++ }; epoch++ }
     }
 
     fun norm(s: String): String {
+        if (lang != "ar" && s.all { it.code < 128 }) {   // plain ASCII (most typing): no Unicode normalization needed
+            val a = StringBuilder(s.length)
+            for (c in s) if (c != '\'') a.append(c.lowercaseChar())
+            return a.toString()
+        }
         val b = StringBuilder(s.length)
         val low = s.lowercase()
         if (lang == "ar") {
             for (c in low) when (c) {
                 'أ', 'إ', 'آ', 'ٱ' -> b.append('ا'); 'ة' -> b.append('ه'); 'ى', 'ئ' -> b.append('ي'); 'ؤ' -> b.append('و')
-                in 'ً'..'ْ', 'ـ' -> {}
+                in 'ً'..'ْ', in '\u0653'..'\u0655', '\u0670', 'ـ' -> {}
                 else -> b.append(c)
             }
         } else {
@@ -140,8 +172,6 @@ class Dictionary(
         }
         return b.toString()
     }
-
-    private fun known(w: String): Boolean = exact.containsKey(w.lowercase()) || (learned[w] ?: 0) >= 2
 
     private fun score(word: String, idx: Int, prev: String?, prev2: String? = null): Int {
         var s = if (idx >= 0) freq[idx] else 120
@@ -156,23 +186,40 @@ class Dictionary(
 
     private fun lm(word: String, idx: Int, prev: String?) = score(word, idx, prev) / 30.0
 
+    // The beam after each letter of the word being typed. The next key press adds one letter, so only that step is computed.
+    private var beamTaps: List<List<Pair<String, Float>>> = emptyList()
+    private var beamSteps: List<List<Pair<String, Double>>> = emptyList()
+    private var beamWidth = 0
+
+    /** Best prefixes (with log-probabilities) for [taps], or null when no word starts like any of them. Reuses the steps shared with the last call. */
+    private fun beamFor(taps: List<List<Pair<String, Float>>>, beam: Int): List<Pair<String, Double>>? {
+        var same = 0
+        if (beam == beamWidth) while (same < taps.size && same < beamTaps.size && taps[same] == beamTaps[same]) same++
+        val steps = ArrayList<List<Pair<String, Double>>>(taps.size)
+        for (i in 0 until same) steps += beamSteps[i]
+        var cur: List<Pair<String, Double>> = if (same == 0) listOf("" to 0.0) else steps[same - 1]
+        for (i in same until taps.size) {
+            val next = HashMap<String, Double>()
+            for ((p, s) in cur) for ((c, lp) in taps[i]) {
+                val np = p + norm(c)
+                val ns = s + lp
+                if ((next[np] ?: Double.NEGATIVE_INFINITY) < ns && prefixExists(np)) next[np] = ns
+            }
+            if (next.isEmpty()) return null
+            cur = next.entries.sortedByDescending { it.value }.take(beam).map { it.key to it.value }
+            steps += cur
+        }
+        beamTaps = taps.toList(); beamSteps = steps; beamWidth = beam
+        return cur
+    }
+
     /**
      * Touch-aware decoding: given where each letter tap landed (nearby letters with log-probabilities),
      * find the dictionary words of the same length that best explain the taps, weighted by how common they are.
      */
     fun spatial(taps: List<List<Pair<String, Float>>>, prev: String?, beam: Int = 48): List<Pair<String, Double>> {
         if (!ready || taps.isEmpty() || taps.size > 20) return emptyList()
-        var cur = listOf("" to 0.0)
-        for (opts in taps) {
-            val next = HashMap<String, Double>()
-            for ((p, s) in cur) for ((c, lp) in opts) {
-                val np = p + norm(c)
-                val ns = s + lp
-                if ((next[np] ?: Double.NEGATIVE_INFINITY) < ns && prefixExists(np)) next[np] = ns
-            }
-            if (next.isEmpty()) return emptyList()
-            cur = next.entries.sortedByDescending { it.value }.take(beam).map { it.key to it.value }
-        }
+        val cur = beamFor(taps, beam) ?: return emptyList()
         val out = HashMap<String, Double>()
         for ((n, s) in cur) byNorm[n]?.let { ids ->
             val best = ids.maxByOrNull { score(words[it], it, prev) }!!
@@ -259,7 +306,7 @@ class Dictionary(
             if (sortedNorm[i].length == p.length) s += 60 else s -= (sortedNorm[i].length - p.length) * 2
             put(w, s)
         }
-        for ((w, c) in learned) if (c > 0 && norm(w).startsWith(p)) put(w, score(w, exact[w.lowercase()] ?: -1, prev, prev2) + if (norm(w) == p) 60 else 0)
+        for ((w, c) in learned) if (c > 0 && ln(w).startsWith(p)) put(w, score(w, exact[w.lowercase()] ?: -1, prev, prev2) + if (ln(w) == p) 60 else 0)
         // words that tend to follow the previous one count even when rare ("شاء" after "ان")
         if (prev != null) {
             val ctx = HashSet<String>()
@@ -291,7 +338,7 @@ class Dictionary(
         byNorm[p]?.filter { lang != "ar" || alef(words[it]) == alef(typed) }
             ?.maxByOrNull { score(words[it], it, prev) }?.let { return matchCase(typed, words[it]) }
         if (lang == "ar" && (byNorm.containsKey(p) || arabicParts(p))) return null
-        learned.keys.firstOrNull { (learned[it] ?: 0) >= 2 && norm(it) == p }?.let { return it }
+        learned.keys.firstOrNull { (learned[it] ?: 0) >= 2 && ln(it) == p }?.let { return it }
         if (p.length < 3) return null
         var bestW: String? = null; var bestS = if (lang == "ar") 165 else 95
         for (e in edits1(p, true)) byNorm[e]?.forEach { idx ->
@@ -468,39 +515,69 @@ class Dictionary(
         if (!userReady) return
         if (word.isBlank() || word.length > 40 || word.any { it.isDigit() }) return
         learned[word] = (learned[word] ?: 0) + weight
-        val m = bigram.getOrPut(if (prev == null) START else nk(prev)) { HashMap() }
+        val bk = if (prev == null) START else nk(prev)
+        val m = bigram.getOrPut(bk) { HashMap() }
         m[word] = (m[word] ?: 0) + 1
-        bigramN.getOrPut(if (prev == null) START else nk(prev)) { HashMap() }.merge(norm(word), m[word] ?: 1) { a, b -> maxOf(a, b) }
+        bigramN.getOrPut(bk) { HashMap() }.merge(norm(word), m[word] ?: 1) { a, b -> maxOf(a, b) }
+        touch(ubi, bk + SEP + word, 30000)
         if (prev != null && prev2 != null) {
-            val t = trigram.getOrPut(k3(prev2, prev)) { HashMap() }
+            val tk = k3(prev2, prev)
+            val t = trigram.getOrPut(tk) { HashMap() }
             t[word] = (t[word] ?: 0) + 1
+            touch(uti, tk + SEP + word, 20000)
         }
         if (++dirty >= 25) save()
     }
 
-    fun forget(word: String) { learned.remove(word); dirty++ }
+    /** Forgets a word: its count, and the pairs it is part of (as the next word and as the context). Pairs shipped with the app come back after a restart. */
+    fun forget(word: String) {
+        learned.remove(word); lnorm.remove(word)
+        val n = nk(word)
+        bigram.values.forEach { it.remove(word) }; bigram.remove(n)
+        trigram.values.forEach { it.remove(word) }
+        bigramN.values.forEach { it.remove(norm(word)) }; bigramN.remove(n)
+        dirty++
+    }
 
+    /**
+     * Writes what was learned. The lines are built here (the maps belong to the keyboard's thread), the writing happens on
+     * another thread under [fileLock], and is dropped when a clear or import happened in between.
+     */
     @Synchronized fun save() {
         sync()
         if (dirty == 0) return
         dirty = 0
-        val l = HashMap(learned); val b = bigram.mapValues { HashMap(it.value) }; val t3 = trigram.mapValues { HashMap(it.value) }
+        val l = learned.entries.joinToString("\n") { "${it.key}\t${it.value}" }
+        val b = ubi.mapNotNull { e -> val i = e.indexOf(SEP); val c = bigram[e.substring(0, i)]?.get(e.substring(i + 1)); if (c == null) null else e.substring(0, i) + "\t" + e.substring(i + 1) + "\t" + c }
+            .joinToString("\n")
+        val t3 = uti.mapNotNull { e -> val i = e.indexOf(SEP); val c = trigram[e.substring(0, i)]?.get(e.substring(i + 1)); if (c == null) null else e.substring(0, i) + "\t" + e.substring(i + 1) + "\t" + c }
+            .joinToString("\n")
+        val gen = synchronized(fileLock) { fileGen }
         Thread {
-            runCatching {
-                learnedFile.writeText(l.entries.joinToString("\n") { "${it.key}\t${it.value}" })
-                bigramFile.writeText(b.entries.sortedByDescending { e -> e.value.values.sum() }.take(5000)
-                    .flatMap { (p, m) -> m.entries.sortedByDescending { it.value }.take(12).map { "$p\t${it.key}\t${it.value}" } }
-                    .joinToString("\n"))
-                trigramFile.writeText(t3.entries.sortedByDescending { e -> e.value.values.sum() }.take(5000)
-                    .flatMap { (p, m) -> m.entries.sortedByDescending { it.value }.take(8).map { "$p\t${it.key}\t${it.value}" } }
-                    .joinToString("\n"))
+            synchronized(fileLock) {
+                if (gen != fileGen) return@synchronized
+                runCatching {
+                    writeAtomic(learnedFile, l)
+                    writeAtomic(bigramFile, b)
+                    writeAtomic(trigramFile, t3)
+                }
             }
         }.start()
     }
 
+    /** Written next to the file and renamed over it, so a crash in the middle never leaves a half-written file. */
+    private fun writeAtomic(f: File, text: String) {
+        val tmp = File(f.parentFile, f.name + ".tmp")
+        tmp.writeText(text)
+        if (!tmp.renameTo(f)) { f.delete(); tmp.renameTo(f) }
+    }
+
     fun clearLearned() {
-        learned.clear(); bigram.clear(); trigram.clear(); dirty = 0
-        learnedFile.delete(); bigramFile.delete(); trigramFile.delete()
+        synchronized(fileLock) {
+            fileGen++
+            learnedFile.delete(); bigramFile.delete(); trigramFile.delete()
+        }
+        learned.clear(); lnorm.clear(); bigram.clear(); trigram.clear(); ubi.clear(); uti.clear(); dirty = 0
         reloadAll()
     }
 }

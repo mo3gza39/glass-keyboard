@@ -20,6 +20,8 @@ object Prefs {
     const val HINTS = "key_hints"      // small symbols on the keys
     const val REAL_BLUR = "real_blur"  // Liquid: blur what is behind the keyboard (Android 12+, when the phone allows it)
     const val HEIGHT = "height_scale"  // keyboard height, 70..140 (percent)
+    const val DIGITS = "digits_style"  // ar | en: the digits on the number row and the number pad (default Arabic ١٢٣; long press gives the other)
+    const val EMOJI_ROW = "emoji_row"  // a row with your 6 most used emoji above the letters (off by default)
     const val OTP = "otp_read"         // show verification codes from incoming SMS in the suggestion strip (off by default)
 
     val ALL_LANGS = listOf("ar", "en", "fr", "es", "de")

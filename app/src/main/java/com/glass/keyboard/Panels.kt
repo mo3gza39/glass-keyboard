@@ -136,7 +136,7 @@ class ClipPanel(ctx: Context, t: KbTheme, store: ClipStore, onPick: (String) -> 
                     setPadding(pad, pad * 3 / 4, pad / 2, pad * 3 / 4)
                 }
                 row.addView(TextView(ctx).apply {
-                    text = (if (c.pinned) "📌 " else "") + c.text; textSize = 15f; setTextColor(t.fg); maxLines = 3; ellipsize = TextUtils.TruncateAt.END
+                    text = (if (c.pinned) "📌 " else "") + c.text.preview(100); textSize = 15f; setTextColor(t.fg); maxLines = 3; ellipsize = TextUtils.TruncateAt.END
                     textDirection = TEXT_DIRECTION_FIRST_STRONG
                 }, LinearLayout.LayoutParams(0, WRAP, 1f))
                 row.addView(TextView(ctx).apply { text = store.ageLabel(ctx, c); textSize = 11f; setTextColor(t.hint); setPadding(pad / 2, 0, pad / 2, 0) })
@@ -177,6 +177,14 @@ class QuickSettingsPanel(ctx: Context, t: KbTheme, onChanged: () -> Unit, openAl
         section(L.t(context, "صوت الضغط"), null, listOf("iOS" to (snd == "ios"), "Modern" to (snd == "modern"), L.t(context, "بدون") to (snd == "off"))) {
             p.edit().putString(Prefs.SOUND, listOf("ios", "modern", "off")[it]).apply(); onChanged()
         }
+        val dg = p.getString(Prefs.DIGITS, "ar")
+        section(L.t(context, "شكل الأرقام"), L.t(context, "الضغط المطوّل على الرقم بيفتح الشكل التاني والكسور (½ ¼ ¾)"),
+            listOf(L.t(context, "عربي ١٢٣") to (dg == "ar"), "English 123" to (dg == "en"))) {
+            p.edit().putString(Prefs.DIGITS, listOf("ar", "en")[it]).apply(); onChanged()
+        }
+        val er = p.getBoolean(Prefs.EMOJI_ROW, false)
+        section(L.t(context, "صف إيموجي فوق الحروف"), L.t(context, "أكتر ٦ إيموجي بتستخدمهم، بضغطة واحدة"),
+            listOf(L.t(context, "شغال") to er, L.t(context, "مقفول") to !er)) { p.edit().putBoolean(Prefs.EMOJI_ROW, it == 0).apply(); onChanged() }
         val th = p.getString(Prefs.THEME, "auto")
         section(L.t(context, "الثيم"), null, listOf(L.t(context, "حسب الجهاز") to (th == "auto"), L.t(context, "فاتح") to (th == "light"), L.t(context, "غامق") to (th == "dark"), L.t(context, "زجاجي") to (th == "glass"), "Liquid" to (th == "liquid"))) {
             p.edit().putString(Prefs.THEME, listOf("auto", "light", "dark", "glass", "liquid")[it]).apply(); onChanged()

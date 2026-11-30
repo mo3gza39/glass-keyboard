@@ -67,6 +67,8 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
     }
     private val touches = HashMap<Int, Touch>()
     private var lastShiftTap = 0L
+    /** How long a long-press pop-up takes to open and settle (ms). */
+    private val POP_MS = 360f
 
     private fun icon(id: Int): Drawable = icons.getOrPut(id) { context.getDrawable(id)!!.mutate() }
 
@@ -404,31 +406,63 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
         return p < 1f
     }
 
+    // Long-press pop-ups (accents, digit fractions, alef forms…): a lightly frosted panel that drops out of the finger.
+    private val popFill = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val popRim = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    private val popRect = RectF()
+
+    /** Damped spring from 0 to 1 with one small overshoot: the settle of a water drop. */
+    private fun spring(x: Float): Float =
+        if (x <= 0f) 0f else if (x >= 1f) 1f else (1.0 - Math.exp(-7.0 * x) * Math.cos(11.0 * x)).toFloat()
+
+    private fun mixColor(a: Int, b: Int, t: Float): Int {
+        fun ch(s: Int) = ((a shr s and 0xFF) * (1 - t) + (b shr s and 0xFF) * t).toInt()
+        return (0xFF shl 24) or (ch(16) shl 16) or (ch(8) shl 8) or ch(0)
+    }
+
     /** Returns true while it is still animating. */
     private fun drawPopup(c: Canvas, t: Touch, p: List<String>): Boolean {
         val u = u
-        val a = ((SystemClock.uptimeMillis() - t.popT0) / 90f).coerceIn(0f, 1f)
-        val e = android.view.animation.DecelerateInterpolator(1.6f).getInterpolation(a)
-        val s0 = 0.92f + 0.08f * e
-        c.save(); c.scale(s0, s0, t.popX + t.cellW * t.popCols / 2, t.popY + t.cellH * t.popRows)
-        if (a < 1f) c.saveLayerAlpha(null, (255 * a).toInt())
-        rect.set(t.popX, t.popY, t.popX + t.cellW * t.popCols, t.popY + t.cellH * t.popRows)
-        keyPaint.color = 0x40000000; c.drawRoundRect(RectF(rect.left, rect.top + 4 * u, rect.right, rect.bottom + 4 * u), 18 * u, 18 * u, keyPaint)
-        keyPaint.color = theme.pop; c.drawRoundRect(rect, 18 * u, 18 * u, keyPaint)
+        val a = ((SystemClock.uptimeMillis() - t.popT0) / POP_MS).coerceIn(0f, 1f)
+        val w = t.cellW * t.popCols; val h = t.cellH * t.popRows
+        // it grows out of the spot that was pressed: a small round blob first, then the panel with a springy settle
+        val sx = 0.14f + 0.86f * spring(a)
+        val sy = 0.14f + 0.86f * spring(a * 1.1f - 0.05f)
+        val round = min(w, h) / 2
+        val rr = round + (18 * u - round) * (a * 2.4f).coerceIn(0f, 1f)
+        val px = t.x0.coerceIn(t.popX, t.popX + w); val py = t.y0
+        c.save(); c.scale(sx, sy, px, py)
+        val fade = (a * 5f).coerceIn(0f, 1f)
+        if (fade < 1f) c.saveLayerAlpha(null, (255 * fade).toInt())
+        rect.set(t.popX, t.popY, t.popX + w, t.popY + h)
+        // soft shadow, then the glass: the panel colour slightly see-through, brighter at the top, with a light rim
+        keyPaint.color = if (theme.dark) 0x55000000 else 0x30000000
+        c.drawRoundRect(RectF(rect.left, rect.top + 4 * u, rect.right, rect.bottom + 5 * u), rr, rr, keyPaint)
+        val body = theme.pop and 0xFFFFFF
+        val sheen = mixColor(theme.pop or 0xFF000000.toInt(), 0xFFFFFFFF.toInt(), if (theme.dark) 0.14f else 0.0f) and 0xFFFFFF
+        popFill.shader = android.graphics.LinearGradient(0f, rect.top, 0f, rect.bottom,
+            intArrayOf((0xEE shl 24) or sheen, (0xD6 shl 24) or body), null, android.graphics.Shader.TileMode.CLAMP)
+        c.drawRoundRect(rect, rr, rr, popFill)
+        popRim.strokeWidth = max(1.5f, 2f * u)
+        popRim.shader = android.graphics.LinearGradient(0f, rect.top, 0f, rect.bottom,
+            if (theme.dark) 0x66FFFFFF else 0xE6FFFFFF.toInt(), if (theme.dark) 0x14FFFFFF else 0x22000000, android.graphics.Shader.TileMode.CLAMP)
+        val inset = popRim.strokeWidth / 2
+        popRect.set(rect.left + inset, rect.top + inset, rect.right - inset, rect.bottom - inset)
+        c.drawRoundRect(popRect, max(0f, rr - inset), max(0f, rr - inset), popRim)
         text.textSize = t.cellH * 0.48f
         p.forEachIndexed { i, s ->
             val x = t.popX + (i % t.popCols) * t.cellW; val y = t.popY + (i / t.popCols) * t.cellH
             if (s.isEmpty()) return@forEachIndexed
             if (i == t.sel) {
                 keyPaint.color = theme.acc
-                c.drawRoundRect(RectF(x, y, x + t.cellW, y + t.cellH), 18 * u, 18 * u, keyPaint)
+                c.drawRoundRect(RectF(x + 2 * u, y + 2 * u, x + t.cellW - 2 * u, y + t.cellH - 2 * u), 16 * u, 16 * u, keyPaint)
                 text.color = if (theme.glass) theme.popSelFg else 0xFFFFFFFF.toInt()
             } else text.color = theme.fg
             // a lone Arabic diacritic is drawn on a tatweel so it is visible; the key still types only the mark
             val shown = if (s.length == 1 && s[0] in 'ً'..'ْ') "ـ$s" else s
             c.drawText(shown, x + t.cellW / 2, y + t.cellH / 2 + t.cellH * 0.17f, text)
         }
-        if (a < 1f) c.restore()
+        if (fade < 1f) c.restore()
         c.restore()
         return a < 1f
     }

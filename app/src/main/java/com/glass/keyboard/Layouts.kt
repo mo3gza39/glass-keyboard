@@ -84,6 +84,23 @@ object Layouts {
         listOf("«", "»", "“", "”", "‰", "\\", "^")
     )
 
+    /** Faces of the digits, in the order 1 2 3 4 5 6 7 8 9 0. */
+    private const val DIG_EN = "1234567890"
+    private const val DIG_AR = "\u0661\u0662\u0663\u0664\u0665\u0666\u0667\u0668\u0669\u0660"
+
+    /** Fractions that start with a digit: they come with a long press on it, after the digit in the other script. */
+    private val FRACTIONS = mapOf(
+        '1' to listOf("\u00BD", "\u2153", "\u00BC", "\u2155", "\u2159", "\u2150", "\u215B", "\u2151", "\u2152"),
+        '2' to listOf("\u2154", "\u2156"), '3' to listOf("\u00BE", "\u2157", "\u215C"), '4' to listOf("\u2158"),
+        '5' to listOf("\u215A", "\u215D"), '7' to listOf("\u215E")
+    )
+
+    /** The face of digit [d] (0..9) in the chosen script. */
+    fun digitFace(d: Int, arabic: Boolean): String = (if (arabic) DIG_AR else DIG_EN)[(d + 9) % 10].toString()
+
+    /** Long-press choices of digit [d]: the digit in the other script first (it sits next to the finger), then its fractions. */
+    fun digitAlts(d: Int, arabic: Boolean): List<String> = listOf(digitFace(d, !arabic)) + (FRACTIONS[d.digitToChar()] ?: emptyList())
+
     /** Letters the language's keyboard can produce, used for spelling-correction edits. */
     fun alphabet(lang: String): String = if (lang == "ar") "ضصثقفغعهخحجشسيبلاتنمكطذءؤرىةوزظدأإآئ"
     else "abcdefghijklmnopqrstuvwxyz" + (ACC[lang]?.values?.flatten()?.joinToString("") ?: "")
@@ -93,10 +110,9 @@ object Layouts {
      * and a bottom row with the letters pill, comma, symbols, 0, =, dot and the enter pill.
      * Column widths: 140 + 3 x 230 + 140 (+ 4 gaps) = the same 1058 as every other row.
      */
-    private fun numpad(ar: Boolean): List<Row> {
-        val digitsAr = "\u0661\u0662\u0663\u0664\u0665\u0666\u0667\u0668\u0669\u0660"
-        fun digit(d: Int) = Key(KT.CHAR, d.toString(), alts = if (ar) listOf(digitsAr[(d + 9) % 10].toString()) else listOf(),
-            w = 230f, num = true, pad = true)
+    private fun numpad(ar: Boolean, arDigits: Boolean): List<Row> {
+        fun digit(d: Int) = Key(KT.CHAR, digitFace(d, arDigits), alts = digitAlts(d, arDigits),
+            w = 230f, num = true, pad = true, altCols = if (digitAlts(d, arDigits).size > 6) 5 else 0)
         val colW = 140f
         val rows = ArrayList<Row>()
         rows += Row(listOf(
@@ -126,18 +142,24 @@ object Layouts {
         return rows
     }
 
-    fun build(lang: String, page: Int, shifted: Boolean, globe: Boolean, enter: Key, field: String = "text"): List<Row> {
+    /** [digits]: "ar" for ١٢٣ on the number row and the number pad, "en" for 123. Either way a long press gives the other script and the fractions. */
+    fun build(lang: String, page: Int, shifted: Boolean, globe: Boolean, enter: Key, field: String = "text", digits: String = "en"): List<Row> {
         val ar = lang == "ar"
-        if (page == PAGE_NUMPAD) return numpad(ar)
+        val arDigits = digits == "ar"
+        if (page == PAGE_NUMPAD) return numpad(ar, arDigits)
         val rows = ArrayList<Row>()
-        val digitsAr = "١٢٣٤٥٦٧٨٩٠"
-        rows += Row("1234567890".mapIndexed { i, c ->
-            Key(KT.CHAR, c.toString(), alts = if (ar) listOf(digitsAr[i].toString()) else listOf(), num = true)
+        rows += Row((1..10).map { n ->
+            val d = n % 10
+            Key(KT.CHAR, digitFace(d, arDigits), alts = digitAlts(d, arDigits), num = true, altCols = if (digitAlts(d, arDigits).size > 6) 5 else 0)
         }, NUM_H)
         when {
             page == 0 && ar -> {
                 AR.forEachIndexed { i, r ->
-                    val keys = r.map { (m, a) -> Key(KT.CHAR, m, hint = a.first(), alts = a, w = 76.2f, big = true) }.toMutableList()
+                    // the digit on the first row's keys follows the chosen script too
+                    val keys = r.map { (m, a0) ->
+                        val a = a0.map { x -> val k = DIG_AR.indexOf(x); if (k >= 0) digitFace((k + 1) % 10, arDigits) else x }
+                        Key(KT.CHAR, m, hint = a.first(), alts = a, w = 76.2f, big = true)
+                    }.toMutableList()
                     if (i == 2) keys += Key(KT.BACK, w = 76.2f, fn = true)
                     rows += Row(keys, ROW_H)
                 }

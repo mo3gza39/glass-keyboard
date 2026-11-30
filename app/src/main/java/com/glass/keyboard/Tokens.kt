@@ -66,27 +66,44 @@ class TokenStore(private val dir: File) {
         if (dirty == 0) return
         dirty = 0
         val text = counts.entries.joinToString("\n") { "${it.key}\t${it.value}" }
-        Thread { runCatching { file.writeText(text) } }.start()
+        val target = file
+        val gen = synchronized(fileLock) { fileGen }
+        Thread {
+            // under the same lock as clear / import, and dropped when one of them happened since: an old save never brings cleared data back
+            synchronized(fileLock) {
+                if (gen != fileGen) return@synchronized
+                runCatching {
+                    val tmp = File(target.parentFile, target.name + ".tmp")
+                    tmp.writeText(text)
+                    if (!tmp.renameTo(target)) { target.delete(); tmp.renameTo(target) }
+                }
+            }
+        }.start()
     }
 
-    @Synchronized fun clear() { counts.clear(); dirty = 0; runCatching { file.delete() } }
+    @Synchronized fun clear() {
+        counts.clear(); dirty = 0
+        synchronized(fileLock) { fileGen++; runCatching { file.delete() } }
+    }
 
     companion object {
         const val FILE = "tokens.tsv"
         private const val MAX = 1500
         /** Bumped by [clearAll] so a keyboard that is already running forgets its in-memory copy too. */
         @Volatile private var epoch = 0
+        private val fileLock = Any()
+        private var fileGen = 0
 
-        fun clearAll(dir: File) { epoch++; runCatching { File(dir, FILE).delete() } }
+        fun clearAll(dir: File) { synchronized(fileLock) { fileGen++; runCatching { File(dir, FILE).delete() } }; epoch++ }
 
         /** The tokens file was replaced (import): running keyboards read it again. */
-        fun reloadAll() { epoch++ }
+        fun reloadAll() { synchronized(fileLock) { fileGen++ }; epoch++ }
 
         private val OPEN = charArrayOf('(', '[', '{', '"', '\'', '“', '‘', '«', '<')
         private val CLOSE = charArrayOf('.', ',', '!', '?', '؟', '،', ';', '؛', ':', ')', ']', '}', '"', '\'', '”', '’', '»', '>', '…')
 
         /** Letters, apostrophes, Arabic marks: what a plain word is made of. */
-        private fun letterish(c: Char) = c.isLetter() || c == '\'' || c == '’' || c in 'ً'..'ْ' || c == 'ـ'
+        private fun letterish(c: Char) = c.isLetter() || c == '\'' || c == '’' || c in 'ً'..'ْ' || c in '\u0653'..'\u0655' || c == '\u0670' || c == 'ـ'
 
         /** A whitespace-free chunk without the quotes, brackets and sentence punctuation around it. */
         fun clean(raw: String): String = raw.trimStart(*OPEN).trimEnd(*CLOSE)

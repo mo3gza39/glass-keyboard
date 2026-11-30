@@ -154,9 +154,10 @@ class BarView(ctx: Context, private val cb: Callback) : View(ctx) {
             val isz = 44f * hu; val ix = r.right - 30f * hu - isz
             ic.setBounds(ix.toInt(), (r.centerY() - isz / 2).toInt(), (ix + isz).toInt(), (r.centerY() + isz / 2).toInt()); ic.draw(c)
             tp.typeface = bold; tp.textSize = 38f * hu; tp.color = theme.fg; tp.textAlign = Paint.Align.RIGHT
-            var label = offer.replace('\n', ' ').trim()
+            // only the start of a long copied text is ever measured: fitting it letter by letter froze the keyboard on big texts
+            var label = offer.take(240).replace('\n', ' ').trim()
             val maxW = ix - r.left - 50f * hu
-            if (tp.measureText(label) > maxW) { while (label.length > 1 && tp.measureText("$label…") > maxW) label = label.dropLast(1); label = "$label…" }
+            if (offer.length > 240 || tp.measureText(label) > maxW) label = fitEnd(label, maxW)
             c.drawText(label, ix - 20f * hu, r.centerY() + 13 * hu, tp)
             tp.textAlign = Paint.Align.CENTER
             c.restore()
@@ -180,6 +181,14 @@ class BarView(ctx: Context, private val cb: Callback) : View(ctx) {
         return (0xFF shl 24) or (ch(16) shl 16) or (ch(8) shl 8) or ch(0)
     }
 
+    /** [s] cut to the letters that fit in [maxW] with "…" after them (one measuring pass, not one per letter). */
+    private fun fitEnd(s: String, maxW: Float): String {
+        if (s.isEmpty()) return s
+        var n = tp.breakText(s, true, (maxW - tp.measureText("…")).coerceAtLeast(0f), null)
+        if (n > 0 && n < s.length && Character.isHighSurrogate(s[n - 1])) n--
+        return s.substring(0, n).trimEnd() + "…"
+    }
+
     private fun drawSlot(c: Canvas, s: String, i: Int, area0: Float, sw: Float, cy: Float, u: Float, a: Float, dy: Float) {
         if (s.isEmpty() || a <= 0f) return
         val cx = area0 + sw * i + sw / 2
@@ -187,8 +196,7 @@ class BarView(ctx: Context, private val cb: Callback) : View(ctx) {
         tp.typeface = if (emoji && emojiFace != null) emojiFace else bold
         tp.textSize = (if (emoji) 50f else 46f) * u
         tp.color = fadeAlpha(theme.fg, a)
-        var label = s
-        while (tp.measureText(label) > sw - 20 * u && label.length > 2) label = label.dropLast(2) + "…"
+        val label = if (tp.measureText(s) > sw - 20 * u) fitEnd(s, sw - 20 * u) else s
         c.drawText(label, cx, cy + 16 * u + dy, tp)
     }
 

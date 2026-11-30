@@ -35,6 +35,7 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
     private lateinit var column: LinearLayout
     private lateinit var bar: BarView
     private lateinit var trHolder: FrameLayout
+    private lateinit var emojiRow: EmojiRowView
     private lateinit var content: FrameLayout
     private lateinit var kv: KeyboardView
     private var trBar: TranslateBar? = null
@@ -159,10 +160,12 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
         column = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; clipChildren = false; clipToPadding = false }
         bar = BarView(this, this)
         trHolder = FrameLayout(this)
+        emojiRow = EmojiRowView(this) { e -> onRowEmoji(e) }.apply { visibility = View.GONE }
         content = FrameLayout(this).apply { clipChildren = false; clipToPadding = false }
         kv = KeyboardView(this, this)
         column.addView(bar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         column.addView(trHolder, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        column.addView(emojiRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         column.addView(content, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         r.addView(bgImage, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         r.addView(column, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
@@ -189,6 +192,7 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
         theme = KbTheme.current(this)
         bar.theme = theme; kv.theme = theme
         bar.emojiFace = Glass.emojiTypeface(this)
+        emojiRow.theme = theme; emojiRow.face = bar.emojiFace
         bar.showSuggestions = prefs.getBoolean(Prefs.SUGG, true)
         kv.showPreview = prefs.getBoolean(Prefs.POPUP, true)
         kv.showHints = prefs.getBoolean(Prefs.HINTS, true)
@@ -242,7 +246,7 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
         val changed = m != mode
         mode = m
         content.removeAllViews()
-        val lp = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, panelHeight())
+        val lp = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, panelHeight() + if (m != "keys" && emojiRowAllowed()) emojiRow.heightFor(resources.displayMetrics.widthPixels) else 0)
         when (m) {
             "emoji" -> content.addView(EmojiPanel(this, theme, Glass.emojiTypeface(this), recentEmoji(),
                 { e -> commit(e); pushRecent(e) }, { showMode("keys") }, { deleteBack() }), lp)
@@ -267,6 +271,24 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
             } else v.alpha = 1f
         }
         refreshToolbar()
+        refreshEmojiRow()
+    }
+
+    /** The row of the 6 most used emoji above the letters: only when switched on, not in password and number fields. */
+    private fun emojiRowAllowed() = prefs.getBoolean(Prefs.EMOJI_ROW, false) && !password() && !isNumberField()
+
+    private fun refreshEmojiRow() {
+        if (root == null) return
+        val show = emojiRowAllowed() && mode == "keys"
+        emojiRow.visibility = if (show) View.VISIBLE else View.GONE
+        if (show) emojiRow.items = EmojiRowView.fill(topEmoji())
+    }
+
+    private fun onRowEmoji(e: String) {
+        sounds.play('k')
+        lastDeleted = null; lastAutoSpace = false; lastCorrection = null; taps.clear()
+        commit(e); pushRecent(e)
+        refreshEmojiRow(); updateShiftAuto(); updateSuggestions()
     }
 
     private fun refreshToolbar() {
@@ -331,12 +353,15 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
         super.onUpdateSelection(os, oe, ns, ne, cs, ce)
         selStart = ns; selEnd = ne
         if (trOn) return
+        // the cursor moved without a key press of ours (a tap in the text, the app changed it): the touches kept for the word are stale
+        if (SystemClock.uptimeMillis() - lastKeyAt > 400) taps.clear()
         main.removeCallbacks(selRefresh); main.postDelayed(selRefresh, 30)
     }
     // Typing used to read the text around the cursor ~14 times per key (each read waits for the other app), twice per key.
     // Now: suggestions are computed once after the key was handled, from a single read; the refresh that the app's
     // selection callback would cause right after our own edit is skipped.
     private var lastComputeAt = 0L
+    private var lastKeyAt = 0L
     private val selRefresh = Runnable {
         if (SystemClock.uptimeMillis() - lastComputeAt >= 150) { updateShiftAuto(); updateSuggestions() }
     }
@@ -376,7 +401,7 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
     private fun textBefore(n: Int): String =
         if (trOn) trBuf.toString().takeLast(n) else ctxCache?.takeLast(n) ?: currentInputConnection?.getTextBeforeCursor(n, 0)?.toString() ?: ""
 
-    private fun isWordChar(c: Char) = c.isLetter() || c == '\'' || c == '’' || c in 'ً'..'ْ'
+    private fun isWordChar(c: Char) = c.isLetter() || c == '\'' || c == '’' || c in 'ً'..'ْ' || c in '\u0653'..'\u0655' || c == '\u0670'
 
     private fun currentWord(): String = textBefore(48).takeLastWhile { isWordChar(it) }.trimStart('\'', '’')
 
@@ -435,7 +460,7 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
 
     private fun rebuildLayout() {
         if (root == null) return
-        kv.rows = Layouts.build(layoutLang, page, shift > 0 && isLatin, !prefs.getBoolean(Prefs.SWIPE, true), enterKey, field)
+        kv.rows = Layouts.build(layoutLang, page, shift > 0 && isLatin, !prefs.getBoolean(Prefs.SWIPE, true), enterKey, field, prefs.getString(Prefs.DIGITS, "ar") ?: "ar")
         kv.shiftState = if (isLatin) shift else 0
     }
 
@@ -490,6 +515,7 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
         val w = currentWord(); val prev = previousWord(); val prev2 = previousWord2()
         val kw = emojiFor(lang)
         var list: List<String>
+        var split: Dictionary.SpaceSplit? = null   // computed once per update: it is a search over the whole word
         // Cursor on (or inside) a word the keyboard corrected earlier, even a sentence ago: look at the whole word.
         // text after the cursor is only read when the cursor could be inside a word the keyboard corrected earlier
         val after = if (trOn || w.isEmpty() || recentCorrections.isEmpty() || recentCorrections.keys.none { it.startsWith(w) }) ""
@@ -513,7 +539,8 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
             val emoji = kw.find(if (earlier != null) full else w).firstOrNull()
             val sc = if (earlier != null) null else correctionFor(w, prev)
             // a missing space is only looked for when there is no spelling fix, and never on a word corrected earlier
-            val sp = if (earlier != null || (sc != null && sc != w)) null else splitFor(w)
+            split = if (earlier == null) splitFor(w) else null
+            val sp = if (sc != null && sc != w) null else split
             list = when {
                 // the middle is what space will write: the word with its space put in
                 sp != null && sp.auto -> listOf("\"$w\"", sp.text, emoji ?: c.firstOrNull { it != w } ?: "")
@@ -522,12 +549,14 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
                 // back on a word the keyboard corrected: offer what you originally typed, in the middle
                 original != null -> listOf(c.firstOrNull { it != full && it != original } ?: "", "\"$original\"", emoji ?: full)
                 c.isEmpty() -> listOf("", w, emoji ?: "")
-                c[0] != w && c.none { it == w } && d.correction(w, prev) == null -> listOf("\"$w\"", c[0], emoji ?: c.getOrElse(1) { "" })
+                // sc is that same correction when auto-correct is on; only with it off is it asked for here (once per update)
+                c[0] != w && c.none { it == w } && (if (autoCorrectOn()) sc == null else d.correction(w, prev) == null) ->
+                    listOf("\"$w\"", c[0], emoji ?: c.getOrElse(1) { "" })
                 else -> listOf(c.getOrElse(1) { "" }, d.extend(c[0]), emoji ?: c.getOrElse(2) { "" })
             }
         }
         // letters that start something saved with symbols in it ("c++", "abc123"): it takes the emoji slot
-        val spOnly = if (earlier == null && w.isNotEmpty()) splitFor(w)?.takeIf { !it.auto } else null
+        val spOnly = split?.takeIf { !it.auto }
         if (spOnly != null && list[0].isEmpty()) list = listOf(spOnly.text, list[1], list[2])
         else if (spOnly != null && list[0] != spOnly.text) list = listOf(spOnly.text, list[1], list[2])
         val tm = if (tok.isNotEmpty() && w == tok) tokens.matches(w, 1).firstOrNull() else null
@@ -538,6 +567,7 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
     override fun onSuggestion(index: Int, word: String) {
         if (word.isBlank()) return
         sounds.play('k')
+        lastKeyAt = SystemClock.uptimeMillis(); lastSpaceTime = 0L   // the "word " it writes has its own space: the next space is not a double space
         val verbatim = word.length > 2 && word.startsWith("\"") && word.endsWith("\"")
         val w = if (verbatim) word.substring(1, word.length - 1) else word
         if (w in tokenSugg) { acceptToken(w); return }
@@ -577,6 +607,7 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
     }
 
     private fun acceptToken(t: String) {
+        lastSpaceTime = 0L
         val cur = currentToken()
         // number and web fields: no trailing space after a number or address
         val space = field == "text" && !isNumberField()
@@ -590,7 +621,8 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
         lastDeleted?.let { commit(it); lastDeleted = null; taps.clear(); updateSuggestions(); return }
         val c = lastCorrection ?: return
         replaceBefore(c.second.length + 1, c.first)
-        if (learning()) dict(lang).learn(c.first, null, 2)
+        // the words before it, not null: null teaches the word as the first one of a sentence
+        if (learning()) withContext { dict(lang).learn(c.first, previousWord(), 2, previousWord2()) }
         recentCorrections.remove(c.second)
         lastCorrection = null; updateSuggestions()
     }
@@ -602,14 +634,16 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
     }
 
     /** A missing space inside [w] ("howare" -> "how are"), when the keyboard is allowed to correct here. */
+    private fun autoCorrectOn() = !(page != 0 || noCorrect || !prefs.getBoolean(Prefs.AUTOCORRECT, true))
+
     private fun splitFor(w: String): Dictionary.SpaceSplit? {
-        if (page != 0 || noCorrect || !prefs.getBoolean(Prefs.AUTOCORRECT, true)) return null
+        if (!autoCorrectOn()) return null
         return dict(lang).spaceSplit(w)
     }
 
     /** What space would turn [w] into: touch-aware first, then spelling edits. */
     private fun correctionFor(w: String, prev: String?): String? {
-        if (page != 0 || noCorrect || !prefs.getBoolean(Prefs.AUTOCORRECT, true)) return null
+        if (!autoCorrectOn()) return null
         val d = dict(lang)
         if (taps.size == w.length && taps.isNotEmpty()) d.spatialCorrection(w, taps, prev)?.let { return it }
         return d.correction(w, prev)
@@ -640,6 +674,7 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
                 if (learning()) { var p1 = prev; var p2 = prev2; for (part in sp.words) { d.learn(part, p1, 1, p2); p2 = p1; p1 = part } }
             } else {
                 lastCorrection = null
+                recentCorrections.remove(w)   // typed on purpose now: it is not a word the keyboard changed, so no "restore" offer for it
                 if (learning()) d.learn(w, prev, 1, prev2)
             }
         }
@@ -652,6 +687,7 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
     }
 
     override fun onKey(k: Key, text: String?) {
+        lastKeyAt = SystemClock.uptimeMillis()
         val wasAutoSpace = lastAutoSpace
         lastAutoSpace = false
         lastDeleted = null

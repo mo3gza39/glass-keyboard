@@ -1,0 +1,152 @@
+package com.glass.keyboard
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.ByteArrayInputStream
+import java.io.File
+import java.nio.file.Files
+
+class LearnedFilesTest {
+    private fun open(lang: String) = File("src/public/assets/dict_$lang.txt").inputStream()
+
+    /** A shipped pair list far bigger than what the old "top 5000 contexts" save could hold next to the user's own. */
+    private fun bigSeed(): java.io.InputStream {
+        val sb = StringBuilder()
+        for (i in 0 until 6000) for (j in 0 until 12) sb.append("ctx").append(i).append('\t').append("w").append(j).append('\t').append(50 + j).append('\n')
+        return ByteArrayInputStream(sb.toString().toByteArray())
+    }
+
+    private fun waitFor(f: () -> Boolean) { val t = System.currentTimeMillis(); while (!f() && System.currentTimeMillis() - t < 4000) Thread.sleep(20) }
+
+    @Test fun ownPairsSurviveARestartEvenWithAHugeSeed() {
+        val dir = Files.createTempDirectory("kb").toFile()
+        val d = Dictionary("en", dir, { bigSeed() }) { open("en") }.also { it.load() }
+        d.learn("zebrafish", "ctx7")          // a rare word after a context the seed also fills
+        d.learn("zebrafish", "ctx7")
+        d.save()
+        waitFor { File(dir, "bigram_en.tsv").exists() && File(dir, "bigram_en.tsv").length() > 0 }
+        val again = Dictionary("en", dir) { open("en") }.also { it.load() }   // no seed this time: only the files
+        assertTrue(again.predictions("ctx7").contains("zebrafish"))
+        // and the file holds only what the user made, not the shipped pairs
+        assertTrue(File(dir, "bigram_en.tsv").readLines().size < 20)
+    }
+
+    @Test fun aSaveStartedBeforeClearingNeverBringsTheDataBack() {
+        val dir = Files.createTempDirectory("kb").toFile()
+        val d = Dictionary("en", dir) { open("en") }.also { it.load() }
+        repeat(30) { d.learn("word$it".replace(Regex("[0-9]"), "x"), "good") }
+        d.save()
+        d.clearLearned()
+        Thread.sleep(400)
+        assertFalse(File(dir, "learned_en.tsv").exists())
+        assertFalse(File(dir, "bigram_en.tsv").exists())
+    }
+
+    @Test fun forgetRemovesThePairsToo() {
+        val d = Dictionary("en", Files.createTempDirectory("kb").toFile()) { open("en") }.also { it.load() }
+        d.learn("flurb", "good"); d.learn("flurb", "good")
+        assertTrue(d.predictions("good").contains("flurb"))
+        d.forget("flurb")
+        assertFalse(d.predictions("good").contains("flurb"))
+    }
+
+    @Test fun undoStyleLearningKeepsTheContext() {
+        val d = Dictionary("en", Files.createTempDirectory("kb").toFile()) { open("en") }.also { it.load() }
+        d.learn("flurb", "good", 2, "very")
+        assertTrue(d.predictions("good").contains("flurb"))
+        assertFalse(d.predictions(null).contains("flurb"))   // not taught as the first word of a sentence
+    }
+}
+
+class NormTest {
+    private fun dict(lang: String) = Dictionary(lang, Files.createTempDirectory("kb").toFile()) { File("src/public/assets/dict_$lang.txt").inputStream() }
+
+    @Test fun asciiFastPathMatchesTheFullNormalization() {
+        val d = dict("en")
+        assertEquals("dont", d.norm("Don't"))
+        assertEquals("cafe", d.norm("Café"))
+        assertEquals("strasse", d.norm("Straße"))
+        assertEquals("hello", d.norm("HELLO"))
+    }
+
+    @Test fun arabicMarksAreIgnored() {
+        val d = dict("ar")
+        assertEquals(d.norm("هذا"), d.norm("هٰذا"))     // dagger alef
+        assertEquals(d.norm("ياء"), d.norm("يَاءٓ"))     // fatha, maddah above
+        assertEquals(d.norm("اان"), d.norm("أإن"))
+    }
+}
+
+class IncrementalBeamTest {
+    private fun dict() = Dictionary("en", Files.createTempDirectory("kb").toFile()) { File("src/public/assets/dict_en.txt").inputStream() }.also { it.load() }
+
+    @Test fun typingLetterByLetterGivesTheSameAsDecodingAtOnce() {
+        val taps = listOf(
+            listOf("t" to -0.1f, "r" to -2.5f), listOf("h" to -0.2f, "g" to -2f), listOf("w" to -0.6f, "e" to -0.8f, "q" to -3f), listOf("n" to -0.3f, "m" to -1.4f)
+        )
+        val step = dict()
+        for (n in 1..taps.size) step.spatial(taps.take(n), null)      // as the keyboard asks after every key
+        val once = dict().spatial(taps, null)
+        assertEquals(once, step.spatial(taps, null))
+        // a different word afterwards (first letter changes) starts clean
+        val other = listOf(listOf("c" to -0.1f), listOf("a" to -0.1f), listOf("t" to -0.1f))
+        assertEquals(dict().spatial(other, null), step.spatial(other, null))
+    }
+}
+
+class DigitsAndClipTest {
+    private val enter = Key(KT.ENTER, w = 140f, fn = true)
+
+    @Test fun numberRowFollowsTheChosenShape() {
+        val ar = Layouts.build("en", 0, false, false, enter, "text", "ar").first().keys
+        assertEquals("١٢٣٤٥٦٧٨٩٠", ar.joinToString("") { it.label })
+        assertEquals("١٢٣٤٥٦٧٨٩٠", ar.joinToString("") { it.out })            // what is typed is what is shown
+        assertEquals("1", ar[0].alts.first())                                  // long press: the other shape first
+        val en = Layouts.build("ar", 0, false, false, enter, "text", "en").first().keys
+        assertEquals("1234567890", en.joinToString("") { it.label })
+        assertEquals("١", en[0].alts.first())
+    }
+
+    @Test fun fractionsComeAfterTheOtherShape() {
+        val keys = Layouts.build("ar", 0, false, false, enter, "text", "ar").first().keys
+        assertTrue(keys[0].alts.containsAll(listOf("1", "½", "⅓", "¼")))      // 1
+        assertTrue(keys[1].alts.containsAll(listOf("2", "⅔")))                // 2
+        assertTrue(keys[2].alts.containsAll(listOf("3", "¾")))                // 3
+        assertEquals(listOf("6"), keys[5].alts)                                // no fraction starts with 6
+        assertEquals(listOf("0"), keys[9].alts)
+        assertTrue(keys[0].altCols > 0 && keys[1].altCols == 0)                // the long list wraps into rows
+    }
+
+    @Test fun numberPadHasThemToo() {
+        val pad = Layouts.build("ar", Layouts.PAGE_NUMPAD, false, false, enter, "text", "ar").flatMap { it.keys }.filter { it.num && it.pad && it.label[0].isLetterOrDigit() }
+        assertEquals("٠١٢٣٤٥٦٧٨٩", pad.map { it.label }.sorted().joinToString(""))
+        assertTrue(pad.single { it.label == "١" }.alts.contains("½"))
+    }
+
+    @Test fun arabicLettersRowOneFollowsToo() {
+        val row = Layouts.build("ar", 0, false, false, enter, "text", "en")[1].keys
+        assertEquals("1", row[0].alts.first())   // ض: the digit on its long press is in the chosen shape
+        assertEquals("1", row[0].hint)
+    }
+
+    @Test fun longTextsAreOnlyShownShort() {
+        assertEquals("abc", "abc".preview(100))
+        val long = "x".repeat(5000)
+        assertEquals(101, long.preview(100).length)
+        assertTrue(long.preview(100).endsWith("…"))
+        val emoji = "😀".repeat(100)                       // two chars each: never cut in the middle of one
+        val cut = emoji.preview(101)
+        assertEquals("😀".repeat(50), cut.removeSuffix("…"))
+    }
+
+    @Test fun emojiRowIsAlwaysSixDistinct() {
+        assertEquals(6, EmojiRowView.fill(emptyList()).size)
+        val r = EmojiRowView.fill(listOf("🎉", "😂", "🎉"))
+        assertEquals(listOf("🎉", "😂"), r.take(2))
+        assertEquals(6, r.size)
+        assertEquals(6, r.distinct().size)
+        assertEquals(6, EmojiRowView.fill(listOf("a", "b", "c", "d", "e", "f", "g", "h")).size)
+    }
+}
