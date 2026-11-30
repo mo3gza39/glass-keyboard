@@ -9,6 +9,7 @@ plugins {
 android {
     namespace = "com.glass.keyboard"
     compileSdk = 35
+    buildFeatures { buildConfig = true }
     defaultConfig {
         applicationId = "com.glass.keyboard"
         minSdk = 24
@@ -16,6 +17,10 @@ android {
         versionCode = 1
         versionName = "1"
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
+        // GIF search key: from local.properties (git-ignored) or the GIPHY_API_KEY environment variable; never committed.
+        val localProps = Properties().apply { rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) } }
+        val giphyKey = localProps.getProperty("giphy.key") ?: System.getenv("GIPHY_API_KEY") ?: ""
+        buildConfigField("String", "GIPHY_KEY", "\"$giphyKey\"")
     }
     signingConfigs {
         // One fixed key so every build (local or GitHub) installs over the previous one.
@@ -61,4 +66,5 @@ dependencies {
     implementation("androidx.recyclerview:recyclerview:1.3.2")
     implementation("com.google.mlkit:translate:17.0.3")
     testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303")
 }

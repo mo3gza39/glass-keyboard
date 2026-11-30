@@ -2,6 +2,7 @@ package com.glass.keyboard
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.RectF
@@ -9,6 +10,7 @@ import android.graphics.Typeface
 import android.graphics.drawable.Drawable
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.View
 import kotlin.math.abs
@@ -30,15 +32,20 @@ interface KeyListener {
 
 @SuppressLint("ViewConstructor")
 class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) {
-    var theme: KbTheme = KbTheme.LIGHT; set(v) { field = v; invalidate() }
+    var theme: KbTheme = KbTheme.LIGHT; set(v) { field = v; keysDirty = true; invalidate() }
     var rows: List<Row> = emptyList(); set(v) { field = v; requestLayout(); layoutKeys(); invalidate() }
-    var shiftState = 0; set(v) { field = v; invalidate() }   // 0 off, 1 once, 2 locked
-    var enterIcon = R.drawable.ic_enter; set(v) { field = v; invalidate() }
+    var shiftState = 0; set(v) { field = v; keysDirty = true; invalidate() }   // 0 off, 1 once, 2 locked
+    var enterIcon = R.drawable.ic_enter; set(v) { field = v; keysDirty = true; invalidate() }
     var showPreview = true
-    var showHints = true; set(v) { field = v; invalidate() }
+    var showHints = true; set(v) { field = v; keysDirty = true; invalidate() }
     /** Incognito: a gentle purple tint on the keys, letters stay fully readable. */
-    var incognitoTint = false; set(v) { field = v; invalidate() }
+    var incognitoTint = false; set(v) { field = v; keysDirty = true; invalidate() }
     private val regular = Fonts.w(400)
+
+    // The keys (shapes, letters, icons) change only with the layout, theme, shift state or size, so they are drawn once
+    // into a bitmap; a key press then costs one bitmap blit plus a small highlight, not a redraw of every key.
+    private var keysBmp: android.graphics.Bitmap? = null
+    private var keysDirty = true
 
     private val u get() = width / Layouts.U_W
     private val v get() = vScale(context, width)
@@ -51,7 +58,9 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
     private val h = Handler(Looper.getMainLooper())
 
     private class Touch(val id: Int, val key: Key, val x0: Float, val y0: Float = 0f) {
+        val t0 = SystemClock.uptimeMillis(); var popT0 = 0L
         var popup: List<String>? = null; var popX = 0f; var popY = 0f; var cellW = 0f; var cellH = 0f; var sel = 0
+        var popCols = 1; var popRows = 1
         var repeating = false; var swipeDir = 0; var long: Runnable? = null
         var cursor = false; var lastX = 0f
         var selecting = false; var selWords = 0; var reps = 0
@@ -68,6 +77,8 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
 
     override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) = layoutKeys()
 
+    override fun onDetachedFromWindow() { keysBmp?.recycle(); keysBmp = null; keysDirty = true; super.onDetachedFromWindow() }
+
     private fun layoutKeys() {
         if (width == 0) return
         val u = u; val v = v
@@ -81,85 +92,161 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
             }
             y += (r.h + Layouts.ROW_GAP) * v
         }
+        // A tall key (number pad operators) reaches down to the bottom of the last row it covers.
+        for ((ri, r) in rows.withIndex()) for (k in r.keys) if (k.span > 1) {
+            val last = rows.getOrNull(ri + k.span - 1)?.keys?.firstOrNull() ?: continue
+            k.height = last.y + last.height - k.y
+        }
+        keysDirty = true
     }
 
-    // Language switch: letters fade out of their keys, then the other language fades in. Keys don't move.
-    private var labelAlpha = 255
-    private var anim: android.animation.ValueAnimator? = null
+    // Crossfade: a language or page change (letters, symbols, number pad) dissolves from a snapshot of the old
+    // keyboard into the new one, instead of cutting. The keys themselves never jump.
+    private var ghost: Bitmap? = null
+    private var ghostAlpha = 0
+    private val ghostPaint = Paint()
+    private var fade: android.animation.ValueAnimator? = null
 
-    fun animateChange(@Suppress("UNUSED_PARAMETER") dir: Int, change: () -> Unit) {
-        if (width == 0 || height == 0) { change(); return }
-        anim?.cancel()
-        var changed = false
-        anim = android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = 260
-            addUpdateListener {
-                val p = it.animatedValue as Float
-                if (p >= 0.5f && !changed) { changed = true; change() }
-                labelAlpha = ((if (p < 0.5f) 1f - p * 2 else p * 2 - 1f) * 255).toInt().coerceIn(0, 255)
-                invalidate()
-            }
+    fun transition(change: () -> Unit) {
+        if (width == 0 || height == 0 || !isAttachedToWindow) { change(); return }
+        fade?.cancel(); endGhost()
+        val snap = runCatching { Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888) }.getOrNull()
+        if (snap == null) { change(); return }
+        draw(Canvas(snap))
+        ghost = snap; ghostAlpha = 255
+        change()
+        fade = android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 190; interpolator = android.view.animation.DecelerateInterpolator(1.5f)
+            addUpdateListener { ghostAlpha = ((1f - it.animatedValue as Float) * 255).toInt().coerceIn(0, 255); invalidate() }
             addListener(object : android.animation.AnimatorListenerAdapter() {
-                override fun onAnimationEnd(a: android.animation.Animator) { if (!changed) { changed = true; change() }; labelAlpha = 255; invalidate() }
+                override fun onAnimationEnd(a: android.animation.Animator) { endGhost(); invalidate() }
+                override fun onAnimationCancel(a: android.animation.Animator) { endGhost() }
             })
             start()
         }
     }
 
+    private fun endGhost() { ghost?.recycle(); ghost = null }
+
+    fun animateChange(@Suppress("UNUSED_PARAMETER") dir: Int, change: () -> Unit) = transition(change)
+
+    // Key press glow: a key lights up fast and fades out slowly, instead of snapping between two colours.
+    private val glow = HashMap<Key, Float>()
+    private var glowT = 0L
+
+    /** Moves every key's glow towards pressed (1) or released (0). Returns true while something is still moving. */
+    private fun stepGlow(pressed: Set<Key>): Boolean {
+        val now = SystemClock.uptimeMillis()
+        val dt = if (glowT == 0L) 16L else (now - glowT).coerceIn(1L, 50L)
+        glowT = now
+        for (k in pressed) glow[k] = minOf(1f, (glow[k] ?: 0f) + dt / 30f)
+        val it = glow.entries.iterator()
+        var moving = false
+        while (it.hasNext()) {
+            val e = it.next()
+            if (e.key in pressed) { if (e.value < 1f) moving = true; continue }
+            val v = e.value - dt / 140f
+            if (v <= 0f) it.remove() else { e.setValue(v); moving = true }
+        }
+        if (glow.isEmpty()) glowT = 0L
+        return moving
+    }
+
+    private fun fadeAlpha(argb: Int, f: Float) = (((argb ushr 24) * f.coerceIn(0f, 1f)).toInt() shl 24) or (argb and 0xFFFFFF)
+
     override fun onDraw(c: Canvas) {
+        drawAll(c)
+        ghost?.let { g -> ghostPaint.alpha = ghostAlpha; c.drawBitmap(g, 0f, 0f, ghostPaint) }
+    }
+
+    private fun drawAll(c: Canvas) {
         // Long-press on space: the letters disappear while the finger moves the cursor.
         val hide = touches.values.any { it.cursor }
-        drawKeys(c, hide)
-        if (hide) return
+        var moving = false
+        if (hide) { drawKeys(c, true, live = true); return }
+        val bmp = ensureKeys()
+        if (bmp != null) { c.drawBitmap(bmp, 0f, 0f, null); moving = drawGlowOverlays(c) } else drawKeys(c, false, live = true)
         touches.values.forEach { t ->
             val p = t.popup
-            if (p != null) drawPopup(c, t, p)
-            else if (showPreview && t.key.type == KT.CHAR && !t.key.num && !t.key.fn) drawPreview(c, t.key)
+            if (p != null) moving = drawPopup(c, t, p) || moving
+            else if (showPreview && t.key.type == KT.CHAR && !t.key.num && !t.key.fn) moving = drawPreview(c, t) || moving
         }
+        if (moving) postInvalidateOnAnimation()
     }
 
     // Sizes (text, icons, radii, strokes) use the horizontal unit so they never outgrow a key's fixed
     // width; only row height/spacing follows the user's keyboard-height setting (vScale/`v`).
-    private fun drawKeys(c: Canvas, hideLabels: Boolean) {
+    /** The key layer, redrawn only when [keysDirty]. */
+    private fun ensureKeys(): android.graphics.Bitmap? {
+        if (width == 0 || height == 0) return null
+        var b = keysBmp
+        if (b == null || b.width != width || b.height != height) {
+            b?.recycle()
+            b = runCatching { android.graphics.Bitmap.createBitmap(width, height, android.graphics.Bitmap.Config.ARGB_8888) }.getOrNull() ?: return null
+            keysBmp = b; keysDirty = true
+        }
+        if (keysDirty) { b.eraseColor(0); drawKeys(Canvas(b), false, live = false); keysDirty = false }
+        return b
+    }
+
+    /** The press highlight of the keys being touched (and the ones still fading out), drawn over the key layer. Returns true while moving. */
+    private fun drawGlowOverlays(c: Canvas): Boolean {
+        val moving = stepGlow(touches.values.map { it.key }.toSet())
+        if (glow.isEmpty()) return moving
+        val u = u
+        for (r in rows) for (k in r.keys) {
+            val g = glow[k] ?: continue
+            if (g <= 0f || k.type == KT.SPACER) continue
+            val kr = if (k.pill) min(k.width, k.height) / 2 else if (theme.liquid) 22f * u else 15f * u
+            rect.set(k.x, k.y, k.x + k.width, k.y + k.height)
+            keyPaint.color = if (theme.glass) (((0.16f * g).coerceIn(0f, 1f) * 255).toInt() shl 24) or 0xFFFFFF
+                else fadeAlpha(if (theme.dark) 0x33FFFFFF else 0x1A000000, g)
+            c.drawRoundRect(rect, kr, kr, keyPaint)
+        }
+        return moving
+    }
+
+    private fun drawKeys(c: Canvas, hideLabels: Boolean, live: Boolean) {
         val u = u
         val radius = 15f * u
         linePaint.strokeWidth = max(1f, 1.2f * u * 2)
         linePaint.color = theme.line
         val pressed = touches.values.map { it.key }.toSet()
+        val glowing = if (live) stepGlow(if (hideLabels) emptySet() else pressed) else false
         for (r in rows) for (k in r.keys) {
             if (k.type == KT.SPACER) continue
             rect.set(k.x, k.y, k.x + k.width, k.y + k.height)
             var col = if (k.fn) theme.fn else theme.key
-            if (k in pressed && !hideLabels) col = if (theme.dark) blend(col, 0x33FFFFFF) else blend(col, 0x1A000000)
+            val g = if (!live || hideLabels) 0f else (glow[k] ?: 0f)
+            if (g > 0f) col = blend(col, fadeAlpha(if (theme.dark) 0x33FFFFFF else 0x1A000000, g))
             if (incognitoTint) col = blend(col, if (theme.dark) 0x1A9B7BFF else 0x149B7BFF)
-            if (theme.glass) drawGlassKey(c, k, radius, u, k in pressed && !hideLabels)
+            val kr = if (k.pill) min(k.width, k.height) / 2 else radius
+            if (theme.glass) drawGlassKey(c, k, kr, u, g)
             else if (theme.liquid) {
-                val rr = 22f * u
+                val rr = if (k.pill) kr else 22f * u
                 if (!theme.dark) { keyPaint.color = 0x12000000; c.drawRoundRect(RectF(rect.left, rect.top + 2.5f * u, rect.right, rect.bottom + 2.5f * u), rr, rr, keyPaint) }
                 keyPaint.color = col; c.drawRoundRect(rect, rr, rr, keyPaint)
             }
-            else { keyPaint.color = col; c.drawRoundRect(rect, radius, radius, keyPaint) }
+            else { keyPaint.color = col; c.drawRoundRect(rect, kr, kr, keyPaint) }
         }
         if (theme.glass && theme.dark) text.setShadowLayer(4f * u, 0f, 1.5f * u, 0x55000000) else text.clearShadowLayer()
-        val layer = labelAlpha < 255
-        if (layer) c.saveLayerAlpha(null, labelAlpha)
         for (r in rows) for (k in r.keys) {
             if (k.type == KT.SPACER) continue
-            if (!hideLabels || k.type == KT.SPACE) drawKeyFace(c, k, u)
+            if (!hideLabels || k.type == KT.SPACE) drawKeyFace(c, k, u * faceScale)
         }
-        if (layer) c.restore()
+        if (glowing) postInvalidateOnAnimation()
     }
 
     /** Glass key: frosted fill with a soft top sheen, a light rim brighter at the top, and a faint shadow. */
     private val glassFill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val glassRim = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val glassShadow = Paint(Paint.ANTI_ALIAS_FLAG)
-    private fun drawGlassKey(c: Canvas, k: Key, radius: Float, u: Float, pressed: Boolean) {
+    private fun drawGlassKey(c: Canvas, k: Key, radius: Float, u: Float, press: Float) {
         val top = k.y; val bot = k.y + k.height
         glassShadow.color = if (theme.dark) 0x26000000 else 0x14000000
         c.drawRoundRect(RectF(k.x, top + 3f * u, k.x + k.width, bot + 3f * u), radius, radius, glassShadow)
         val base = if (k.fn) theme.glassBase * 0.6f else theme.glassBase
-        val boost = if (pressed) 0.16f else 0f
+        val boost = 0.16f * press
         fun white(a: Float) = ((a.coerceIn(0f, 1f) * 255).toInt() shl 24) or 0xFFFFFF
         glassFill.shader = android.graphics.LinearGradient(0f, top, 0f, bot,
             intArrayOf(white(base + 0.12f + boost), white(base + boost), white(base - 0.03f + boost)), floatArrayOf(0f, 0.45f, 1f),
@@ -186,10 +273,20 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
         d.setBounds(l, t, l + size.toInt(), t + size.toInt()); d.draw(c)
     }
 
+    /** Letters, icons and labels follow the key height: taller keys (height setting) get bigger faces, kept inside the key's width. */
+    private val faceScale get() = (v / u).coerceIn(0.7f, 1.4f)
+
+    private fun drawFit(c: Canvas, k: Key, s: String, x: Float, y: Float) {
+        val maxW = k.width * 0.88f
+        val w = text.measureText(s)
+        if (w > maxW) text.textSize *= maxW / w
+        c.drawText(s, x, y, text)
+    }
+
     private fun drawKeyFace(c: Canvas, k: Key, u: Float) {
         text.typeface = if (theme.liquid) regular else semi
         text.color = theme.fg
-        val iconSize = 56f * u
+        val iconSize = minOf(56f * u, k.width * 0.7f, k.height * 0.7f)
         when (k.type) {
             KT.BACK -> drawIcon(c, R.drawable.ic_backspace, k, iconSize, theme.fg)
             KT.EMOJI -> drawIcon(c, R.drawable.ic_emoji, k, iconSize, theme.fg)
@@ -214,63 +311,141 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
                 val moving = touches.values.any { it.key === k && it.cursor }
                 text.textSize = 38f * u
                 if (moving) text.color = theme.acc
-                c.drawText(if (moving) "◀   ▶" else k.label, k.cx, k.y + k.height / 2 + 13f * u, text)
+                if (k.label == Layouts.SPACE_GLYPH && !moving) drawSpaceGlyph(c, k, u)
+                else drawFit(c, k, if (moving) "◀   ▶" else k.label, k.cx, k.y + k.height / 2 + 13f * u)
             }
-            KT.SYM, KT.PAGE -> { text.textSize = (if (k.label.length > 3) 32f else 36f) * u; c.drawText(k.label, k.cx, k.y + k.height / 2 + 12f * u, text) }
+            KT.SYM, KT.PAGE, KT.NUMPAD -> {
+                text.textSize = (if (k.label.length > 3) 32f else 36f) * u * (if (k.pad) 1.12f else 1f)
+                drawFit(c, k, k.label, k.cx, k.y + k.height / 2 + text.textSize * 0.34f)
+            }
             KT.CHAR -> {
-                if (k.num) { text.textSize = 43f * u; c.drawText(k.label, k.cx, k.y + k.height / 2 + 15f * u, text); return }
+                if (k.parts.isNotEmpty()) { drawParts(c, k, u); return }
+                if (k.pad) {
+                    // number pad: big face centred in the key (digits larger than operators and punctuation)
+                    text.textSize = (if (k.label.length > 1) 44f else if (k.num && k.label[0].isDigit()) 74f else 62f) * u
+                    drawFit(c, k, k.label, k.cx, k.y + k.height / 2 + text.textSize * 0.35f)
+                    return
+                }
+                if (k.num) { text.textSize = 43f * u; drawFit(c, k, k.label, k.cx, k.y + k.height / 2 + 15f * u); return }
                 val label = k.label
                 if (k.hint != null && showHints) {
                     text.textSize = 26f * u; text.color = theme.hint
-                    c.drawText(k.hint, k.cx, k.y + 29f * u, text)
+                    drawFit(c, k, k.hint, k.cx, k.y + 29f * u)
                     text.color = theme.fg
                 }
-                if (k.fn && k.label == ".") { text.textSize = 52f * u; c.drawText(".", k.cx, k.y + k.height - 18f * u, text); return }
-                if (k.big) { text.textSize = 54f * u; c.drawText(label, k.cx, k.y + k.height * 0.87f, text) }
-                else if (k.fn && label.length > 1) { text.textSize = 34f * u; c.drawText(label, k.cx, k.y + k.height / 2 + 12f * u, text) }
-                else if (k.fn) { text.textSize = 52f * u; c.drawText(label, k.cx, k.y + k.height / 2 + 18f * u, text) }
-                else { text.textSize = 56f * u; c.drawText(label, k.cx, k.y + k.height - 12f * u, text) }
+                if (k.fn && k.label == ".") { text.textSize = 52f * u; drawFit(c, k, ".", k.cx, k.y + k.height - 18f * u); return }
+                if (k.big) { text.textSize = 54f * u; drawFit(c, k, label, k.cx, k.y + k.height * 0.87f) }
+                else if (k.fn && label.length > 1) { text.textSize = 34f * u; drawFit(c, k, label, k.cx, k.y + k.height / 2 + 12f * u) }
+                else if (k.fn) { text.textSize = 52f * u; drawFit(c, k, label, k.cx, k.y + k.height / 2 + 18f * u) }
+                else { text.textSize = 56f * u; drawFit(c, k, label, k.cx, k.y + k.height - 12f * u) }
             }
             else -> {}
         }
     }
 
-    private fun drawPreview(c: Canvas, k: Key) {
-        val u = u
-        val w = k.width * 1.25f; val hh = k.height * 1.15f
-        val l = min(max(2f, k.cx - w / 2), width - w - 2f); val t = k.y - hh - k.height * 0.12f
-        rect.set(l, t, l + w, t + hh)
-        keyPaint.color = 0x33000000; c.drawRoundRect(RectF(rect.left, rect.top + 3 * u, rect.right, rect.bottom + 3 * u), 18 * u, 18 * u, keyPaint)
-        keyPaint.color = theme.pop; c.drawRoundRect(rect, 18 * u, 18 * u, keyPaint)
-        text.color = theme.fg; text.textSize = hh * 0.55f
-        val label = if (k.big) k.label else k.out.let { if (shiftState > 0) it.uppercase() else it }
-        c.drawText(label, rect.centerX(), rect.centerY() + hh * 0.2f, text)
+    /** The open-box "space" sign of the number pad. */
+    private val glyph = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND }
+    private fun drawSpaceGlyph(c: Canvas, k: Key, u: Float) {
+        glyph.color = theme.fg; glyph.strokeWidth = 5.5f * u
+        val hw = 26f * u; val top = k.y + k.height / 2 - 6f * u; val bot = k.y + k.height / 2 + 9f * u
+        val path = android.graphics.Path().apply { moveTo(k.cx - hw, top); lineTo(k.cx - hw, bot); lineTo(k.cx + hw, bot); lineTo(k.cx + hw, top) }
+        c.drawPath(path, glyph)
     }
 
-    private fun drawPopup(c: Canvas, t: Touch, p: List<String>) {
+    /** A tall key with stacked symbols (+ - * /), evenly spaced; each one is its own tap zone. */
+    private fun drawParts(c: Canvas, k: Key, u: Float) {
+        text.textSize = 62f * u
+        val n = k.parts.size
+        k.parts.forEachIndexed { i, s -> c.drawText(s, k.cx, k.y + k.height * (i + 0.5f) / n + text.textSize * 0.35f, text) }
+    }
+
+    /** Which stacked symbol of a tall key a touch at height [y] lands on. */
+    private fun partAt(k: Key, y: Float): String {
+        val i = ((y - k.y) / k.height * k.parts.size).toInt().coerceIn(0, k.parts.size - 1)
+        return k.parts[i]
+    }
+
+    /**
+     * iPhone-style key preview: one shape, a wide rounded bubble above the key joined to it by a smooth neck,
+     * so the pressed key itself looks lifted up. It appears at once (like iOS) and covers the key.
+     */
+    private val bubble = android.graphics.Path()
+    private fun drawPreview(c: Canvas, t: Touch): Boolean {
+        val k = t.key
         val u = u
-        rect.set(t.popX, t.popY, t.popX + t.cellW * p.size, t.popY + t.cellH)
+        val p = ((SystemClock.uptimeMillis() - t.t0) / 35f).coerceIn(0f, 1f)
+        val kl = k.x; val kr = k.x + k.width; val kt = k.y; val kb = k.y + k.height
+        val bw = k.width * 1.5f; val bh = k.height * 1.12f; val nh = k.height * 0.24f
+        var bl = (k.cx - bw / 2).coerceIn(3f, width - 3f - bw)
+        if (bl > kl) bl = kl
+        if (bl + bw < kr) bl = kr - bw
+        val br = bl + bw
+        val yB = kt - nh; val bt = yB - bh
+        val big = 28f * u; val rk = (if (theme.liquid) 22f else 15f) * u
+        bubble.reset()
+        bubble.moveTo(bl + big, bt)
+        bubble.lineTo(br - big, bt); bubble.quadTo(br, bt, br, bt + big)
+        bubble.lineTo(br, yB)
+        bubble.cubicTo(br, yB + nh * 0.85f, kr, kt - nh * 0.15f, kr, kt + nh * 0.45f)
+        bubble.lineTo(kr, kb - rk); bubble.quadTo(kr, kb, kr - rk, kb)
+        bubble.lineTo(kl + rk, kb); bubble.quadTo(kl, kb, kl, kb - rk)
+        bubble.lineTo(kl, kt + nh * 0.45f)
+        bubble.cubicTo(kl, kt - nh * 0.15f, bl, yB + nh * 0.85f, bl, yB)
+        bubble.lineTo(bl, bt + big); bubble.quadTo(bl, bt, bl + big, bt)
+        bubble.close()
+        if (p < 1f) c.saveLayerAlpha(null, (255 * p).toInt())
+        keyPaint.color = 0x30000000
+        c.save(); c.translate(0f, 3f * u); c.drawPath(bubble, keyPaint); c.restore()
+        keyPaint.color = theme.pop; c.drawPath(bubble, keyPaint)
+        text.color = theme.fg; text.textSize = bh * 0.64f
+        val label = if (k.big) k.label else k.out.let { if (shiftState > 0) it.uppercase() else it }
+        c.drawText(label, (bl + br) / 2, bt + bh / 2 + text.textSize * 0.34f, text)
+        if (p < 1f) c.restore()
+        return p < 1f
+    }
+
+    /** Returns true while it is still animating. */
+    private fun drawPopup(c: Canvas, t: Touch, p: List<String>): Boolean {
+        val u = u
+        val a = ((SystemClock.uptimeMillis() - t.popT0) / 90f).coerceIn(0f, 1f)
+        val e = android.view.animation.DecelerateInterpolator(1.6f).getInterpolation(a)
+        val s0 = 0.92f + 0.08f * e
+        c.save(); c.scale(s0, s0, t.popX + t.cellW * t.popCols / 2, t.popY + t.cellH * t.popRows)
+        if (a < 1f) c.saveLayerAlpha(null, (255 * a).toInt())
+        rect.set(t.popX, t.popY, t.popX + t.cellW * t.popCols, t.popY + t.cellH * t.popRows)
         keyPaint.color = 0x40000000; c.drawRoundRect(RectF(rect.left, rect.top + 4 * u, rect.right, rect.bottom + 4 * u), 18 * u, 18 * u, keyPaint)
         keyPaint.color = theme.pop; c.drawRoundRect(rect, 18 * u, 18 * u, keyPaint)
         text.textSize = t.cellH * 0.48f
         p.forEachIndexed { i, s ->
-            val x = t.popX + i * t.cellW
+            val x = t.popX + (i % t.popCols) * t.cellW; val y = t.popY + (i / t.popCols) * t.cellH
+            if (s.isEmpty()) return@forEachIndexed
             if (i == t.sel) {
                 keyPaint.color = theme.acc
-                c.drawRoundRect(RectF(x, t.popY, x + t.cellW, t.popY + t.cellH), 18 * u, 18 * u, keyPaint)
+                c.drawRoundRect(RectF(x, y, x + t.cellW, y + t.cellH), 18 * u, 18 * u, keyPaint)
                 text.color = if (theme.glass) theme.popSelFg else 0xFFFFFFFF.toInt()
             } else text.color = theme.fg
-            c.drawText(s, x + t.cellW / 2, t.popY + t.cellH / 2 + t.cellH * 0.17f, text)
+            // a lone Arabic diacritic is drawn on a tatweel so it is visible; the key still types only the mark
+            val shown = if (s.length == 1 && s[0] in 'ً'..'ْ') "ـ$s" else s
+            c.drawText(shown, x + t.cellW / 2, y + t.cellH / 2 + t.cellH * 0.17f, text)
         }
+        if (a < 1f) c.restore()
+        c.restore()
+        return a < 1f
     }
 
     private fun keyAt(x: Float, y: Float): Key? {
         val u = v
+        // Tall keys cover several rows, so they are hit-tested by their own rectangle first.
+        for (r in rows) for (k in r.keys) if (k.span > 1) {
+            val gx = Layouts.GAP * (width / Layouts.U_W) / 2
+            if (x >= k.x - gx && x < k.x + k.width + gx && y < k.y + k.height + Layouts.ROW_GAP * u / 2) return k
+        }
         var best: Key? = null
         for ((ri, r) in rows.withIndex()) {
             val k0 = r.keys.firstOrNull() ?: continue
             val top = if (ri == 0) -1e9f else k0.y - Layouts.ROW_GAP * u / 2
-            val bot = if (ri == rows.size - 1) 1e9f else k0.y + k0.height + Layouts.ROW_GAP * u / 2
+            // the row's own height, not its first key's: in the number pad that key is the tall + - * / one
+            val bot = if (ri == rows.size - 1) 1e9f else k0.y + r.h * u + Layouts.ROW_GAP * u / 2
             if (y < top || y >= bot) continue
             var bd = Float.MAX_VALUE
             for (k in r.keys) {
@@ -320,8 +495,8 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
                     val t = touches[e.getPointerId(i)] ?: continue
                     val x = e.getX(i)
                     t.popup?.let { p ->
-                        val s = ((x - t.popX) / t.cellW).toInt().coerceIn(0, p.size - 1)
-                        if (s != t.sel) { t.sel = s; invalidate() }
+                        val s = cellAt(t, x, e.getY(i))
+                        if (s != t.sel && p[s].isNotEmpty()) { t.sel = s; invalidate() }
                     }
                     // Backspace: slide left to select words (released → deleted).
                     if (t.key.type == KT.BACK && !t.selecting && t.x0 - x > 40f * u) {
@@ -357,8 +532,9 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
         if (cancel || t.repeating || t.cursor) return
         val p = t.popup
         when {
-            p != null -> listener.onKey(t.key, p[t.sel])
+            p != null -> if (p[t.sel].isNotEmpty()) listener.onKey(t.key, p[t.sel])
             t.key.type == KT.SPACE && t.swipeDir != 0 -> listener.onSpaceSwipe(t.swipeDir)
+            t.key.parts.isNotEmpty() -> listener.onKey(t.key, partAt(t.key, t.y0))
             else -> {
                 if (t.key.type == KT.CHAR && !t.key.num && !t.key.fn) listener.onTapOptions(tapOptions(t.x0, t.y0))
                 listener.onKey(t.key)
@@ -385,16 +561,37 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
         return out.map { it.first to Math.log(it.second / sum).toFloat() }.filter { it.second > -4.5f }.sortedByDescending { it.second }.take(4)
     }
 
+    /** The popup cell under (x, y); below or beside the popup it is the nearest cell, so a finger on the key is under its bottom row. */
+    private fun cellAt(t: Touch, x: Float, y: Float): Int {
+        val col = ((x - t.popX) / t.cellW).toInt().coerceIn(0, t.popCols - 1)
+        val row = ((y - t.popY) / t.cellH).toInt().coerceIn(0, t.popRows - 1)
+        return row * t.popCols + col
+    }
+
     private fun openPopup(t: Touch) {
         if (!touches.containsValue(t)) return
         val k = t.key
-        val list = k.alts.toMutableList()
-        t.cellW = max(k.width, 76f * u); t.cellH = k.height
-        val total = t.cellW * list.size
+        val items = k.alts
+        val cols = if (k.altCols > 0) k.altCols else items.size
+        val rowsN = (items.size + cols - 1) / cols
+        t.cellW = max(k.width, 76f * u); t.cellH = min(k.height, Layouts.ROW_H * v)
+        val total = t.cellW * cols
         var left = k.x
-        if (left + total > width - 2) left = k.x + k.width - total
-        t.popX = max(2f, left); t.popY = k.y - t.cellH - k.height * 0.12f
-        t.popup = list; t.sel = 0
+        val rightAligned = left + total > width - 2
+        if (rightAligned) left = k.x + k.width - total
+        t.popX = max(2f, left); t.popY = k.y - t.cellH * rowsN - k.height * 0.12f
+        t.popCols = cols; t.popRows = rowsN
+        // The first alternative (the usual pick) sits right by the finger: bottom row, on the key's side; the rest spread
+        // outwards and then upwards.
+        val cells = Array(rowsN * cols) { "" }
+        var n = 0
+        for (r in rowsN - 1 downTo 0) {
+            val order = if (rightAligned) (cols - 1 downTo 0) else (0 until cols)
+            for (c in order) if (n < items.size) cells[r * cols + c] = items[n++]
+        }
+        t.popup = cells.toList()
+        t.sel = cellAt(t, t.x0, t.y0).let { if (cells[it].isEmpty()) cells.indexOfFirst { s -> s.isNotEmpty() } else it }
+        t.popT0 = SystemClock.uptimeMillis()
         performHapticFeedback(HAPTIC_FEEDBACK_ENABLED)
         invalidate()
     }
