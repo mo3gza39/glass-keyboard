@@ -222,10 +222,28 @@ class SettingsActivity : Activity() {
                         @Suppress("DEPRECATION") runCatching { ses.getSuggestions(words.map { android.view.textservice.TextInfo(it) }.toTypedArray(), 3, false) }
                         diag.postDelayed({ runCatching { ses.close() } }, 4000)
                     }
+                    // the same question the way a text field asks it: a whole sentence at once
+                    val sentence = "هو دا اللي هيجيب تعديلات كتيرة"
+                    val sOut = java.util.concurrent.ConcurrentHashMap<String, String>()
+                    for (loc in tests.map { it.first }.distinct()) {
+                        val ses = runCatching { @Suppress("DEPRECATION") tsm.newSpellCheckerSession(null, loc, object : android.view.textservice.SpellCheckerSession.SpellCheckerSessionListener {
+                            override fun onGetSuggestions(r: Array<android.view.textservice.SuggestionsInfo>?) {}
+                            override fun onGetSentenceSuggestions(r: Array<android.view.textservice.SentenceSuggestionsInfo>?) {
+                                val x = r?.firstOrNull() ?: return
+                                sOut[loc.toString()] = (0 until x.suggestionsCount).joinToString(" ") { i ->
+                                    val o = x.getOffsetAt(i); val n = x.getLengthAt(i)
+                                    "${sentence.substring(o.coerceIn(0, sentence.length), (o + n).coerceIn(0, sentence.length))}=${x.getSuggestionsInfoAt(i).suggestionsAttributes and 3}"
+                                }
+                            }
+                        }, false) }.getOrNull() ?: continue
+                        runCatching { ses.getSentenceSuggestions(arrayOf(android.view.textservice.TextInfo(sentence)), 3) }
+                        diag.postDelayed({ runCatching { ses.close() } }, 4000)
+                    }
                     diag.postDelayed({
-                        probe = " | probe(1=ok,2=typo): " + tests.joinToString("; ") { (l, _) -> "${l}: ${out[l.toString()] ?: "no answer"}" }
+                        probe = " | probe(1=ok,2=typo): " + tests.joinToString("; ") { (l, _) -> "${l}: ${out[l.toString()] ?: "no answer"}" } +
+                            " | sentence: " + tests.map { it.first }.distinct().joinToString("; ") { l -> "${l}: ${sOut[l.toString()] ?: "no answer"}" }
                         sub?.text = report() + probe
-                    }, 2500)
+                    }, 3000)
                 }
                 diag.setOnClickListener {
                     val t = report() + probe
