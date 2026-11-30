@@ -189,13 +189,38 @@ class SettingsActivity : Activity() {
                     sb.append(" | ").append(prefs.getString("subtype_dbg", "—"))
                     sb.toString()
                 }.getOrElse { "error: $it" }
+                // Asks the spell checker itself: is each word right (1) or a typo (2) when it is told the text is Arabic, English
+                // or what the text field reports. Answers come back asynchronously.
+                var probe = ""
+                fun runProbe() {
+                    val tsm = getSystemService(android.view.textservice.TextServicesManager::class.java) ?: return
+                    val fieldLoc = runCatching { android.widget.TextView::class.java.getMethod("getTextServicesLocale").invoke(tryField) as? java.util.Locale }.getOrNull()
+                    val tests = listOf(java.util.Locale("ar") to listOf("هو", "هيجيب", "تعديلات"), java.util.Locale("en", "US") to listOf("هو", "هيجيب", "hello")) +
+                        (if (fieldLoc != null) listOf(fieldLoc to listOf("هو", "هيجيب")) else emptyList())
+                    val out = java.util.concurrent.ConcurrentHashMap<String, String>()
+                    for ((loc, words) in tests) {
+                        val key = loc.toString()
+                        val ses = runCatching { @Suppress("DEPRECATION") tsm.newSpellCheckerSession(null, loc, object : android.view.textservice.SpellCheckerSession.SpellCheckerSessionListener {
+                            override fun onGetSuggestions(r: Array<android.view.textservice.SuggestionsInfo>?) {
+                                out[key] = (r ?: emptyArray()).mapIndexed { i, x -> "${words.getOrNull(i)}=${x.suggestionsAttributes and 3}" }.joinToString(" ")
+                            }
+                            override fun onGetSentenceSuggestions(r: Array<android.view.textservice.SentenceSuggestionsInfo>?) {}
+                        }, false) }.getOrNull() ?: continue
+                        @Suppress("DEPRECATION") runCatching { ses.getSuggestions(words.map { android.view.textservice.TextInfo(it) }.toTypedArray(), 3, false) }
+                        diag.postDelayed({ runCatching { ses.close() } }, 4000)
+                    }
+                    diag.postDelayed({
+                        probe = " | probe(1=ok,2=typo): " + tests.joinToString("; ") { (l, _) -> "${l}: ${out[l.toString()] ?: "no answer"}" }
+                        sub?.text = report() + probe
+                    }, 2500)
+                }
                 diag.setOnClickListener {
-                    val t = report()
+                    val t = report() + probe
                     sub?.text = t
                     getSystemService(android.content.ClipboardManager::class.java)?.setPrimaryClip(android.content.ClipData.newPlainText("spell", t))
                     Toast.makeText(this@SettingsActivity, L.t(this@SettingsActivity, "اتنسخ"), Toast.LENGTH_SHORT).show()
                 }
-                diag.postDelayed({ sub?.text = report() }, 900)   // the text field asks the system for its language asynchronously
+                diag.postDelayed({ sub?.text = report(); runProbe() }, 900)   // the text field asks the system for its language asynchronously
             }
             add(tryField.apply {
                 hint = L.t(this@SettingsActivity, "جرّب الكتابة هنا"); setTextColor(fg); setHintTextColor(muted); textSize = 16f
