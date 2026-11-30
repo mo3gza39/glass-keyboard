@@ -1,4 +1,4 @@
-## Glass Keyboard Build 23
+## Glass Keyboard Build 24
 
 نسخة **Build**: القاموس من القوائم العامة بس، من غير كلمات شخصية.
 

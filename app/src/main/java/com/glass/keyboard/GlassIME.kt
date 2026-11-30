@@ -885,9 +885,9 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
     private fun syncSubtype() {
         var note = ""
         runCatching {
-            val imm = getSystemService(InputMethodManager::class.java) ?: run { note = "no IMM"; return }
+            val imm = getSystemService(InputMethodManager::class.java) ?: run { note = "no IMM"; return@runCatching }
             val id = android.content.ComponentName(this, GlassIME::class.java).flattenToShortString()
-            val imi = imm.enabledInputMethodList.firstOrNull { it.id == id } ?: run { note = "IME not in enabled list"; return }
+            val imi = imm.enabledInputMethodList.firstOrNull { it.id == id } ?: run { note = "IME not in enabled list"; return@runCatching }
             val want = layoutLang
             val enabled = imm.getEnabledInputMethodSubtypeList(imi, true)
             // enabled ones first; any of ours as a fallback (an older install may still have only the phone's language enabled)
@@ -895,8 +895,8 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
                 ?: (0 until imi.subtypeCount).map { imi.getSubtypeAt(it) }.firstOrNull { it.locale.substringBefore('_') == want }
             val cur = imm.currentInputMethodSubtype?.locale
             note = "want=$want current=$cur enabled=${enabled.joinToString("/") { it.locale }}"
-            if (target == null) { note += " -> no subtype for it"; return }
-            if (cur?.substringBefore('_') == want) { note += " -> already right"; return }
+            if (target == null) { note += " -> no subtype for it"; return@runCatching }
+            if (cur?.substringBefore('_') == want) { note += " -> already right"; return@runCatching }
             if (Build.VERSION.SDK_INT >= 28) switchInputMethod(id, target)
             else window.window?.attributes?.token?.let { @Suppress("DEPRECATION") imm.setInputMethodAndSubtype(it, id, target) }
             note += " -> switched; now=${imm.currentInputMethodSubtype?.locale}"

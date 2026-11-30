@@ -1,4 +1,4 @@
-## Glass Keyboard v2.22
+## Glass Keyboard v2.23
 
 نسخة **v2**: القاموس فيه كلماتك من SwiftKey.
 
