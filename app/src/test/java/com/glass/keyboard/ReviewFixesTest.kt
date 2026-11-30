@@ -233,3 +233,18 @@ class SubtypeTest {
         assertTrue(subtypes.any { it.contains("imeSubtypeLocale=\"ar\"") })
     }
 }
+
+class DialectTest {
+    @Test fun egyptianBecomesStandardBeforeTranslating() {
+        assertEquals("سأرى وأرد عليك", Dialect.toMsa("هشوف وارد عليك"))
+        assertEquals("أنا أريد أذهب الآن", Dialect.toMsa("أنا عايز اروح دلوقتي"))
+        assertEquals("لا أعرف، سأكلمك غدا", Dialect.toMsa("مش عارف، هكلمك بكرة"))
+        assertEquals("سأراك", Dialect.toMsa("هشوفك"))
+        assertEquals("كيف حالك؟", Dialect.toMsa("عامل ايه؟"))
+    }
+
+    @Test fun standardArabicAndOtherWordsStay() {
+        for (s in listOf("هو في البيت", "هذا هنا", "بيت جميل", "hello world", "ورد أحمر", "ماء بارد", "رجل قوي", "إلى حد ما"))
+            assertEquals(s, Dialect.toMsa(s))
+    }
+}

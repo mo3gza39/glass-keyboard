@@ -227,6 +227,30 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
             r.setBackgroundColor(theme.bg); column.background = null
         }
         if (trOn) buildTrBar()
+        styleNavBar()
+    }
+
+    /**
+     * The navigation bar under the keyboard follows its theme: dark bar with a light gesture line on dark themes, light with
+     * a dark line on light ones. It was left to the system, which drew a light scrim with a dark line on every theme.
+     */
+    private fun styleNavBar() {
+        val w = window?.window ?: return
+        runCatching {
+            val solid = if ((theme.bg ushr 24) == 0xFF) theme.bg else if (theme.dark) 0xFF17171C.toInt() else 0xFFE8E9EE.toInt()
+            @Suppress("DEPRECATION") w.navigationBarColor = solid          // before Android 15; from 15 the keyboard draws under the bar
+            if (Build.VERSION.SDK_INT >= 29) w.isNavigationBarContrastEnforced = false   // no light scrim over a dark keyboard
+            val light = !theme.dark
+            if (Build.VERSION.SDK_INT >= 30) {
+                val flag = android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+                w.insetsController?.setSystemBarsAppearance(if (light) flag else 0, flag)
+            } else if (Build.VERSION.SDK_INT >= 26) {
+                val d = w.decorView
+                @Suppress("DEPRECATION") val f = View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+                @Suppress("DEPRECATION")
+                d.systemUiVisibility = if (light) d.systemUiVisibility or f else d.systemUiVisibility and f.inv()
+            }
+        }
     }
 
     /** Real blur of whatever is behind the keyboard window (Android 12+, only when the phone has it switched on). */

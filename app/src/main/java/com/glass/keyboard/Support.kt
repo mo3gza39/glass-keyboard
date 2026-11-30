@@ -141,8 +141,10 @@ object Translate {
 
     fun translate(from: String, to: String, text: String, onReady: (String?, Boolean) -> Unit) {
         val t = get(from, to)
+        // the translator only knows standard Arabic: Egyptian words are put into it first
+        val src = if (from == "ar") Dialect.toMsa(text) else text
         t.downloadModelIfNeeded(DownloadConditions.Builder().build())
-            .addOnSuccessListener { t.translate(text).addOnSuccessListener { onReady(it, false) }.addOnFailureListener { onReady(null, false) } }
+            .addOnSuccessListener { t.translate(src).addOnSuccessListener { onReady(it, false) }.addOnFailureListener { onReady(null, false) } }
             .addOnFailureListener { onReady(null, true) }
     }
 
