@@ -148,6 +148,22 @@ class SettingsActivity : Activity() {
                 startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
             }
             actionRow(L.t(this@SettingsActivity, "اختاره ككيبورد أساسي"), null, if (current) "✓" else "⚠️") { imm.showInputMethodPicker() }
+            // The red underlines: the phone's spell checker reads the language of the keyboard's current subtype. Android only
+            // enables the subtype of the phone's own language by itself, so the others have to be ticked in its settings.
+            val imi = imm.enabledInputMethodList.firstOrNull { it.packageName == packageName }
+            if (imi != null) {
+                val on = imm.getEnabledInputMethodSubtypeList(imi, true).map { it.locale.substringBefore('_') }.toSet()
+                val missing = Prefs.enabledLangs(prefs).filter { it !in on }
+                actionRow(L.t(this@SettingsActivity, "لغات الكيبورد في النظام"),
+                    if (missing.isEmpty()) L.t(this@SettingsActivity, "كل اللغات متفعّلة عند النظام")
+                    else L.f(this@SettingsActivity, L.t(this@SettingsActivity, "ناقص: {0}. من غير كده مدقق الإملاء بيقرا الكلام بلغة غلط ويحط خط أحمر تحته. اضغط وفعّلها"),
+                        missing.joinToString("، ") { Prefs.LANG_AR_NAMES[it] ?: it }),
+                    if (missing.isEmpty()) "✓" else "⚠️") {
+                    runCatching {
+                        startActivity(Intent(Settings.ACTION_INPUT_METHOD_SUBTYPE_SETTINGS).putExtra(Settings.EXTRA_INPUT_METHOD_ID, imi.id))
+                    }.onFailure { startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)) }
+                }
+            }
             add(EditText(this@SettingsActivity).apply {
                 hint = L.t(this@SettingsActivity, "جرّب الكتابة هنا"); setTextColor(fg); setHintTextColor(muted); textSize = 16f
                 background = round(chip, dp(10).toFloat()); setPadding(dp(14), dp(12), dp(14), dp(12))
@@ -271,7 +287,14 @@ class SettingsActivity : Activity() {
             add(LinearLayout(this@SettingsActivity).apply {
                 orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; layoutDirection = View.LAYOUT_DIRECTION_LTR
                 setPadding(dp(16), dp(22), dp(16), dp(20))
-                addView(PixelLogo(this@SettingsActivity), LinearLayout.LayoutParams(dp(112), dp(112)))
+                // the logo as it is (a 560 px picture, shown at 120 dp), with rounded corners
+                addView(ImageView(this@SettingsActivity).apply {
+                    setImageResource(R.drawable.logo_signature); scaleType = ImageView.ScaleType.FIT_CENTER
+                    outlineProvider = object : android.view.ViewOutlineProvider() {
+                        override fun getOutline(v: View, o: android.graphics.Outline) { o.setRoundRect(0, 0, v.width, v.height, dp(24).toFloat()) }
+                    }
+                    clipToOutline = true
+                }, LinearLayout.LayoutParams(dp(120), dp(120)))
                 addView(TextView(this@SettingsActivity).apply {
                     text = "Created by saeed & claude"; textSize = 14f; setTextColor(muted); typeface = semi
                     setPadding(0, dp(14), 0, 0)

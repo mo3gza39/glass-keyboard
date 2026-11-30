@@ -270,12 +270,3 @@ class OnlineAndSymbolsTest {
         assertTrue(Layouts.build("ar", 2, false, false, enter).flatMap { it.keys }.single { it.label == "%" }.alts.contains("٪"))
     }
 }
-
-class PixelLogoTest {
-    @Test fun logoIsASquareOfKnownPixels() {
-        val rows = PixelLogo.ROWS
-        assertTrue(rows.size in 24..64)
-        for (r in rows) { assertEquals(rows.size, r.length); assertTrue(r.all { it in '0'..'6' }) }
-        assertTrue(rows.joinToString("").any { it in '1'..'3' } && rows.joinToString("").any { it in '4'..'6' })   // silver and gold
-    }
-}
