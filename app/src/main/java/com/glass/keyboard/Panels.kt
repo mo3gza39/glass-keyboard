@@ -103,18 +103,34 @@ class EmojiPanel(ctx: Context, t: KbTheme, face: Typeface?, recent: List<String>
             }
         }
         val tabs = LinearLayout(ctx).apply { orientation = HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; layoutDirection = LAYOUT_DIRECTION_LTR }
-        fun tab(label: String, w: Float, fn: Boolean, click: () -> Unit) = TextView(ctx).apply {
-            text = label; gravity = Gravity.CENTER; textSize = if (fn) 14f else 19f; setTextColor(t.fg)
-            if (!fn && face != null) typeface = face
-            if (fn) { typeface = Fonts.w(600); isSingleLine = true; background = glassBg(t, ctx.dp(9f), ctx.dp(1f).toInt()) }
-            setOnClickListener { click() }
-            layoutParams = LayoutParams(0, ctx.dp(38f).toInt(), w).apply { setMargins(ctx.dp(3f).toInt(), 0, ctx.dp(3f).toInt(), 0) }
+        // the category tabs have the whole width to themselves: ABC and delete float over the grid instead
+        starts.forEach { (icon, pos) ->
+            tabs.addView(TextView(ctx).apply {
+                text = icon; gravity = Gravity.CENTER; textSize = 20f; setTextColor(t.fg)
+                if (face != null) typeface = face
+                setOnClickListener { glm.scrollToPositionWithOffset(pos, 0) }
+            }, LayoutParams(0, ctx.dp(44f).toInt(), 1f))
         }
-        tabs.addView(tab("ABC", 2.1f, true) { onAbc() })
-        starts.forEach { (icon, pos) -> tabs.addView(tab(icon, 1f, false) { glm.scrollToPositionWithOffset(pos, 0) }) }
-        val back = tab("", 2.1f, true) {}.apply {
+        addView(tabs, LayoutParams(MATCH, WRAP).apply { setMargins(ctx.dp(6f).toInt(), ctx.dp(6f).toInt(), ctx.dp(6f).toInt(), ctx.dp(2f).toInt()) })
+
+        val area = FrameLayout(ctx)
+        val btnH = ctx.dp(46f).toInt()
+        // the last row stays reachable above the floating buttons
+        rv.clipToPadding = false
+        rv.setPadding(0, 0, 0, btnH + ctx.dp(14f).toInt())
+        area.addView(rv, FrameLayout.LayoutParams(MATCH, MATCH))
+        fun floating(gravity: Int) = TextView(ctx).apply {
+            this.gravity = Gravity.CENTER; textSize = 15f; isSingleLine = true; typeface = Fonts.w(700); setTextColor(t.fg)
+            background = glassBg(t, ctx.dp(14f), ctx.dp(1f).toInt())
+            elevation = ctx.dp(4f)
+            layoutParams = FrameLayout.LayoutParams(ctx.dp(76f).toInt(), btnH, gravity or Gravity.BOTTOM).apply {
+                val m = ctx.dp(10f).toInt(); setMargins(m, 0, m, m)
+            }
+        }
+        val abc = floating(Gravity.LEFT).apply { text = "ABC"; setOnClickListener { onAbc() } }
+        val back = floating(Gravity.RIGHT).apply {
             setCompoundDrawablesRelativeWithIntrinsicBounds(null, ctx.getDrawable(R.drawable.ic_backspace)!!.mutate().apply { setTint(t.fg) }, null, null)
-            setPadding(0, ctx.dp(6f).toInt(), 0, 0)
+            setPadding(0, ctx.dp(10f).toInt(), 0, 0)
         }
         var repeat: Runnable? = null
         back.setOnTouchListener { v, e ->
@@ -124,10 +140,23 @@ class EmojiPanel(ctx: Context, t: KbTheme, face: Typeface?, recent: List<String>
             }
             true
         }
-        tabs.addView(back)
-        // the tabs sit on top, where the suggestion strip is on the letters
-        addView(tabs, LayoutParams(MATCH, WRAP).apply { setMargins(ctx.dp(4f).toInt(), ctx.dp(8f).toInt(), ctx.dp(4f).toInt(), ctx.dp(4f).toInt()) })
-        addView(rv, LayoutParams(MATCH, 0, 1f))
+        area.addView(abc); area.addView(back)
+        // they slip away while the grid scrolls and come back once it stops
+        val showBack = Runnable {
+            for (b in listOf(abc, back)) { b.isClickable = true; b.animate().alpha(1f).translationY(0f).setDuration(180).start() }
+        }
+        rv.addOnScrollListener(object : RecyclerView.OnScrollListener() {
+            override fun onScrollStateChanged(r: RecyclerView, state: Int) {
+                area.removeCallbacks(showBack)
+                if (state == RecyclerView.SCROLL_STATE_IDLE) area.postDelayed(showBack, 220)
+                else for (b in listOf(abc, back)) {
+                    repeat?.let { back.removeCallbacks(it) }
+                    b.isClickable = false
+                    b.animate().alpha(0f).translationY(ctx.dp(16f)).setDuration(140).start()
+                }
+            }
+        })
+        addView(area, LayoutParams(MATCH, 0, 1f))
     }
 }
 

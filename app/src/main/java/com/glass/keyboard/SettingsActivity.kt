@@ -144,10 +144,10 @@ class SettingsActivity : Activity() {
         val current = Settings.Secure.getString(contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD)?.startsWith(packageName) == true
 
         section("التشغيل") {
-            actionRow(L.t(this@SettingsActivity, "فعّل الكيبورد"), L.t(this@SettingsActivity, "من إعدادات أندرويد للكيبوردات"), if (enabled) "✓" else null) {
+            actionRow(L.t(this@SettingsActivity, "فعّل الكيبورد"), L.t(this@SettingsActivity, "من إعدادات أندرويد للكيبوردات"), if (enabled) "✓" else "⚠️") {
                 startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
             }
-            actionRow(L.t(this@SettingsActivity, "اختاره ككيبورد أساسي"), null, if (current) "✓" else null) { imm.showInputMethodPicker() }
+            actionRow(L.t(this@SettingsActivity, "اختاره ككيبورد أساسي"), null, if (current) "✓" else "⚠️") { imm.showInputMethodPicker() }
             add(EditText(this@SettingsActivity).apply {
                 hint = L.t(this@SettingsActivity, "جرّب الكتابة هنا"); setTextColor(fg); setHintTextColor(muted); textSize = 16f
                 background = round(chip, dp(10).toFloat()); setPadding(dp(14), dp(12), dp(14), dp(12))
@@ -472,7 +472,7 @@ class SettingsActivity : Activity() {
 
     private fun section(title: String, fill: Section.() -> Unit) {
         // The main page shows "التشغيل" in full and every other heading as a row that opens its own page.
-        if (page == null && title != L.t(this@SettingsActivity, "التشغيل")) { categoryRow(title); return }
+        if (page == null && title != "التشغيل") { categoryRow(title); return }   // titles come in Arabic (translated when shown)
         if (page != null && page != title) return
         if (page != null) {
             val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; background = round(card, dp(16).toFloat()); clipToOutline = true }

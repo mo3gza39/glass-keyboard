@@ -58,6 +58,8 @@ class BarView(ctx: Context, private val cb: Callback) : View(ctx) {
         }
     }
     var showSuggestions = true; set(v) { field = v; requestLayout(); invalidate() }
+    /** Space-bar trackpad on: the strip says how it works instead of showing suggestions. */
+    var cursorHint = false; set(v) { if (v != field) { field = v; invalidate() } }
     /** The emoji and clipboard panels take the suggestion strip's place: only the toolbar is left. */
     var stripHidden = false; set(v) { if (v != field) { field = v; requestLayout(); invalidate() } }
     private val stripShown get() = showSuggestions && !stripHidden
@@ -137,6 +139,7 @@ class BarView(ctx: Context, private val cb: Callback) : View(ctx) {
         val bandH = SUGG_H * u
         val pad = minOf(14f * hu, bandH * 0.22f)
 
+        if (cursorHint) { drawCursorHint(c, top + bandH / 2, hu); return }
         val undo = undoWord
         if (undo != null && !incognito) {
             tp.typeface = bold; tp.textSize = 40f * hu; tp.color = theme.fg
@@ -182,6 +185,31 @@ class BarView(ctx: Context, private val cb: Callback) : View(ctx) {
         p.alpha = 255
         tp.typeface = bold
         drawSlots(c, 3, area0, sw, cy, hu * sc)
+    }
+
+    private val hintStroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND }
+
+    /** "Drag finger to move cursor" with a four-way arrows sign, centred in the strip. */
+    private fun drawCursorHint(c: Canvas, cy: Float, hu: Float) {
+        tp.clearShadowLayer(); tp.typeface = bold; tp.textSize = 40f * hu; tp.color = theme.fg; tp.textAlign = Paint.Align.LEFT
+        val label = L.t(context, "اسحب صباعك علشان تحرّك المؤشر")
+        val tw = tp.measureText(label)
+        val isz = 50f * hu; val gap = 22f * hu
+        val x0 = (width - (isz + gap + tw)) / 2
+        val ix = if (L.isRtl(context)) x0 + tw + gap + isz / 2 else x0 + isz / 2
+        val tx = if (L.isRtl(context)) x0 else x0 + isz + gap
+        hintStroke.color = theme.fg; hintStroke.strokeWidth = 4f * hu
+        val r = isz / 2; val head = 7f * hu
+        c.drawCircle(ix, cy, 6.5f * hu, hintStroke)
+        for ((dx, dy) in listOf(1f to 0f, -1f to 0f, 0f to 1f, 0f to -1f)) {
+            val ex = ix + dx * r; val ey = cy + dy * r
+            c.drawLine(ix + dx * 13f * hu, cy + dy * 13f * hu, ex, ey, hintStroke)
+            // arrow head: two short strokes back from the tip
+            c.drawLine(ex, ey, ex - dx * head + dy * head, ey - dy * head + dx * head, hintStroke)
+            c.drawLine(ex, ey, ex - dx * head - dy * head, ey - dy * head - dx * head, hintStroke)
+        }
+        c.drawText(label, tx, cy + 14f * hu, tp)
+        tp.textAlign = Paint.Align.CENTER
     }
 
     private fun fadeAlpha(argb: Int, f: Float) = (((argb ushr 24) * f.coerceIn(0f, 1f)).toInt() shl 24) or (argb and 0xFFFFFF)

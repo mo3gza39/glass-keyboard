@@ -27,6 +27,10 @@ interface KeyListener {
     fun onBackSelectDone(cancel: Boolean)
     fun onSpaceSwipe(dir: Int)
     fun onCursorMove(dir: Int)
+    /** Up (-1) or down (1) one line, from the space-bar trackpad. */
+    fun onCursorMoveV(dir: Int)
+    /** The space-bar trackpad turned on (long press) or off (finger lifted). */
+    fun onCursorMode(on: Boolean)
     fun onShiftDouble()
 }
 
@@ -62,7 +66,7 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
         var popup: List<String>? = null; var popX = 0f; var popY = 0f; var cellW = 0f; var cellH = 0f; var sel = 0
         var popCols = 1; var popRows = 1
         var repeating = false; var swipeDir = 0; var long: Runnable? = null
-        var cursor = false; var lastX = 0f
+        var cursor = false; var lastX = 0f; var lastY = 0f
         var selecting = false; var selWords = 0; var reps = 0
     }
     private val touches = HashMap<Int, Touch>()
@@ -222,8 +226,11 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
             val g = if (!live || hideLabels) 0f else (glow[k] ?: 0f)
             if (g > 0f) col = blend(col, fadeAlpha(if (theme.dark) 0x33FFFFFF else 0x1A000000, g))
             if (incognitoTint) col = blend(col, if (theme.dark) 0x1A9B7BFF else 0x149B7BFF)
+            // trackpad: the space bar under the finger is a shade darker than the blank keys
+            val pad = hideLabels && k.type == KT.SPACE
+            if (pad) col = blend(col, if (theme.dark) 0x38FFFFFF else 0x38000000)
             val kr = if (k.pill) min(k.width, k.height) / 2 else radius
-            if (theme.glass) drawGlassKey(c, k, kr, u, g)
+            if (theme.glass) drawGlassKey(c, k, kr, u, if (pad) 1f else g)
             else if (theme.liquid) {
                 val rr = if (k.pill) kr else 22f * u
                 if (!theme.dark) { keyPaint.color = 0x12000000; c.drawRoundRect(RectF(rect.left, rect.top + 2.5f * u, rect.right, rect.bottom + 2.5f * u), rr, rr, keyPaint) }
@@ -234,7 +241,7 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
         if (theme.glass && theme.dark) text.setShadowLayer(4f * u, 0f, 1.5f * u, 0x55000000) else text.clearShadowLayer()
         for (r in rows) for (k in r.keys) {
             if (k.type == KT.SPACER) continue
-            if (!hideLabels || k.type == KT.SPACE) drawKeyFace(c, k, u * faceScale)
+            if (!hideLabels) drawKeyFace(c, k, u * faceScale)
         }
         if (glowing) postInvalidateOnAnimation()
     }
@@ -511,7 +518,7 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
                 if (k.alts.isNotEmpty()) { t.long = Runnable { openPopup(t) }; h.postDelayed(t.long!!, 330) }
                 if (k.type == KT.SPACE) {
                     // Long press on space, then slide: move the cursor between letters.
-                    t.long = Runnable { if (t.swipeDir == 0) { t.cursor = true; t.lastX = t.x0; performHapticFeedback(HAPTIC_FEEDBACK_ENABLED); invalidate() } }
+                    t.long = Runnable { if (t.swipeDir == 0) { t.cursor = true; t.lastX = t.x0; t.lastY = t.y0; listener.onCursorMode(true); performHapticFeedback(HAPTIC_FEEDBACK_ENABLED); invalidate() } }
                     h.postDelayed(t.long!!, 350)
                 }
                 if (k.type == KT.BACK) {
@@ -544,6 +551,10 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
                         val step = 34f * u
                         while (x - t.lastX > step) { listener.onCursorMove(1); t.lastX += step }
                         while (t.lastX - x > step) { listener.onCursorMove(-1); t.lastX -= step }
+                        // like a trackpad: up and down move between lines too
+                        val y = e.getY(i); val stepY = (Layouts.ROW_H + Layouts.ROW_GAP) * v * 0.6f
+                        while (y - t.lastY > stepY) { listener.onCursorMoveV(1); t.lastY += stepY }
+                        while (t.lastY - y > stepY) { listener.onCursorMoveV(-1); t.lastY -= stepY }
                     } else if (t.key.type == KT.SPACE && abs(x - t.x0) > width * 0.12f) {
                         t.swipeDir = if (x > t.x0) 1 else -1
                         t.long?.let { h.removeCallbacks(it) }
@@ -563,6 +574,7 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
         t.long?.let { h.removeCallbacks(it) }
         invalidate()
         if (t.selecting) { listener.onBackSelectDone(cancel || t.selWords == 0); return }
+        if (t.cursor) listener.onCursorMode(false)
         if (cancel || t.repeating || t.cursor) return
         val p = t.popup
         when {

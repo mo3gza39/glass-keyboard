@@ -823,6 +823,14 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
         sendDownUpKeyEvents(if (dir < 0) KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_RIGHT)
     }
 
+    override fun onCursorMoveV(dir: Int) {
+        if (trOn) return
+        lastCorrection = null
+        sendDownUpKeyEvents(if (dir < 0) KeyEvent.KEYCODE_DPAD_UP else KeyEvent.KEYCODE_DPAD_DOWN)
+    }
+
+    override fun onCursorMode(on: Boolean) { bar.cursorHint = on }
+
     override fun onShiftDouble() { if (isLatin) { shift = 2; rebuildLayout() } }
 
     /**
