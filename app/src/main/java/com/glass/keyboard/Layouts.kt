@@ -56,7 +56,7 @@ object Layouts {
         listOf("ض" to listOf("١"), "ص" to listOf("٢"), "ث" to listOf("٣"), "ق" to listOf("٤"), "ف" to listOf("٥", "ڤ"),
             "غ" to listOf("٦"), "ع" to listOf("٧"), "ه" to listOf("٨", "ة", "هـ"), "خ" to listOf("٩"), "ح" to listOf("٠"), "ج" to listOf("چ")),
         listOf("ش" to listOf("ڜ"), "س" to listOf("#"), "ي" to listOf("ئ", "ى"), "ب" to listOf("پ"), "ل" to listOf("لا", "لأ", "لإ", "لآ"),
-            "ا" to listOf("أ", "إ", "آ", "ء", "ٱ"), "ت" to listOf("="), "ن" to listOf(")"), "م" to listOf("("), "ك" to listOf("گ"), "ط" to listOf("$")),
+            "ا" to listOf("أ", "إ", "آ", "ء", "ٱ"), "ت" to listOf("ـ", "="), "ن" to listOf(")"), "م" to listOf("("), "ك" to listOf("گ"), "ط" to listOf("$")),
         listOf("ذ" to listOf("-", "ـ"), "ء" to listOf("ئ", "ؤ", "أ", "إ"), "ؤ" to listOf("ء"), "ر" to listOf("*"), "ى" to listOf("ئ", "ي"),
             "ة" to listOf("\"", "ه"), "و" to listOf("ؤ"), "ز" to listOf("ژ"), "ظ" to listOf("/"), "د" to listOf("+"))
     )

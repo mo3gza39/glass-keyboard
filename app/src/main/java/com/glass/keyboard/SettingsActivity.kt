@@ -269,12 +269,12 @@ class SettingsActivity : Activity() {
                 })
             })
             add(LinearLayout(this@SettingsActivity).apply {
-                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER; layoutDirection = View.LAYOUT_DIRECTION_LTR
-                setPadding(dp(16), dp(18), dp(16), dp(18))
-                addView(ImageView(this@SettingsActivity).apply { setImageResource(R.drawable.ic_brand_mark) }, LinearLayout.LayoutParams(dp(20), dp(20)))
+                orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; layoutDirection = View.LAYOUT_DIRECTION_LTR
+                setPadding(dp(16), dp(22), dp(16), dp(20))
+                addView(PixelLogo(this@SettingsActivity), LinearLayout.LayoutParams(dp(112), dp(112)))
                 addView(TextView(this@SettingsActivity).apply {
                     text = "Created by saeed & claude"; textSize = 14f; setTextColor(muted); typeface = semi
-                    setPadding(dp(8), 0, 0, 0)
+                    setPadding(0, dp(14), 0, 0)
                 })
             })
         }

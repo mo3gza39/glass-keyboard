@@ -261,9 +261,21 @@ class OnlineAndSymbolsTest {
         val enter = Key(KT.ENTER, w = 140f, fn = true)
         val dhal = Layouts.build("ar", 0, false, false, enter)[3].keys.first { it.label == "ذ" }
         assertTrue(dhal.alts.contains("ـ"))
+        val ta = Layouts.build("ar", 0, false, false, enter)[2].keys.first { it.label == "ت" }
+        assertEquals("ـ", ta.alts.first())          // a long press on ت then lift: the tatweel
+        assertTrue(ta.alts.contains("="))
         val sym = Layouts.build("ar", 1, false, false, enter).flatMap { it.keys }
         assertTrue(sym.single { it.label == "-" }.alts.contains("ـ"))
         assertTrue(sym.single { it.label == "?" }.alts.contains("؟"))
         assertTrue(Layouts.build("ar", 2, false, false, enter).flatMap { it.keys }.single { it.label == "%" }.alts.contains("٪"))
+    }
+}
+
+class PixelLogoTest {
+    @Test fun logoIsASquareOfKnownPixels() {
+        val rows = PixelLogo.ROWS
+        assertTrue(rows.size in 24..64)
+        for (r in rows) { assertEquals(rows.size, r.length); assertTrue(r.all { it in '0'..'6' }) }
+        assertTrue(rows.joinToString("").any { it in '1'..'3' } && rows.joinToString("").any { it in '4'..'6' })   // silver and gold
     }
 }
