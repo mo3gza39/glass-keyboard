@@ -8,13 +8,13 @@
 
 </div>
 
-| زجاجي بالليل | فاتح بالعربي |
+| الوضع العادي | الوضع الليلي |
 |---|---|
-| <img src="docs/glass-night.jpg" alt="الثيم الزجاجي بالليل" width="380"> | <img src="docs/light-arabic.jpg" alt="الثيم الفاتح بالعربي" width="380"> |
+| <img src="docs/light-mode.png" alt="الوضع العادي" width="380"> | <img src="docs/night-mode.png" alt="الوضع الليلي" width="380"> |
 
 ## المميزات
 
-- **مقاسات SwiftKey**: الزراير والمسافات والصف بتاع الأرقام متقاسين بالبكسل، مع شريط الضغط المطوّل ومعاينة الحرف
+- **مقاسات مدروسة بالبكسل**: الزراير والمسافات وصف الأرقام متقاسة بدقة، مع شريط الضغط المطوّل ومعاينة الحرف
 - **Lens، محرك التوقعات**: قاموس كبير، ونموذج لمس بيعرف صباعك نزل فين على الزرار، وبيتعلم من كتابتك، وفاهم البادئات واللواحق العربي
 - **تصحيح ذكي**: بيحسب مكان صباعك بالظبط على الزرار، وبيتعلم كلماتك، وبيحترم العامية المصرية (كيفك، هقولك، بيكتبوا)
 - **اقتراحات**: كلماتك الأكتر استخدامًا قبل ما تكتب، والكلمة اللي بعدها، وإيموجي من اسمه (ضحك ← 😂)
@@ -27,24 +27,20 @@
 
 ## التنزيل
 
-آخر نسخة في صفحة [Releases](../../releases). الكيبورد بيطلع بنسختين، وبيتثبتوا جنب بعض عادي:
-
-- **v2**: النسخة الشخصية، قاموسها فيه كلماتي من SwiftKey
-- **Build**: قاموسها من قوائم الكلمات العامة بس، من غير أي كلمات شخصية
+آخر نسخة في صفحة [Releases](../../releases). قاموس الكيبورد مبني من قوائم كلمات عامة، وأي كلمات بيتعلمها من كتابتك بتفضل على موبايلك ومبتطلعش برّه.
 
 ## البناء
 
 محتاج JDK 17 و Android SDK (platform 35).
 
 ```
-./gradlew assembleV2Release      # نسخة v2
-./gradlew assemblePublicRelease  # نسخة Build
+./gradlew assemblePublicRelease
 ```
 
-الـ APK بيطلع في `app/build/outputs/apk/v2/release/` أو `app/build/outputs/apk/public/release/` على حسب النسخة.
+الـ APK بيطلع في `app/build/outputs/apk/public/release/`.
 
-**Release جديد:** غيّر الرقم في `versions.properties`، واكتب الجديد في `RELEASE_NOTES.md` لنسخة v2 أو `BUILD_NOTES.md` لنسخة Build، وارفع على `main`. GitHub هيبني الـ APK وينشر الـ release لوحده.
+**Release جديد:** غيّر `buildNumber` في `versions.properties`، واكتب الجديد في `BUILD_NOTES.md`، وارفع على `main`. GitHub هيبني الـ APK وينشر الـ release لوحده.
 
 ---
 
-<div align="center">Created by saeed & claude</div>
+<div align="center">Created by saeed</div>
