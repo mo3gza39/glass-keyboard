@@ -187,6 +187,19 @@ class SettingsActivity : Activity() {
                         ses?.close()
                     }
                     sb.append(" | ").append(prefs.getString("subtype_dbg", "—"))
+                    // What the spell checker did to the text typed into the try-out field below: the spans it added, and the
+                    // language each one was made for (this is the real answer to which language the field is checked in).
+                    val ed = tryField.text
+                    if (ed.isNullOrEmpty()) sb.append(" | field text: (type something in the try-out field first)")
+                    else {
+                        sb.append(" | text spans: ")
+                        val all = ed.getSpans(0, ed.length, Any::class.java).groupBy { it.javaClass.simpleName }.map { "${it.key}x${it.value.size}" }
+                        sb.append(all.joinToString(" "))
+                        for (sp in ed.getSpans(0, ed.length, android.text.style.SuggestionSpan::class.java).take(8)) {
+                            sb.append(" [").append(ed.substring(ed.getSpanStart(sp), ed.getSpanEnd(sp))).append(": flags=").append(sp.flags)
+                                .append(" locale=").append(@Suppress("DEPRECATION") sp.locale).append(" sugg=").append(sp.suggestions.size).append("]")
+                        }
+                    }
                     sb.toString()
                 }.getOrElse { "error: $it" }
                 // Asks the spell checker itself: is each word right (1) or a typo (2) when it is told the text is Arabic, English
