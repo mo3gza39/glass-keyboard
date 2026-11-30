@@ -150,6 +150,7 @@ class SettingsActivity : Activity() {
             actionRow(L.t(this@SettingsActivity, "اختاره ككيبورد أساسي"), null, if (current) "✓" else "⚠️") { imm.showInputMethodPicker() }
             // The red underlines: the phone's spell checker reads the language of the keyboard's current subtype. Android only
             // enables the subtype of the phone's own language by itself, so the others have to be ticked in its settings.
+            val tryField = EditText(this@SettingsActivity)
             val imi = imm.enabledInputMethodList.firstOrNull { it.packageName == packageName }
             if (imi != null) {
                 val on = imm.getEnabledInputMethodSubtypeList(imi, true).map { it.locale.substringBefore('_') }.toSet()
@@ -163,27 +164,40 @@ class SettingsActivity : Activity() {
                         startActivity(Intent(Settings.ACTION_INPUT_METHOD_SUBTYPE_SETTINGS).putExtra(Settings.EXTRA_INPUT_METHOD_ID, imi.id))
                     }.onFailure { startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)) }
                 }
-                // The red lines come from the phone's spell checker, which often has no Arabic. The keyboard brings its own
-                // (GlassSpellChecker): chosen once in the phone's settings, it checks with the keyboard's dictionaries.
-                val tsm = getSystemService(android.view.textservice.TextServicesManager::class.java)
-                val checkerOff = Build.VERSION.SDK_INT >= 31 && runCatching { !tsm.isSpellCheckerEnabled }.getOrDefault(false)
-                val ours = runCatching {
-                    if (Build.VERSION.SDK_INT >= 31) tsm.currentSpellCheckerInfo?.packageName == packageName
-                    else Settings.Secure.getString(contentResolver, "selected_spell_checker")?.startsWith(packageName) == true
-                }.getOrDefault(false)
-                actionRow(L.t(this@SettingsActivity, "مدقق الإملاء"),
-                    when {
-                        checkerOff -> L.t(this@SettingsActivity, "مقفول في الموبايل: مفيش خط أحمر")
-                        ours -> L.t(this@SettingsActivity, "مدقق الكيبورد شغال: بيفهم العربي والعامية، والخط بيظهر تحت الغلطات بس")
-                        else -> L.t(this@SettingsActivity, "مدقق الموبايل مش بيفهم العربي، فبيحط خط أحمر تحت كل كلمة. اضغط هنا، ادخل المدقق الإملائي واختار Glass Keyboard")
-                    },
-                    if (ours || checkerOff) "✓" else "⚠️") {
-                    runCatching {
-                        startActivity(Intent().setClassName("com.android.settings", "com.android.settings.Settings\$SpellCheckersSettingsActivity"))
-                    }.onFailure { startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)) }
+                // Diagnostic for the red lines: the keyboard's language as the system has it, the language a text field gets
+                // for its spell checker, and which spell checker answers for Arabic and English. Tap to copy.
+                val diag = actionRow(L.t(this@SettingsActivity, "تشخيص مدقق الإملاء"), "…", null) {}
+                val sub = diag.findViewWithTag<TextView>("sub")
+                fun report(): String = runCatching {
+                    val tsm = getSystemService(android.view.textservice.TextServicesManager::class.java)
+                    val noop = object : android.view.textservice.SpellCheckerSession.SpellCheckerSessionListener {
+                        override fun onGetSuggestions(r: Array<android.view.textservice.SuggestionsInfo>?) {}
+                        override fun onGetSentenceSuggestions(r: Array<android.view.textservice.SentenceSuggestionsInfo>?) {}
+                    }
+                    val sb = StringBuilder("ime=").append(imm.currentInputMethodSubtype?.locale).append(" | field=").append(runCatching { android.widget.TextView::class.java.getMethod("getTextServicesLocale").invoke(tryField) }.getOrElse { "n/a" })
+                    for (l in listOf("ar", "en")) {
+                        @Suppress("DEPRECATION") val ses = tsm?.newSpellCheckerSession(null, java.util.Locale(l), noop, false)
+                        sb.append(" | ").append(l).append(": ")
+                        if (ses == null) sb.append("none") else {
+                            @Suppress("DEPRECATION") val info = ses.spellChecker
+                            sb.append(info?.packageName).append(" [")
+                            if (info != null) for (i in 0 until minOf(info.subtypeCount, 12)) @Suppress("DEPRECATION") sb.append(info.getSubtypeAt(i).locale).append(' ')
+                            sb.append("]")
+                        }
+                        ses?.close()
+                    }
+                    sb.append(" | ").append(prefs.getString("subtype_dbg", "—"))
+                    sb.toString()
+                }.getOrElse { "error: $it" }
+                diag.setOnClickListener {
+                    val t = report()
+                    sub?.text = t
+                    getSystemService(android.content.ClipboardManager::class.java)?.setPrimaryClip(android.content.ClipData.newPlainText("spell", t))
+                    Toast.makeText(this@SettingsActivity, L.t(this@SettingsActivity, "اتنسخ"), Toast.LENGTH_SHORT).show()
                 }
+                diag.postDelayed({ sub?.text = report() }, 900)   // the text field asks the system for its language asynchronously
             }
-            add(EditText(this@SettingsActivity).apply {
+            add(tryField.apply {
                 hint = L.t(this@SettingsActivity, "جرّب الكتابة هنا"); setTextColor(fg); setHintTextColor(muted); textSize = 16f
                 background = round(chip, dp(10).toFloat()); setPadding(dp(14), dp(12), dp(14), dp(12))
             }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { setMargins(dp(14), dp(10), dp(14), dp(14)) }, divider = false)
