@@ -270,3 +270,24 @@ class OnlineAndSymbolsTest {
         assertTrue(Layouts.build("ar", 2, false, false, enter).flatMap { it.keys }.single { it.label == "%" }.alts.contains("٪"))
     }
 }
+
+class SpellCheckTest {
+    private fun dict(lang: String) = Dictionary(lang, Files.createTempDirectory("kb").toFile()) { File("src/public/assets/dict_$lang.txt").inputStream() }.also { it.load() }
+
+    @Test fun egyptianArabicLooksRight() {
+        val d = dict("ar")
+        // the sentence from the screenshot: every word had a red line
+        for (w in listOf("هو", "دا", "اللي", "هيجيب", "تعديلات", "كتيرة")) assertTrue(w, d.looksRight(w))
+    }
+
+    @Test fun realTyposAreFoundWithSuggestions() {
+        val d = dict("en")
+        assertTrue(d.looksRight("hello"))
+        assertTrue(d.looksRight("NASA"))
+        for ((typo, fix) in listOf("wrod" to "word", "helol" to "hello", "ahve" to "have")) {
+            assertFalse(typo, d.looksRight(typo))
+            assertTrue(typo, d.spellSuggestions(typo, 5).contains(fix))
+        }
+        assertFalse(d.looksRight("xqzt" + "hello"))
+    }
+}

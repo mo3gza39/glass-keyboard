@@ -358,6 +358,32 @@ class Dictionary(
         return bestW?.let { matchCase(typed, it) }
     }
 
+    /**
+     * For the spell checker service (its own threads): true when [word] looks right. Only reads what is fixed once loaded
+     * (the word list); the learned words are only looked up. Before the list is loaded everything looks right.
+     */
+    fun looksRight(word: String): Boolean {
+        if (!ready || word.isEmpty() || word.any { it.isDigit() } || word.none { it.isLetter() }) return true
+        val p = norm(word)
+        // in the list: right. (The lists come from subtitles and hold a few common misspellings too; telling those from rare
+        // real words one letter away from common ones put lines under real words, which is worse than missing a typo.)
+        if (exact.containsKey(word.lowercase())) return true
+        if (p.length < 2 || byNorm.containsKey(p)) return true          // spelling variants (ة/ه, ى/ي, hamza) count as right
+        if (lang == "ar" && arabicParts(p)) return true                  // known word + prefixes/suffixes: هيجيب, كتيرة
+        if (word.length > 1 && word.all { !it.isLetter() || it.isUpperCase() }) return true   // NASA
+        return runCatching { (learned[word] ?: 0) > 0 }.getOrDefault(true)
+    }
+
+    /** Up to [n] list words one letter away from [word], most common first (for the spell checker; read-only). */
+    fun spellSuggestions(word: String, n: Int): List<String> {
+        if (!ready) return emptyList()
+        val p = norm(word)
+        if (p.length < 2) return emptyList()
+        val best = HashMap<String, Int>()
+        for (e in edits1(p)) byNorm[e]?.forEach { i -> if ((best[words[i]] ?: -1) < freq[i]) best[words[i]] = freq[i] }
+        return best.entries.sortedByDescending { it.value }.take(n).map { matchCase(word, it.key) }
+    }
+
     private val arPrefixes = listOf("", "و", "ف", "ب", "ل", "ال", "وال", "بال", "فال", "لل", "ولل", "وب", "ح", "ه", "بي", "هي", "حي", "مي", "ما")
     private val arSuffixes = listOf("", "ك", "ه", "ها", "هم", "كم", "كو", "ني", "نا", "ي", "ين", "ون", "ات", "وا", "ت", "تي", "يه", "ش", "لك", "له", "لي", "لها", "لهم")
 

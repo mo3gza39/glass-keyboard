@@ -163,30 +163,24 @@ class SettingsActivity : Activity() {
                         startActivity(Intent(Settings.ACTION_INPUT_METHOD_SUBTYPE_SETTINGS).putExtra(Settings.EXTRA_INPUT_METHOD_ID, imi.id))
                     }.onFailure { startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)) }
                 }
-                // Does the phone's spell checker know Arabic at all? When it doesn't, Android falls back to the phone's own language
-                // and checks Arabic text with it: every word is underlined red, whatever language the keyboard reports.
-                if ("ar" in Prefs.enabledLangs(prefs)) {
-                    val arOk = runCatching {
-                        val tsm = getSystemService(android.view.textservice.TextServicesManager::class.java)
-                        val noop = object : android.view.textservice.SpellCheckerSession.SpellCheckerSessionListener {
-                            override fun onGetSuggestions(r: Array<android.view.textservice.SuggestionsInfo>?) {}
-                            override fun onGetSentenceSuggestions(r: Array<android.view.textservice.SentenceSuggestionsInfo>?) {}
-                        }
-                        @Suppress("DEPRECATION") val s = tsm?.newSpellCheckerSession(null, java.util.Locale("ar"), noop, false)
-                        s?.close(); s != null
-                    }.getOrDefault(true)
-                    actionRow(L.t(this@SettingsActivity, "مدقق الإملاء في الموبايل"),
-                        if (arOk) L.t(this@SettingsActivity, "بيدعم العربي")
-                        else L.t(this@SettingsActivity, "مش بيدعم العربي، فبيقرا كلامك بلغة تانية ويحط خط أحمر تحت كل كلمة. الكيبورد ما يقدرش يمنع ده. الحل إنك تقفله: اضغط وادخل المدقق الإملائي واقفله"),
-                        if (arOk) "✓" else "⚠️") {
-                        startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
-                    }
-                }
-                // what the keyboard last told the system about its language: tap to copy it
-                val dbg = prefs.getString("subtype_dbg", null) ?: "—"
-                actionRow(L.t(this@SettingsActivity, "تشخيص لغة الكيبورد عند النظام"), dbg, null) {
-                    getSystemService(android.content.ClipboardManager::class.java)?.setPrimaryClip(android.content.ClipData.newPlainText("subtype", dbg))
-                    Toast.makeText(this@SettingsActivity, L.t(this@SettingsActivity, "اتنسخ"), Toast.LENGTH_SHORT).show()
+                // The red lines come from the phone's spell checker, which often has no Arabic. The keyboard brings its own
+                // (GlassSpellChecker): chosen once in the phone's settings, it checks with the keyboard's dictionaries.
+                val tsm = getSystemService(android.view.textservice.TextServicesManager::class.java)
+                val checkerOff = Build.VERSION.SDK_INT >= 31 && runCatching { !tsm.isSpellCheckerEnabled }.getOrDefault(false)
+                val ours = runCatching {
+                    if (Build.VERSION.SDK_INT >= 31) tsm.currentSpellCheckerInfo?.packageName == packageName
+                    else Settings.Secure.getString(contentResolver, "selected_spell_checker")?.startsWith(packageName) == true
+                }.getOrDefault(false)
+                actionRow(L.t(this@SettingsActivity, "مدقق الإملاء"),
+                    when {
+                        checkerOff -> L.t(this@SettingsActivity, "مقفول في الموبايل: مفيش خط أحمر")
+                        ours -> L.t(this@SettingsActivity, "مدقق الكيبورد شغال: بيفهم العربي والعامية، والخط بيظهر تحت الغلطات بس")
+                        else -> L.t(this@SettingsActivity, "مدقق الموبايل مش بيفهم العربي، فبيحط خط أحمر تحت كل كلمة. اضغط هنا، ادخل المدقق الإملائي واختار Glass Keyboard")
+                    },
+                    if (ours || checkerOff) "✓" else "⚠️") {
+                    runCatching {
+                        startActivity(Intent().setClassName("com.android.settings", "com.android.settings.Settings\$SpellCheckersSettingsActivity"))
+                    }.onFailure { startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)) }
                 }
             }
             add(EditText(this@SettingsActivity).apply {

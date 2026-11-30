@@ -163,12 +163,7 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
         EmojiKeywords(this, l).also { k -> worker.execute { runCatching { k.load() } } }
     }
 
-    private fun dict(l: String): Dictionary = dicts.getOrPut(l) {
-        Dictionary(this, l).also { d -> worker.execute {
-            runCatching { d.load() }; main.post { updateSuggestions() }
-            runCatching { d.warmUp() }      // the short-prefix caches, so the first key doesn't pay for them
-        } }
-    }
+    private fun dict(l: String): Dictionary = dicts.getOrPut(l) { Lexicon.get(this, l) { main.post { updateSuggestions() } } }
 
     override fun onEvaluateFullscreenMode() = false
 
