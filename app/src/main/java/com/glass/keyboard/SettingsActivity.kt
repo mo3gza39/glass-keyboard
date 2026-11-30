@@ -178,7 +178,7 @@ class SettingsActivity : Activity() {
             segmentRow(L.t(this@SettingsActivity, "صوت الضغط"), listOf("ios" to "iOS", "modern" to "Modern", "off" to L.t(this@SettingsActivity, "بدون")), prefs.getString(Prefs.SOUND, "ios")) {
                 prefs.edit().putString(Prefs.SOUND, it).apply(); build()
             }
-            sliderRow(L.t(this@SettingsActivity, "علو الصوت"), Prefs.VOLUME, 60)
+            rangeRow(L.t(this@SettingsActivity, "علو الصوت"), Prefs.VOLUME, 60, 0, 100, "%")
             switchRow(L.t(this@SettingsActivity, "اهتزاز مع الضغط"), null, Prefs.HAPTIC, false)
             note(L.t(this@SettingsActivity, "الصوت مش بيشتغل والموبايل على الصامت أو الهزاز."))
         }
@@ -216,6 +216,7 @@ class SettingsActivity : Activity() {
         }
 
         section("الترجمة") {
+            switchRow(L.t(this@SettingsActivity, "ترجمة أونلاين (جوجل)"), L.t(this@SettingsActivity, "أدق بكتير في العامية. الكلام بيتبعت لجوجل. من غير نت أو في وضع التخفي بيترجم على الموبايل"), Prefs.TR_ONLINE, true)
             val status = actionRow(L.t(this@SettingsActivity, "نزّل لغات الترجمة"), L.t(this@SettingsActivity, "مرة واحدة، حوالي ٣٠ ميجا لكل لغة، وبعدها بتشتغل من غير نت"), "↓") {}
             status.setOnClickListener {
                 val sub = status.findViewWithTag<TextView>("sub")

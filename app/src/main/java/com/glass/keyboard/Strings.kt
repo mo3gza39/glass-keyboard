@@ -208,6 +208,8 @@ object L {
         "رمز التحقق: {0}" to arrayOf("Verification code: {0}", "Code de vérification : {0}", "Código de verificación: {0}", "Bestätigungscode: {0}"),
         "تخفي" to arrayOf("Incognito", "Incognito", "Incógnito", "Inkognito"),
         "اسحب صباعك علشان تحرّك المؤشر" to arrayOf("Drag finger to move cursor", "Glissez le doigt pour déplacer le curseur", "Arrastra el dedo para mover el cursor", "Finger ziehen, um den Cursor zu bewegen"),
+        "ترجمة أونلاين (جوجل)" to arrayOf("Online translation (Google)", "Traduction en ligne (Google)", "Traducción en línea (Google)", "Online-Übersetzung (Google)"),
+        "أدق بكتير في العامية. الكلام بيتبعت لجوجل. من غير نت أو في وضع التخفي بيترجم على الموبايل" to arrayOf("Much better with dialects. The text is sent to Google. Offline or in incognito it translates on the phone", "Bien meilleure avec les dialectes. Le texte est envoyé à Google. Hors ligne ou en navigation privée, la traduction se fait sur le téléphone", "Mucho mejor con dialectos. El texto se envía a Google. Sin conexión o en incógnito traduce en el teléfono", "Viel besser bei Dialekten. Der Text wird an Google gesendet. Offline oder im Inkognito-Modus wird auf dem Handy übersetzt"),
         "شكل الأرقام" to arrayOf("Number shape", "Forme des chiffres", "Forma de los números", "Ziffernform"),
         "عربي ١٢٣" to arrayOf("Arabic ١٢٣", "Arabe ١٢٣", "Árabe ١٢٣", "Arabisch ١٢٣"),
         "الضغط المطوّل على الرقم بيفتح الشكل التاني والكسور (½ ¼ ¾)" to arrayOf("Long press a digit for the other shape and fractions (½ ¼ ¾)", "Appui long sur un chiffre : l'autre forme et les fractions (½ ¼ ¾)", "Pulsación larga en un número: la otra forma y fracciones (½ ¼ ¾)", "Lange auf eine Ziffer tippen: andere Form und Brüche (½ ¼ ¾)"),

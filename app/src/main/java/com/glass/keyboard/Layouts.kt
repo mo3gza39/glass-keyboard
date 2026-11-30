@@ -57,7 +57,7 @@ object Layouts {
             "غ" to listOf("٦"), "ع" to listOf("٧"), "ه" to listOf("٨", "ة", "هـ"), "خ" to listOf("٩"), "ح" to listOf("٠"), "ج" to listOf("چ")),
         listOf("ش" to listOf("ڜ"), "س" to listOf("#"), "ي" to listOf("ئ", "ى"), "ب" to listOf("پ"), "ل" to listOf("لا", "لأ", "لإ", "لآ"),
             "ا" to listOf("أ", "إ", "آ", "ء", "ٱ"), "ت" to listOf("="), "ن" to listOf(")"), "م" to listOf("("), "ك" to listOf("گ"), "ط" to listOf("$")),
-        listOf("ذ" to listOf("-"), "ء" to listOf("ئ", "ؤ", "أ", "إ"), "ؤ" to listOf("ء"), "ر" to listOf("*"), "ى" to listOf("ئ", "ي"),
+        listOf("ذ" to listOf("-", "ـ"), "ء" to listOf("ئ", "ؤ", "أ", "إ"), "ؤ" to listOf("ء"), "ر" to listOf("*"), "ى" to listOf("ئ", "ي"),
             "ة" to listOf("\"", "ه"), "و" to listOf("ؤ"), "ز" to listOf("ژ"), "ظ" to listOf("/"), "د" to listOf("+"))
     )
     private val LAT = listOf(
@@ -100,6 +100,18 @@ object Layouts {
 
     /** Long-press choices of digit [d]: the digit in the other script first (it sits next to the finger), then its fractions. */
     fun digitAlts(d: Int, arabic: Boolean): List<String> = listOf(digitFace(d, !arabic)) + (FRACTIONS[d.digitToChar()] ?: emptyList())
+
+    /**
+     * Long-press choices on the symbol pages: the Arabic forms, the tatweel (ـ, to stretch a word: تـــمام), dashes,
+     * quotes and currencies that have no key of their own.
+     */
+    private val SYM_ALTS = mapOf(
+        "-" to listOf("ـ", "–", "—", "•"), "_" to listOf("ـ"), "?" to listOf("؟", "¿"), "!" to listOf("¡", "‼"),
+        "%" to listOf("٪", "‰"), "*" to listOf("×", "٭", "★"), "/" to listOf("÷", "\\"), ";" to listOf("؛"),
+        "\"" to listOf("«", "»", "“", "”", "„"), "'" to listOf("‘", "’", "`"), "$" to listOf("€", "£", "¥", "¢", "₹", "﷼"),
+        "(" to listOf("[", "{", "<"), ")" to listOf("]", "}", ">"), "=" to listOf("≠", "≈", "±"), "+" to listOf("±"),
+        "." to listOf("…", "·"), "~" to listOf("≈"), "#" to listOf("№"), "&" to listOf("§"), "@" to listOf("©", "®")
+    )
 
     /** Letters the language's keyboard can produce, used for spelling-correction edits. */
     fun alphabet(lang: String): String = if (lang == "ar") "ضصثقفغعهخحجشسيبلاتنمكطذءؤرىةوزظدأإآئ"
@@ -183,7 +195,7 @@ object Layouts {
             else -> {
                 val src = if (page == 1) SYM1 else SYM2
                 src.forEachIndexed { i, r ->
-                    val keys = r.map { Key(KT.CHAR, it) }.toMutableList()
+                    val keys = r.map { Key(KT.CHAR, it, alts = SYM_ALTS[it] ?: emptyList()) }.toMutableList()
                     if (i == 2) {
                         keys.add(0, Key(KT.SPACER, w = 0f))
                         keys.add(0, Key(KT.PAGE, if (page == 1) "=\\<" else "?123", w = 118f, fn = true))

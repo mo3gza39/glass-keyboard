@@ -108,15 +108,32 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
     private val TOKEN_ENDERS = setOf(",", "!", "?", "؟", "،", ";", "؛")
 
     private val clipListener = ClipboardManager.OnPrimaryClipChangedListener {
-        if (incognito || autoIncognito) return@OnPrimaryClipChangedListener
-        val cm = getSystemService(ClipboardManager::class.java) ?: return@OnPrimaryClipChangedListener
-        val clip = runCatching { cm.primaryClip }.getOrNull() ?: return@OnPrimaryClipChangedListener
-        if (Build.VERSION.SDK_INT >= 33 && clip.description?.extras?.getBoolean(ClipDescription.EXTRA_IS_SENSITIVE) == true) return@OnPrimaryClipChangedListener
-        if (clip.itemCount == 0) return@OnPrimaryClipChangedListener
+        if (syncClipboard()) main.post { refreshClipOffer(); updateSuggestions() }
+    }
+
+    /**
+     * Takes the phone's current clip into the history if it isn't there yet. The change listener alone missed copies:
+     * Android doesn't call it while the keyboard's process is asleep or the keyboard isn't the one in use, so the clip
+     * is also checked whenever the keyboard opens and when the clipboard panel opens. Each clip is taken once (by its
+     * time and text), so one you deleted from the history doesn't come back. Returns true when something was added.
+     */
+    private fun syncClipboard(): Boolean {
+        if (incognito || autoIncognito) return false
+        val cm = getSystemService(ClipboardManager::class.java) ?: return false
+        val clip = runCatching { cm.primaryClip }.getOrNull() ?: return false
+        if (clip.itemCount == 0) return false
+        if (Build.VERSION.SDK_INT >= 33 && clip.description?.extras?.getBoolean(ClipDescription.EXTRA_IS_SENSITIVE) == true) return false
         // a copied link to content can throw when read (no permission): then there is just nothing to keep
-        val text = runCatching { clip.getItemAt(0)?.coerceToText(this)?.toString() }.getOrNull() ?: return@OnPrimaryClipChangedListener
-        clips.add(text)
-        main.post { refreshClipOffer(); updateSuggestions() }
+        val text = runCatching { clip.getItemAt(0)?.coerceToText(this)?.toString() }.getOrNull() ?: return false
+        val now = System.currentTimeMillis()
+        val stamp = if (Build.VERSION.SDK_INT >= 26) clip.description?.timestamp ?: 0L else 0L
+        val seen = "$stamp:${text.length}:${text.hashCode()}"
+        if (seen == prefs.getString("clip_seen", null)) return false
+        prefs.edit().putString("clip_seen", seen).apply()
+        if (clips.items.firstOrNull()?.text == text) return false
+        // the system's clip time is wall-clock time; anything odd is treated as "now"
+        clips.add(text, if (stamp in (now - 30L * 24 * 3600_000)..now) stamp else now)
+        return true
     }
 
     override fun onCreate() {
@@ -279,6 +296,7 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
         bar.stripHidden = hideStrip
         val extra = (if (m != "keys" && emojiRowAllowed()) emojiRow.heightFor(w) else 0) + (if (hideStrip) bar.stripHeightFor(w) else 0)
         val lp = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, panelHeight() + extra)
+        if (m == "clip") syncClipboard()
         when (m) {
             "emoji" -> content.addView(EmojiPanel(this, theme, Glass.emojiTypeface(this), recentEmoji(),
                 { e -> commit(e); pushRecent(e) }, { showMode("keys") }, { deleteBack() }), lp)
@@ -364,6 +382,7 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
         }
         if (!restarting) { trOn = false; trBuf.clear(); trHolder.removeAllViews(); trBar = null }
         lastCorrection = null; lastAutoSpace = false
+        syncClipboard()
         refreshClipOffer()
         applyTheme()
         shift = 0
@@ -670,13 +689,14 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
     private fun autoCorrectOn() = !(page != 0 || noCorrect || !prefs.getBoolean(Prefs.AUTOCORRECT, true))
 
     private fun splitFor(w: String): Dictionary.SpaceSplit? {
-        if (!autoCorrectOn()) return null
+        if (!autoCorrectOn() || 'ـ' in w) return null
         return dict(lang).spaceSplit(w)
     }
 
     /** What space would turn [w] into: touch-aware first, then spelling edits. */
     private fun correctionFor(w: String, prev: String?): String? {
-        if (!autoCorrectOn()) return null
+        // a word stretched on purpose (تـــمام) is left as typed
+        if (!autoCorrectOn() || 'ـ' in w) return null
         val d = dict(lang)
         if (taps.size == w.length && taps.isNotEmpty()) d.spatialCorrection(w, taps, prev)?.let { return it }
         return d.correction(w, prev)
@@ -1011,7 +1031,9 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
         b.status.text = L.t(this, "بيترجم…")
         main.postDelayed({
             if (seq != trSeq) return@postDelayed
-            Translate.translate(lang, trTo, text) { res, needsModel ->
+            // online only when learning is allowed: incognito never sends what you type anywhere
+            val online = prefs.getBoolean(Prefs.TR_ONLINE, true) && learning()
+            Translate.translate(lang, trTo, text, online) { res, needsModel ->
                 if (seq != trSeq) return@translate
                 b.dst.text = res ?: ""
                 b.status.text = when {

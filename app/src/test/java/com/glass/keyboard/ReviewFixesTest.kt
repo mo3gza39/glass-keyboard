@@ -248,3 +248,22 @@ class DialectTest {
             assertEquals(s, Dialect.toMsa(s))
     }
 }
+
+class OnlineAndSymbolsTest {
+    @Test fun googleAnswerIsJoined() {
+        val json = """[[["I'll see ","هشوف ",null,null,10],["and get back to you","وارد عليك",null,null,10]],null,"ar"]"""
+        assertEquals("I'll see and get back to you", OnlineTranslate.parse(json))
+        assertEquals(null, OnlineTranslate.parse("<html>Sorry</html>"))
+        assertEquals(null, OnlineTranslate.parse("[[]]"))
+    }
+
+    @Test fun tatweelAndMissingSymbolsAreOnALongPress() {
+        val enter = Key(KT.ENTER, w = 140f, fn = true)
+        val dhal = Layouts.build("ar", 0, false, false, enter)[3].keys.first { it.label == "ذ" }
+        assertTrue(dhal.alts.contains("ـ"))
+        val sym = Layouts.build("ar", 1, false, false, enter).flatMap { it.keys }
+        assertTrue(sym.single { it.label == "-" }.alts.contains("ـ"))
+        assertTrue(sym.single { it.label == "?" }.alts.contains("؟"))
+        assertTrue(Layouts.build("ar", 2, false, false, enter).flatMap { it.keys }.single { it.label == "%" }.alts.contains("٪"))
+    }
+}

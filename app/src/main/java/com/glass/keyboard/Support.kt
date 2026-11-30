@@ -80,11 +80,12 @@ class ClipStore(ctx: Context) {
         if (items.removeAll { !it.pinned && now - it.time > week }) save()
     }
 
-    fun add(text: String) {
+    /** [time]: when it was copied (the system's clip time when known). */
+    fun add(text: String, time: Long = System.currentTimeMillis()) {
         if (text.isBlank() || text.length > MAX_CHARS) return
         val old = items.firstOrNull { it.text == text }
         items.remove(old)
-        items.add(0, Clip(text, System.currentTimeMillis(), old?.pinned ?: false))
+        items.add(0, Clip(text, time, old?.pinned ?: false))
         while (items.count { !it.pinned } > 60) items.remove(items.last { !it.pinned })
         save()
     }
@@ -137,6 +138,24 @@ object Translate {
 
     private fun get(from: String, to: String): Translator = cache.getOrPut("$from>$to") {
         Translation.getClient(TranslatorOptions.Builder().setSourceLanguage(code[from]!!).setTargetLanguage(code[to]!!).build())
+    }
+
+    private val net = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "translate").apply { isDaemon = true } }
+    private val main = android.os.Handler(android.os.Looper.getMainLooper())
+    /** After Google refuses or fails, it is left alone for a minute (on-device only meanwhile). */
+    @Volatile private var onlineOffUntil = 0L
+
+    /**
+     * Google first when [online] (it understands Egyptian Arabic; it gets the text as typed), then the on-device model
+     * (which gets the Egyptian words put into standard Arabic). [onReady] runs on the main thread.
+     */
+    fun translate(from: String, to: String, text: String, online: Boolean, onReady: (String?, Boolean) -> Unit) {
+        if (!online || android.os.SystemClock.uptimeMillis() < onlineOffUntil) { translate(from, to, text, onReady); return }
+        net.execute {
+            val res = runCatching { OnlineTranslate.google(from, to, text) }.getOrNull()
+            if (res == null) onlineOffUntil = android.os.SystemClock.uptimeMillis() + 60_000
+            main.post { if (res != null) onReady(res, false) else translate(from, to, text, onReady) }
+        }
     }
 
     fun translate(from: String, to: String, text: String, onReady: (String?, Boolean) -> Unit) {
