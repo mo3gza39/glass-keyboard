@@ -23,6 +23,7 @@ object Prefs {
     const val DIGITS = "digits_style"  // ar | en: the digits on the number row and the number pad (default Arabic ١٢٣; long press gives the other)
     const val EMOJI_ROW = "emoji_row"  // a row with your 8 most used emoji above the letters (off by default)
     const val TR_ONLINE = "tr_online"  // translate with Google online (falls back to the on-device model)
+    const val COMPOSE = "compose_word"  // type the word as composing text (like other keyboards) instead of committing each letter
     const val OTP = "otp_read"         // show verification codes from incoming SMS in the suggestion strip (off by default)
 
     val ALL_LANGS = listOf("ar", "en", "fr", "es", "de")

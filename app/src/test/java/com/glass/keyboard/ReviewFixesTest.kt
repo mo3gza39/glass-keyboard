@@ -291,3 +291,16 @@ class SpellCheckTest {
         assertFalse(d.looksRight("xqzt" + "hello"))
     }
 }
+
+class ComposeSettingTest {
+    @Test fun composingIsOffByDefaultAndEveryEditEndsIt() {
+        val src = File("src/main/java/com/glass/keyboard/GlassIME.kt").readText()
+        // every function that edits or moves the cursor begins by ending the composing word
+        for (fn in listOf("private fun commit(", "private fun replaceBefore(", "override fun onSuggestion(", "override fun onUndoCorrection(",
+            "private fun deleteWordBack(", "override fun onBackSelect(", "override fun onCursorMove(", "override fun onCursorMoveV(", "private fun runTool(", "private fun switchLang(")) {
+            val i = src.indexOf(fn); assertTrue(fn, i >= 0)
+            assertTrue(fn, src.substring(i, minOf(src.length, i + 220)).contains("endComposing()"))
+        }
+        assertTrue(File("src/main/java/com/glass/keyboard/SettingsActivity.kt").readText().contains("Prefs.COMPOSE, false)"))
+    }
+}
