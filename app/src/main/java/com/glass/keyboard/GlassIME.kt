@@ -384,6 +384,11 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
         showMode("keys")
         updateShiftAuto(); rebuildLayout(); updateSuggestions()
         main.postDelayed({ syncSubtype() }, 300)   // system calls: not on the way of the first key
+        // with the one-time adb grant the keyboard picks its own spell checker, once: a later choice of yours is left alone
+        if (!prefs.getBoolean("checker_auto_done", false) && SpellSetup.canWrite(this)) {
+            prefs.edit().putBoolean("checker_auto_done", true).apply()
+            if (!SpellSetup.isOurs(this)) SpellSetup.select(this)
+        }
         // the first show after the keyboard slept: make sure the navigation-bar inset is applied before it is drawn
         root?.let { r -> r.requestApplyInsets(); r.rootWindowInsets?.let { applyNavInset(it) } }
     }

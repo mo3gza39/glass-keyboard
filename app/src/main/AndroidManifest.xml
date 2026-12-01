@@ -1,9 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Optional (off until you switch it on): lets the keyboard offer the verification code of an incoming SMS. Never stored. -->
     <uses-permission android:name="android.permission.RECEIVE_SMS" />
+    <!-- Never granted by the system itself: only if the user runs one adb command, so that the keyboard can pick its own spell checker. -->
+    <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" tools:ignore="ProtectedPermissions" />
     <application
         android:label="@string/app_name"
         android:icon="@mipmap/ic_launcher"

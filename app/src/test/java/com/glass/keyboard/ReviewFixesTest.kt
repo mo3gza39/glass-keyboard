@@ -318,3 +318,12 @@ class DirectionalToolsTest {
         assertTrue(Tools.DIRECTIONAL.all { Tools.get(it) != null })
     }
 }
+
+class SpellSetupTest {
+    @Test fun theAdbCommandNamesThePermissionTheManifestDeclares() {
+        assertTrue(SpellSetup.ADB_COMMAND.endsWith("com.glass.keyboard android.permission.WRITE_SECURE_SETTINGS"))
+        val manifest = File("src/main/AndroidManifest.xml").readText()
+        assertTrue(manifest.contains("android.permission.WRITE_SECURE_SETTINGS"))
+        assertTrue(manifest.contains("android.permission.BIND_TEXT_SERVICE"))
+    }
+}

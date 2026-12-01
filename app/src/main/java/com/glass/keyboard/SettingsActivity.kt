@@ -164,6 +164,27 @@ class SettingsActivity : Activity() {
                         startActivity(Intent(Settings.ACTION_INPUT_METHOD_SUBTYPE_SETTINGS).putExtra(Settings.EXTRA_INPUT_METHOD_ID, imi.id))
                     }.onFailure { startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)) }
                 }
+                // The red lines come from the phone's spell checker. In the diagnostic below it marked the typed Arabic words as typos
+                // in the language "en_US": the phone's only system language, which the phone gives every text field whatever the
+                // keyboard says. The keyboard can't change that; it brings its own checker, which leaves Arabic alone.
+                val ours = SpellSetup.isOurs(this@SettingsActivity)
+                actionRow(L.t(this@SettingsActivity, "مدقق الإملاء"),
+                    if (ours) L.t(this@SettingsActivity, "مدقق الكيبورد شغال: مفيش خط أحمر تحت العربي")
+                    else L.t(this@SettingsActivity, "مدقق الموبايل بيحط خط أحمر تحت العربي. اضغط، ادخل المدقق الإملائي، واختار Glass Keyboard"),
+                    if (ours) "✓" else "⚠️") {
+                    runCatching { startActivity(Intent("android.settings.SPELL_CHECKER_SETTINGS")) }
+                        .onFailure { startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)) }
+                }
+                if (!ours && !SpellSetup.canWrite(this@SettingsActivity)) actionRow(L.t(this@SettingsActivity, "اختيار المدقق تلقائيًا (أمر واحد)"),
+                    L.t(this@SettingsActivity, "من الكمبيوتر، مرة واحدة، والموبايل موصّل: الأمر ده بيخلي الكيبورد يختار مدققه بنفسه. اضغط عشان تنسخه") + "\n" + SpellSetup.ADB_COMMAND, null) {
+                    getSystemService(android.content.ClipboardManager::class.java)?.setPrimaryClip(android.content.ClipData.newPlainText("adb", SpellSetup.ADB_COMMAND))
+                    Toast.makeText(this@SettingsActivity, L.t(this@SettingsActivity, "اتنسخ"), Toast.LENGTH_SHORT).show()
+                }
+                else if (!ours) actionRow(L.t(this@SettingsActivity, "اختار مدقق الكيبورد دلوقتي"), L.t(this@SettingsActivity, "الصلاحية متاحة: بيختاره الكيبورد من غير ما تدخل الإعدادات"), null) {
+                    val ok = SpellSetup.select(this@SettingsActivity)
+                    Toast.makeText(this@SettingsActivity, L.t(this@SettingsActivity, if (ok) "اتختار" else "ما اتغيرش"), Toast.LENGTH_SHORT).show()
+                    build()
+                }
                 // Diagnostic for the red lines: the keyboard's language as the system has it, the language a text field gets
                 // for its spell checker, and which spell checker answers for Arabic and English. Tap to copy.
                 val diag = actionRow(L.t(this@SettingsActivity, "تشخيص مدقق الإملاء"), "…", null) {}
