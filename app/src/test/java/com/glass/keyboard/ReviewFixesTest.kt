@@ -292,15 +292,20 @@ class SpellCheckTest {
     }
 }
 
-class ComposeSettingTest {
-    @Test fun composingIsOffByDefaultAndEveryEditEndsIt() {
-        val src = File("src/main/java/com/glass/keyboard/GlassIME.kt").readText()
-        // every function that edits or moves the cursor begins by ending the composing word
-        for (fn in listOf("private fun commit(", "private fun replaceBefore(", "override fun onSuggestion(", "override fun onUndoCorrection(",
-            "private fun deleteWordBack(", "override fun onBackSelect(", "override fun onCursorMove(", "override fun onCursorMoveV(", "private fun runTool(", "private fun switchLang(")) {
-            val i = src.indexOf(fn); assertTrue(fn, i >= 0)
-            assertTrue(fn, src.substring(i, minOf(src.length, i + 220)).contains("endComposing()"))
-        }
-        assertTrue(File("src/main/java/com/glass/keyboard/SettingsActivity.kt").readText().contains("Prefs.COMPOSE, false)"))
+class MergedLanguagesTest {
+    private fun dict(lang: String) = Dictionary(lang, Files.createTempDirectory("kb").toFile()) { File("src/public/assets/dict_$lang.txt").inputStream() }.also { it.load() }
+
+    @Test fun aWordOfAnotherLanguageIsKnownThere() {
+        val en = dict("en"); val fr = dict("fr")
+        assertTrue(en.knows("hello"))
+        assertFalse(en.knows("xqzvt"))
+        en.learn("zorblax", null); en.learn("zorblax", null)      // a word you typed twice counts as known
+        assertTrue(en.knows("zorblax"))
+        assertFalse(fr.knows("zorblax"))
+    }
+
+    @Test fun theKeyboardLeavesNothingBeingComposed() {
+        // every letter is committed by the keyboard itself: no unfinished composing region stays in a field when the cursor moves
+        assertFalse(File("src/main/java/com/glass/keyboard/GlassIME.kt").readText().contains("setComposingText"))
     }
 }

@@ -281,7 +281,6 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
     }
 
     private fun showMode(m: String) {
-        if (m != "keys") endComposing()
         val changed = m != mode
         mode = m
         content.removeAllViews()
@@ -295,7 +294,7 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
         if (m == "clip") syncClipboard()
         when (m) {
             "emoji" -> content.addView(EmojiPanel(this, theme, Glass.emojiTypeface(this), recentEmoji(),
-                { e -> commit(e); pushRecent(e) }, { showMode("keys") }, { deleteBack() }), lp)
+                { e -> commit(e); pushRecent(e) }, { showMode("keys") }, { deleteBack() }, mirrorBack = !isLatin), lp)
             "clip" -> content.addView(ClipPanel(this, theme, clips) { t -> commit(t); showMode("keys") }, lp)
             "qs" -> content.addView(QuickSettingsPanel(this, theme, {
                 applyTheme(); rebuildLayout(); showMode("qs"); sounds.play('k')
@@ -376,7 +375,6 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
             action == EditorInfo.IME_ACTION_SEND || action == EditorInfo.IME_ACTION_GO -> R.drawable.ic_send
             else -> R.drawable.ic_enter
         }
-        comp.setLength(0)
         if (!restarting) { trOn = false; trBuf.clear(); trHolder.removeAllViews(); trBar = null }
         lastCorrection = null; lastAutoSpace = false
         syncClipboard()
@@ -391,7 +389,6 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
-        endComposing()
         runCatching { learnToken() }   // a number typed last, with no space or enter after it
         super.onFinishInputView(finishingInput)
         dicts.values.forEach { it.save() }
@@ -401,9 +398,6 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
     override fun onUpdateSelection(os: Int, oe: Int, ns: Int, ne: Int, cs: Int, ce: Int) {
         super.onUpdateSelection(os, oe, ns, ne, cs, ce)
         selStart = ns; selEnd = ne
-        // the editor ended the composing text itself (the cursor was tapped elsewhere, the text was reset). Callbacks can
-        // arrive late, so only one that comes well after our own last key counts.
-        if (comp.isNotEmpty() && SystemClock.uptimeMillis() - lastKeyAt > 300 && (cs < 0 || ce < 0 || ns != ne || ne != ce)) comp.setLength(0)
         if (trOn) return
         // the cursor moved without a key press of ours (a tap in the text, the app changed it): the touches kept for the word are stale
         if (SystemClock.uptimeMillis() - lastKeyAt > 400) taps.clear()
@@ -492,30 +486,11 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
         return if (take() != null) take() else null
     }
 
-    // Composing text: the word being typed can be handed to the editor as composing text (the way other keyboards do it)
-    // and committed when it ends, instead of committing every letter on its own. Optional (settings), off by default.
-    private val comp = StringBuilder()
-    private fun composeOn() = !trOn && field == "text" && !password() && prefs.getBoolean(Prefs.COMPOSE, false)
-
-    /** Commits the composing word as it is (no-op when there is none). Everything that edits or moves starts with this. */
-    private fun endComposing() {
-        if (comp.isEmpty()) return
-        comp.setLength(0)
-        currentInputConnection?.finishComposingText()
-    }
-
-    private fun composeLetter(ch: String) {
-        comp.append(ch)
-        currentInputConnection?.setComposingText(comp, 1)
-    }
-
     private fun commit(s: String) {
-        endComposing()
         if (trOn) { trBuf.append(s); refreshTr() } else currentInputConnection?.commitText(s, 1)
     }
 
     private fun replaceBefore(len: Int, s: String) {
-        endComposing()
         if (trOn) { trBuf.setLength(maxOf(0, trBuf.length - len)); trBuf.append(s); refreshTr(); return }
         currentInputConnection?.let { it.beginBatchEdit(); it.deleteSurroundingText(len, 0); it.commitText(s, 1); it.endBatchEdit() }
     }
@@ -526,11 +501,6 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
             refreshTr(); return
         }
         val ic = currentInputConnection ?: return
-        if (comp.isNotEmpty()) {   // a letter of the word being typed
-            comp.setLength(comp.length - 1)
-            if (comp.isEmpty()) ic.commitText("", 1) else ic.setComposingText(comp, 1)
-            return
-        }
         if (!ic.getSelectedText(0).isNullOrEmpty()) ic.commitText("", 1) else sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL)
     }
 
@@ -538,6 +508,7 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
         if (root == null) return
         kv.rows = Layouts.build(layoutLang, page, shift > 0 && isLatin, !prefs.getBoolean(Prefs.SWIPE, true), enterKey, field, prefs.getString(Prefs.DIGITS, "ar") ?: "ar")
         kv.shiftState = if (isLatin) shift else 0
+        kv.mirrorBack = !isLatin
     }
 
     private fun updateShiftAuto() {
@@ -610,7 +581,16 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
             list = if (layoutLang == "ar") listOf(third, p.getOrElse(0) { "" }, p.getOrElse(1) { "" })
             else listOf(p.getOrElse(1) { "" }, p.getOrElse(0) { "" }, third)
         } else {
-            val c = d.candidates(if (earlier != null) full else w, prev, 3, prev2)
+            val typedWord = if (earlier != null) full else w
+            var c = d.candidates(typedWord, prev, 3, prev2)
+            // merged languages: their suggestions are mixed in, one after another, so the best of each language shows
+            val others = mergedDicts()
+            if (others.isNotEmpty()) {
+                val extra = others.map { it.candidates(typedWord, null, 2) }
+                val mixed = ArrayList<String>()
+                for (i in 0 until 3) { c.getOrNull(i)?.let { mixed += it }; for (e in extra) e.getOrNull(i)?.let { mixed += it } }
+                c = mixed.distinctBy { it.lowercase() }.take(3)
+            }
             val original = earlier
             val emoji = kw.find(if (earlier != null) full else w).firstOrNull()
             val sc = if (earlier != null) null else correctionFor(w, prev)
@@ -642,7 +622,6 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
 
     override fun onSuggestion(index: Int, word: String) {
         if (word.isBlank()) return
-        endComposing()
         sounds.play('k')
         lastKeyAt = SystemClock.uptimeMillis(); lastSpaceTime = 0L   // the "word " it writes has its own space: the next space is not a double space
         val verbatim = word.length > 2 && word.startsWith("\"") && word.endsWith("\"")
@@ -695,7 +674,6 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
     }
 
     override fun onUndoCorrection() {
-        endComposing()
         lastDeleted?.let { commit(it); lastDeleted = null; taps.clear(); updateSuggestions(); return }
         val c = lastCorrection ?: return
         replaceBefore(c.second.length + 1, c.first)
@@ -715,15 +693,28 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
     /** A missing space inside [w] ("howare" -> "how are"), when the keyboard is allowed to correct here. */
     private fun autoCorrectOn() = !(page != 0 || noCorrect || !prefs.getBoolean(Prefs.AUTOCORRECT, true))
 
+    /**
+     * The other enabled languages written in the same script as the current one (French, Spanish and German with English), when
+     * the user chose to merge languages: their words are suggested too and are never "corrected". Empty otherwise.
+     */
+    private fun mergedDicts(): List<Dictionary> {
+        if (!prefs.getBoolean(Prefs.MERGE, false)) return emptyList()
+        val arabic = lang == "ar"
+        return langs.filter { it != lang && (it == "ar") == arabic }.map { dict(it) }
+    }
+
+    /** True when [w] is a real word of one of the merged languages. */
+    private fun knownElsewhere(w: String) = mergedDicts().any { it.knows(w) }
+
     private fun splitFor(w: String): Dictionary.SpaceSplit? {
-        if (!autoCorrectOn() || 'ـ' in w) return null
+        if (!autoCorrectOn() || 'ـ' in w || knownElsewhere(w)) return null
         return dict(lang).spaceSplit(w)
     }
 
     /** What space would turn [w] into: touch-aware first, then spelling edits. */
     private fun correctionFor(w: String, prev: String?): String? {
         // a word stretched on purpose (تـــمام) is left as typed
-        if (!autoCorrectOn() || 'ـ' in w) return null
+        if (!autoCorrectOn() || 'ـ' in w || knownElsewhere(w)) return null
         val d = dict(lang)
         if (taps.size == w.length && taps.isNotEmpty()) d.spatialCorrection(w, taps, prev)?.let { return it }
         return d.correction(w, prev)
@@ -784,7 +775,7 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
                     else { autocorrectCurrent(); commit(out); if (lastCorrection != null) lastCorrection = null }
                 } else {
                     lastCorrection = null
-                    if (composeOn() && out.length == 1 && isWordChar(out[0])) composeLetter(out) else commit(out)
+                    commit(out)
                 }
                 if (shift == 1 && isLatin) { shift = 0; rebuildLayout() }
             }
@@ -804,7 +795,7 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
                 val c = lastCorrection
                 if (c != null && textBefore(c.second.length + 1) == c.second + " ") onUndoCorrection() else { lastCorrection = null; deleteBack() }
             }
-            KT.ENTER -> { endComposing(); learnToken(); onEnter() }
+            KT.ENTER -> { learnToken(); onEnter() }
             KT.SHIFT -> { shift = if (shift == 0) 1 else 0; rebuildLayout(); return }
             // letters <-> whichever of symbols / number pad you used last
             KT.SYM -> { if (page == 0) page = lastSymPage else { lastSymPage = page; page = 0 }; kv.transition { rebuildLayout() } }
@@ -841,7 +832,6 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
     }
 
     private fun deleteWordBack() {
-        endComposing()
         val t = textBefore(64)
         val n = tailWords(t, 1).coerceAtLeast(1)
         if (trOn) { trBuf.setLength(maxOf(0, trBuf.length - n)); refreshTr() } else currentInputConnection?.deleteSurroundingText(n, 0)
@@ -863,7 +853,6 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
     }
 
     override fun onBackSelect(words: Int) {
-        endComposing()
         sounds.play('d')
         if (trOn) { selText = trBuf.toString(); selAnchor = words; return }
         val ic = currentInputConnection ?: return
@@ -891,14 +880,12 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
     override fun onSpaceSwipe(dir: Int) = switchLang(dir)
 
     override fun onCursorMove(dir: Int) {
-        endComposing()
         if (trOn) return
         lastCorrection = null
         sendDownUpKeyEvents(if (dir < 0) KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_RIGHT)
     }
 
     override fun onCursorMoveV(dir: Int) {
-        endComposing()
         if (trOn) return
         lastCorrection = null
         sendDownUpKeyEvents(if (dir < 0) KeyEvent.KEYCODE_DPAD_UP else KeyEvent.KEYCODE_DPAD_DOWN)
@@ -938,7 +925,6 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
 
     private fun switchLang(dir: Int) {
         if (langs.size < 2) return
-        endComposing()
         val i = (langs.indexOf(lang) + dir + langs.size) % langs.size
         lang = langs[i]
         prefs.edit().putString(Prefs.LANG, lang).apply()
@@ -965,7 +951,6 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
 
     /** Runs a toolbar / ⋯ panel action. */
     private fun runTool(id: String, fromPanel: Boolean) {
-        endComposing()
         sounds.play('k')
         val ic = currentInputConnection
         fun key(code: Int, meta: Int = 0) {

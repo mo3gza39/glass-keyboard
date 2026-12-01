@@ -42,6 +42,8 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
     var enterIcon = R.drawable.ic_enter; set(v) { field = v; keysDirty = true; invalidate() }
     var showPreview = true
     var showHints = true; set(v) { field = v; keysDirty = true; invalidate() }
+    /** Arabic is written right to left: the delete key's arrow points the way the text is erased (to the right). */
+    var mirrorBack = false; set(v) { if (v != field) { field = v; keysDirty = true; invalidate() } }
     /** Incognito: a gentle purple tint on the keys, letters stay fully readable. */
     var incognitoTint = false; set(v) { field = v; keysDirty = true; invalidate() }
     private val regular = Fonts.w(400)
@@ -297,7 +299,11 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
         text.color = theme.fg
         val iconSize = minOf(56f * u, k.width * 0.7f, k.height * 0.7f)
         when (k.type) {
-            KT.BACK -> drawIcon(c, R.drawable.ic_backspace, k, iconSize, theme.fg)
+            KT.BACK -> {
+                if (mirrorBack) { c.save(); c.scale(-1f, 1f, k.cx, k.y + k.height / 2) }
+                drawIcon(c, R.drawable.ic_backspace, k, iconSize, theme.fg)
+                if (mirrorBack) c.restore()
+            }
             KT.EMOJI -> drawIcon(c, R.drawable.ic_emoji, k, iconSize, theme.fg)
             KT.GLOBE -> drawIcon(c, R.drawable.ic_globe, k, iconSize, theme.fg)
             KT.ENTER -> drawIcon(c, enterIcon, k, iconSize, theme.fg)

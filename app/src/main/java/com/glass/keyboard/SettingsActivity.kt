@@ -334,7 +334,7 @@ class SettingsActivity : Activity() {
 
         section("الكتابة") {
             switchRow(L.t(this@SettingsActivity, "التصحيح التلقائي"), L.t(this@SettingsActivity, "بيصلّح الكلمة لما تدوس مسافة، وتقدر ترجّعها بزرار المسح"), Prefs.AUTOCORRECT, true)
-            switchRow(L.t(this@SettingsActivity, "كتابة الكلمة وهي لسه بتتكتب (تجريبي)"), L.t(this@SettingsActivity, "بنفس طريقة كيبوردات تانية. جرّبه لو الخط الأحمر بيظهر تحت كلامك"), Prefs.COMPOSE, false)
+            switchRow(L.t(this@SettingsActivity, "دمج اللغات في الاقتراحات"), L.t(this@SettingsActivity, "لو بتكتب بأكتر من لغة بنفس الحروف (إنجليزي وفرنسي مثلًا): كلمات اللغات التانية بتظهر في الاقتراحات وما بتتصحّحش"), Prefs.MERGE, false)
             actionRow(L.t(this@SettingsActivity, "امسح الكلمات اللي اتعلمها"), L.t(this@SettingsActivity, "الكيبورد بيتعلم الكلمات والأرقام والرموز وإنت بتكتب، إلا في وضع التخفي وخانات الباسورد"), null) {
                 Prefs.ALL_LANGS.forEach { Dictionary(this@SettingsActivity, it).clearLearned() }
                 TokenStore.clearAll(this@SettingsActivity.filesDir)

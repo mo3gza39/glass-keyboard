@@ -362,6 +362,13 @@ class Dictionary(
      * For the spell checker service (its own threads): true when [word] looks right. Only reads what is fixed once loaded
      * (the word list); the learned words are only looked up. Before the list is loaded everything looks right.
      */
+    /** True when [word] is a word of this language: in the list (any spelling variant) or one the user typed. Read-only. */
+    fun knows(word: String): Boolean {
+        if (!ready || word.isEmpty()) return false
+        if (exact.containsKey(word.lowercase()) || byNorm.containsKey(norm(word))) return true
+        return runCatching { (learned[word] ?: 0) >= 2 }.getOrDefault(false)
+    }
+
     fun looksRight(word: String): Boolean {
         if (!ready || word.isEmpty() || word.any { it.isDigit() } || word.none { it.isLetter() }) return true
         val p = norm(word)

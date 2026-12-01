@@ -54,7 +54,7 @@ fun Context.pill(text: String, t: KbTheme, on: Boolean = false, click: () -> Uni
 
 /** Emoji grid with category tabs; uses the imported emoji font when there is one. */
 @SuppressLint("ViewConstructor", "NotifyDataSetChanged")
-class EmojiPanel(ctx: Context, t: KbTheme, face: Typeface?, recent: List<String>, onEmoji: (String) -> Unit, onAbc: () -> Unit, onBack: () -> Unit) : LinearLayout(ctx) {
+class EmojiPanel(ctx: Context, t: KbTheme, face: Typeface?, recent: List<String>, onEmoji: (String) -> Unit, onAbc: () -> Unit, onBack: () -> Unit, mirrorBack: Boolean = false) : LinearLayout(ctx) {
     private sealed class Item { class H(val title: String) : Item(); class E(val e: String) : Item() }
     init {
         orientation = VERTICAL
@@ -129,7 +129,9 @@ class EmojiPanel(ctx: Context, t: KbTheme, face: Typeface?, recent: List<String>
         }
         val abc = floating(Gravity.LEFT).apply { text = "ABC"; setOnClickListener { onAbc() } }
         val back = floating(Gravity.RIGHT).apply {
-            setCompoundDrawablesRelativeWithIntrinsicBounds(null, ctx.getDrawable(R.drawable.ic_backspace)!!.mutate().apply { setTint(t.fg) }, null, null)
+            // the arrow points the way the text is erased: right for Arabic (the drawable mirrors itself in a right-to-left view)
+            layoutDirection = if (mirrorBack) LAYOUT_DIRECTION_RTL else LAYOUT_DIRECTION_LTR
+            setCompoundDrawablesRelativeWithIntrinsicBounds(null, ctx.getDrawable(R.drawable.ic_backspace)!!.mutate().apply { setTint(t.fg); isAutoMirrored = true }, null, null)
             setPadding(0, ctx.dp(10f).toInt(), 0, 0)
         }
         var repeat: Runnable? = null
