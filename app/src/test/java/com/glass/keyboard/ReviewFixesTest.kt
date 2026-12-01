@@ -230,7 +230,9 @@ class SubtypeTest {
         val subtypes = Regex("<subtype[^>]*/>", RegexOption.DOT_MATCHES_ALL).findAll(xml).map { it.value }.toList()
         assertEquals(5, subtypes.size)
         for (s in subtypes) assertTrue(s, s.contains("android:overridesImplicitlyEnabledSubtype=\"true\""))
-        assertTrue(subtypes.any { it.contains("imeSubtypeLocale=\"ar\"") })
+        // each subtype says which language it is in its extra value (the Arabic one is declared with the en_US locale on purpose)
+        for (l in listOf("ar", "en", "fr", "es", "de")) assertTrue(l, subtypes.any { it.contains("imeSubtypeExtraValue=\"lang=$l\"") })
+        assertTrue(subtypes.single { it.contains("lang=ar") }.contains("imeSubtypeLocale=\"en_US\""))
     }
 }
 
@@ -307,5 +309,12 @@ class MergedLanguagesTest {
     @Test fun theKeyboardLeavesNothingBeingComposed() {
         // every letter is committed by the keyboard itself: no unfinished composing region stays in a field when the cursor moves
         assertFalse(File("src/main/java/com/glass/keyboard/GlassIME.kt").readText().contains("setComposingText"))
+    }
+}
+
+class DirectionalToolsTest {
+    @Test fun cursorToolsAreTheOnesThatFlip() {
+        assertEquals(setOf("left", "right", "home", "end"), Tools.DIRECTIONAL)
+        assertTrue(Tools.DIRECTIONAL.all { Tools.get(it) != null })
     }
 }

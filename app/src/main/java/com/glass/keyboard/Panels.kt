@@ -266,7 +266,7 @@ private class TileGrid(ctx: Context, private val cols: Int, private val cellH: I
 }
 
 class MorePanel(ctx: Context, private val t: KbTheme, barIds: List<String>, private val onAction: (String) -> Unit,
-                private val onBarChange: (List<String>) -> Unit) : LinearLayout(ctx) {
+                private val onBarChange: (List<String>) -> Unit, private val rtlText: Boolean = false) : LinearLayout(ctx) {
     private val bar = barIds.toMutableList()
     private var editing = false
     private val grid = LinearLayout(ctx).apply { orientation = VERTICAL; layoutDirection = L.dir(context); clipChildren = false; clipToPadding = false }
@@ -382,6 +382,7 @@ class MorePanel(ctx: Context, private val t: KbTheme, barIds: List<String>, priv
         val col = LinearLayout(context).apply { orientation = VERTICAL; gravity = Gravity.CENTER }
         col.addView(android.widget.ImageView(context).apply {
             setImageDrawable(context.getDrawable(tool.icon)!!.mutate().apply { setTint(fgc) })
+            if (rtlText && tool.id in Tools.DIRECTIONAL) scaleX = -1f
         }, LayoutParams(context.dp(26f).toInt(), context.dp(26f).toInt()))
         col.addView(TextView(context).apply {
             text = L.t(context, tool.label); textSize = 11f; setTextColor(fgc); gravity = Gravity.CENTER; maxLines = 1

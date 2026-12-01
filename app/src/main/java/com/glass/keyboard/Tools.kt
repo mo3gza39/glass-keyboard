@@ -31,6 +31,8 @@ object Tools {
         Tool("toggle_sugg", R.drawable.ic_chevron, "إخفاء/إظهار شريط الاقتراحات"),
     )
     val MORE = Tool("more", R.drawable.ic_more, "المزيد")
+    /** Tools that move the cursor along the text: in right-to-left writing their arrows and effects are the other way round. */
+    val DIRECTIONAL = setOf("left", "right", "home", "end")
     val DEFAULT = listOf("settings", "clip", "translate", "incognito", "emoji", "switch")
     const val MAX = 6
     private val byId = ALL.associateBy { it.id }

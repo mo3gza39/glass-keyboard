@@ -2,16 +2,19 @@
 <input-method xmlns:android="http://schemas.android.com/apk/res/android"
     android:settingsActivity="com.glass.keyboard.SettingsActivity"
     android:supportsSwitchingToNextInputMethod="true">
-    <!-- overridesImplicitlyEnabledSubtype: all five are enabled without the user ticking them. Without it Android enabled only
-         the phone's language, the keyboard could not switch to Arabic, and the spell checker kept underlining Arabic as English. -->
-    <subtype android:label="العربية" android:imeSubtypeLocale="ar" android:imeSubtypeMode="keyboard"
+    <!-- overridesImplicitlyEnabledSubtype: all five are enabled without the user ticking them.
+         The phone's spell checker takes its language from the keyboard's current subtype. Gboard's checker (the default on many
+         phones) has no working Arabic and underlines every Arabic word red, so the Arabic subtype is declared with the locale
+         en_US: the checker then treats the text as English, where it leaves Arabic script alone. The real language is in the
+         extra value ("lang=ar"), which is what the keyboard itself reads. -->
+    <subtype android:label="العربية" android:imeSubtypeLocale="en_US" android:imeSubtypeExtraValue="lang=ar" android:imeSubtypeMode="keyboard"
         android:overridesImplicitlyEnabledSubtype="true" />
-    <subtype android:label="English" android:imeSubtypeLocale="en_US" android:imeSubtypeMode="keyboard"
+    <subtype android:label="English" android:imeSubtypeLocale="en_US" android:imeSubtypeExtraValue="lang=en" android:imeSubtypeMode="keyboard"
         android:overridesImplicitlyEnabledSubtype="true" />
-    <subtype android:label="Français" android:imeSubtypeLocale="fr" android:imeSubtypeMode="keyboard"
+    <subtype android:label="Français" android:imeSubtypeLocale="fr" android:imeSubtypeExtraValue="lang=fr" android:imeSubtypeMode="keyboard"
         android:overridesImplicitlyEnabledSubtype="true" />
-    <subtype android:label="Español" android:imeSubtypeLocale="es" android:imeSubtypeMode="keyboard"
+    <subtype android:label="Español" android:imeSubtypeLocale="es" android:imeSubtypeExtraValue="lang=es" android:imeSubtypeMode="keyboard"
         android:overridesImplicitlyEnabledSubtype="true" />
-    <subtype android:label="Deutsch" android:imeSubtypeLocale="de" android:imeSubtypeMode="keyboard"
+    <subtype android:label="Deutsch" android:imeSubtypeLocale="de" android:imeSubtypeExtraValue="lang=de" android:imeSubtypeMode="keyboard"
         android:overridesImplicitlyEnabledSubtype="true" />
 </input-method>

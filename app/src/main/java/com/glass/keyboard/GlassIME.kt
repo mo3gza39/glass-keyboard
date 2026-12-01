@@ -302,9 +302,9 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
             "gif" -> content.addView(GifPanel(this, theme, BuildConfig.GIPHY_KEY, currentWord().ifEmpty { previousWord() },
                 { sendGif(it) }, { showMode("keys") }), lp)
             "size" -> content.addView(SizePanel(this, theme, prefs, { bar.requestLayout() }, { showMode("keys") }), lp)
-            "more" -> content.addView(MorePanel(this, theme, Tools.bar(prefs), { runTool(it, fromPanel = true) }) { ids ->
+            "more" -> content.addView(MorePanel(this, theme, Tools.bar(prefs), { runTool(it, fromPanel = true) }, { ids ->
                 Tools.setBar(prefs, ids); refreshToolbar()
-            }, lp)
+            }, rtlText = !isLatin), lp)
             else -> { mode = "keys"; content.addView(kv, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)) }
         }
         // switching between the keys and a panel (emoji, clipboard, settings…) fades the new one in
@@ -509,6 +509,7 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
         kv.rows = Layouts.build(layoutLang, page, shift > 0 && isLatin, !prefs.getBoolean(Prefs.SWIPE, true), enterKey, field, prefs.getString(Prefs.DIGITS, "ar") ?: "ar")
         kv.shiftState = if (isLatin) shift else 0
         kv.mirrorBack = !isLatin
+        bar.rtlText = !isLatin
     }
 
     private fun updateShiftAuto() {
@@ -909,12 +910,12 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
             val want = layoutLang
             val enabled = imm.getEnabledInputMethodSubtypeList(imi, true)
             // enabled ones first; any of ours as a fallback (an older install may still have only the phone's language enabled)
-            val target = enabled.firstOrNull { it.locale.substringBefore('_') == want }
-                ?: (0 until imi.subtypeCount).map { imi.getSubtypeAt(it) }.firstOrNull { it.locale.substringBefore('_') == want }
-            val cur = imm.currentInputMethodSubtype?.locale
-            note = "want=$want current=$cur enabled=${enabled.joinToString("/") { it.locale }}"
+            val target = enabled.firstOrNull { Prefs.subtypeLang(it) == want }
+                ?: (0 until imi.subtypeCount).map { imi.getSubtypeAt(it) }.firstOrNull { Prefs.subtypeLang(it) == want }
+            val cur = imm.currentInputMethodSubtype?.let { Prefs.subtypeLang(it) }
+            note = "want=$want current=$cur enabled=${enabled.joinToString("/") { Prefs.subtypeLang(it) ?: "?" }}"
             if (target == null) { note += " -> no subtype for it"; return@runCatching }
-            if (cur?.substringBefore('_') == want) { note += " -> already right"; return@runCatching }
+            if (cur == want) { note += " -> already right"; return@runCatching }
             if (Build.VERSION.SDK_INT >= 28) switchInputMethod(id, target)
             else window.window?.attributes?.token?.let { @Suppress("DEPRECATION") imm.setInputMethodAndSubtype(it, id, target) }
             note += " -> switched; now=${imm.currentInputMethodSubtype?.locale}"
@@ -986,10 +987,12 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
             "copy" -> { ic?.performContextMenuAction(android.R.id.copy); if (fromPanel) showMode("keys") }
             "cut" -> { ic?.performContextMenuAction(android.R.id.cut); if (fromPanel) showMode("keys") }
             "paste" -> { ic?.performContextMenuAction(android.R.id.paste); if (fromPanel) showMode("keys") }
-            "home" -> key(KeyEvent.KEYCODE_MOVE_HOME)
-            "end" -> key(KeyEvent.KEYCODE_MOVE_END)
-            "left" -> key(KeyEvent.KEYCODE_DPAD_LEFT)
-            "right" -> key(KeyEvent.KEYCODE_DPAD_RIGHT)
+            // "back a character" / "start of the line" follow the writing direction: right to left in Arabic, so the same tool
+            // presses the key on the other side (and its arrow is drawn the other way round)
+            "home" -> key(if (isLatin) KeyEvent.KEYCODE_MOVE_HOME else KeyEvent.KEYCODE_MOVE_END)
+            "end" -> key(if (isLatin) KeyEvent.KEYCODE_MOVE_END else KeyEvent.KEYCODE_MOVE_HOME)
+            "left" -> key(if (isLatin) KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_RIGHT)
+            "right" -> key(if (isLatin) KeyEvent.KEYCODE_DPAD_RIGHT else KeyEvent.KEYCODE_DPAD_LEFT)
             "undo" -> key(KeyEvent.KEYCODE_Z, ctrl)
             "redo" -> key(KeyEvent.KEYCODE_Y, ctrl)
             "theme" -> {

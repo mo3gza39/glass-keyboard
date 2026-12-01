@@ -58,6 +58,8 @@ class BarView(ctx: Context, private val cb: Callback) : View(ctx) {
         }
     }
     var showSuggestions = true; set(v) { field = v; requestLayout(); invalidate() }
+    /** Typing a right-to-left language: the arrows of the cursor tools point the other way. */
+    var rtlText = false; set(v) { if (v != field) { field = v; invalidate() } }
     /** Space-bar trackpad on: the strip says how it works instead of showing suggestions. */
     var cursorHint = false; set(v) { if (v != field) { field = v; invalidate() } }
     /** The emoji and clipboard panels take the suggestion strip's place: only the toolbar is left. */
@@ -131,7 +133,7 @@ class BarView(ctx: Context, private val cb: Callback) : View(ctx) {
             val d = icon(tools[i].icon)
             d.setTint(mix(theme.fg, onFg, g))
             d.setBounds((cx - sz / 2).toInt(), (cy - sz / 2).toInt(), (cx + sz / 2).toInt(), (cy + sz / 2).toInt())
-            d.draw(c)
+            if (rtlText && id in Tools.DIRECTIONAL) { c.save(); c.scale(-1f, 1f, cx, cy); d.draw(c); c.restore() } else d.draw(c)
         }
         if (toolMoving) postInvalidateOnAnimation() else if (toolGlow.values.none { it > 0f && it < 1f }) toolT = 0L
         if (!stripShown) return
