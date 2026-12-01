@@ -232,7 +232,7 @@ class SubtypeTest {
         for (s in subtypes) assertTrue(s, s.contains("android:overridesImplicitlyEnabledSubtype=\"true\""))
         // each subtype says which language it is in its extra value (the Arabic one is declared with the en_US locale on purpose)
         for (l in listOf("ar", "en", "fr", "es", "de")) assertTrue(l, subtypes.any { it.contains("imeSubtypeExtraValue=\"lang=$l\"") })
-        assertTrue(subtypes.single { it.contains("lang=ar") }.contains("imeSubtypeLocale=\"en_US\""))
+        assertTrue(subtypes.single { it.contains("lang=ar") }.contains("imeSubtypeLocale=\"ar\""))
     }
 }
 

@@ -991,8 +991,8 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
             // presses the key on the other side (and its arrow is drawn the other way round)
             "home" -> key(if (isLatin) KeyEvent.KEYCODE_MOVE_HOME else KeyEvent.KEYCODE_MOVE_END)
             "end" -> key(if (isLatin) KeyEvent.KEYCODE_MOVE_END else KeyEvent.KEYCODE_MOVE_HOME)
-            "left" -> key(if (isLatin) KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_RIGHT)
-            "right" -> key(if (isLatin) KeyEvent.KEYCODE_DPAD_RIGHT else KeyEvent.KEYCODE_DPAD_LEFT)
+            "left" -> moveCursorBy(-1)    // "حرف لورا": one character towards the start of the text
+            "right" -> moveCursorBy(1)    // "حرف لقدام": one character towards the end
             "undo" -> key(KeyEvent.KEYCODE_Z, ctrl)
             "redo" -> key(KeyEvent.KEYCODE_Y, ctrl)
             "theme" -> {
@@ -1006,6 +1006,19 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
         }
         refreshToolbar()
         updateSuggestions()
+    }
+
+    /**
+     * Moves the cursor [n] characters in the order the text is written: -1 is back (towards the start), +1 forward. Done by
+     * position, not with the arrow keys, which move to the left or right on screen and so go the wrong way in Arabic.
+     */
+    private fun moveCursorBy(n: Int) {
+        val ic = currentInputConnection ?: return
+        lastCorrection = null
+        val at = liveCursor(ic)
+        if (n > 0 && ic.getTextAfterCursor(1, 0).isNullOrEmpty()) return
+        val to = (at + n).coerceAtLeast(0)
+        ic.setSelection(to, to)
     }
 
     /** Downloads the GIF, then hands it to the app as an image; apps that can't take one get the link, which chats unfold. */

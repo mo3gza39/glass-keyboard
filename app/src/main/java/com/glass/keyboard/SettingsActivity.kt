@@ -252,6 +252,13 @@ class SettingsActivity : Activity() {
                     getSystemService(android.content.ClipboardManager::class.java)?.setPrimaryClip(android.content.ClipData.newPlainText("spell", t))
                     Toast.makeText(this@SettingsActivity, L.t(this@SettingsActivity, "اتنسخ"), Toast.LENGTH_SHORT).show()
                 }
+                // typing in the try-out field below refreshes this line by itself: what the spell checker marked in YOUR text
+                tryField.addTextChangedListener(object : android.text.TextWatcher {
+                    private val refresh = Runnable { sub?.text = report() + probe }
+                    override fun beforeTextChanged(a: CharSequence?, b: Int, c: Int, d: Int) {}
+                    override fun onTextChanged(a: CharSequence?, b: Int, c: Int, d: Int) {}
+                    override fun afterTextChanged(e: android.text.Editable?) { diag.removeCallbacks(refresh); diag.postDelayed(refresh, 2500) }
+                })
                 diag.postDelayed({ sub?.text = report(); runProbe() }, 900)   // the text field asks the system for its language asynchronously
             }
             add(tryField.apply {
