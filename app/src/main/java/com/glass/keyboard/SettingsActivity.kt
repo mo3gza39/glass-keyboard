@@ -205,6 +205,29 @@ class SettingsActivity : Activity() {
                 // Asks the spell checker itself: is each word right (1) or a typo (2) when it is told the text is Arabic, English
                 // or what the text field reports. Answers come back asynchronously.
                 var probe = ""
+                var auto = ""
+                val autoWhole = EditText(this@SettingsActivity).apply { inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE; setPadding(0, 0, 0, 0); textSize = 1f; alpha = 0.02f }
+                val autoPer = EditText(this@SettingsActivity).apply { inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE; setPadding(0, 0, 0, 0); textSize = 1f; alpha = 0.02f }
+                add(autoWhole, LinearLayout.LayoutParams(dp(60), dp(6)), divider = false)
+                add(autoPer, LinearLayout.LayoutParams(dp(60), dp(6)), divider = false)
+                fun spansOf(e: EditText): String {
+                    val ed = e.text
+                    val sp = ed.getSpans(0, ed.length, android.text.style.SuggestionSpan::class.java)
+                    val kinds = ed.getSpans(0, ed.length, Any::class.java).groupBy { it.javaClass.simpleName }.filterKeys { it.contains("Spell") || it.contains("Suggestion") }.map { "${it.key}x${it.value.size}" }
+                    return (if (sp.isEmpty()) "no red-line spans" else sp.take(8).joinToString(" ") { x ->
+                        "[${ed.substring(ed.getSpanStart(x), ed.getSpanEnd(x))}: flags=${x.flags} locale=${@Suppress("DEPRECATION") x.locale}]" }) + " (" + kinds.joinToString(" ") + ")"
+                }
+                fun runAuto() {
+                    val text = "هو دا اللي هيجيب تعديلات كتيرة "
+                    autoWhole.setText(text)
+                    val ic = autoPer.onCreateInputConnection(android.view.inputmethod.EditorInfo())
+                    var i = 0
+                    fun step() {
+                        if (i < text.length) { ic?.commitText(text[i].toString(), 1); i++; autoPer.postDelayed({ step() }, 45) }
+                        else autoPer.postDelayed({ auto = " | AUTO whole text: " + spansOf(autoWhole) + " | AUTO letter by letter: " + spansOf(autoPer); sub?.text = report() + probe + auto }, 4000)
+                    }
+                    step()
+                }
                 fun runProbe() {
                     val tsm = getSystemService(android.view.textservice.TextServicesManager::class.java) ?: return
                     val fieldLoc = runCatching { android.widget.TextView::class.java.getMethod("getTextServicesLocale").invoke(tryField) as? java.util.Locale }.getOrNull()
@@ -246,12 +269,12 @@ class SettingsActivity : Activity() {
                     }, 3000)
                 }
                 diag.setOnClickListener {
-                    val t = report() + probe
+                    val t = report() + probe + auto
                     sub?.text = t
                     getSystemService(android.content.ClipboardManager::class.java)?.setPrimaryClip(android.content.ClipData.newPlainText("spell", t))
                     Toast.makeText(this@SettingsActivity, L.t(this@SettingsActivity, "اتنسخ"), Toast.LENGTH_SHORT).show()
                 }
-                diag.postDelayed({ sub?.text = report(); runProbe() }, 900)   // the text field asks the system for its language asynchronously
+                diag.postDelayed({ sub?.text = report(); runProbe(); runAuto() }, 900)   // the text field asks the system for its language asynchronously
             }
             add(tryField.apply {
                 hint = L.t(this@SettingsActivity, "جرّب الكتابة هنا"); setTextColor(fg); setHintTextColor(muted); textSize = 16f
