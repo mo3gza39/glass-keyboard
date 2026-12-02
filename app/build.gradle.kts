@@ -75,7 +75,11 @@ android {
         unitTests.isIncludeAndroidResources = true
         // Robolectric downloads Android's own library for the keyboard tests; a machine may point it at a Maven mirror
         // (robolectric.repo in local.properties). GitHub uses Maven Central as usual.
-        unitTests.all { t -> localProps.getProperty("robolectric.repo")?.let { t.systemProperty("robolectric.dependency.repo.url", it) } }
+        unitTests.all { t ->
+            localProps.getProperty("robolectric.repo")?.let { t.systemProperty("robolectric.dependency.repo.url", it) }
+            // README pictures: ./gradlew testPublicReleaseUnitTest --tests '*ScreenshotsTest*' -Pscreenshots
+            if (project.hasProperty("screenshots")) t.systemProperty("screenshots", rootProject.file("docs").path)
+        }
     }
     lint {
         // the existing warnings are recorded once in lint-baseline.xml; anything new fails the build

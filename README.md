@@ -1,16 +1,14 @@
 <div align="center">
 
-# Glass Keyboard
-
-كيبورد أندرويد: عربي · English · Français · Español · Deutsch
-
-<img src="docs/liquid.png" alt="ثيم Liquid بالليل وبالنهار" width="760">
+<img src="docs/hero.png" alt="Glass Keyboard بالعربي، الوضع الليلي والعادي" width="800">
 
 </div>
 
-| الوضع العادي | الوضع الليلي |
-|---|---|
-| <img src="docs/light-mode.jpg" alt="الوضع العادي" width="380"> | <img src="docs/night-mode.jpg" alt="الوضع الليلي" width="380"> |
+| فاتح · English | زجاجي · بالليل | Liquid · بالليل |
+|---|---|---|
+| <img src="docs/kb-light-en.png" alt="الثيم الفاتح بالإنجليزي" width="260"> | <img src="docs/kb-glass-dark-en.png" alt="الثيم الزجاجي بالليل" width="260"> | <img src="docs/kb-liquid-dark-ar.png" alt="ثيم Liquid بالليل بالعربي" width="260"> |
+
+<sub>الصور دي الكيبورد نفسه مترسوم بالكود بتاعه (مش تصميم)، والاقتراحات اللي فوق الحروف جاية من القاموس.</sub>
 
 ## المميزات
 
@@ -55,6 +53,8 @@ release.keyAlias=glass
 release.keyPassword=…
 giphy.key=…            # اختياري: من غيره زرار الـGIF ما بيظهرش
 ```
+
+**صور الـ README:** `./gradlew testPublicReleaseUnitTest --tests '*ScreenshotsTest*' -Pscreenshots` بيرسم الكيبورد بثيماته ويحفظ الصور في `docs/`.
 
 **Release جديد:** زوّد `buildNumber` في `versions.properties`، واكتب الجديد في `BUILD_NOTES.md`، وارفع على `main` (أو شغّل "Release Build" من صفحة Actions). GitHub بيشغّل الاختبارات والـ lint، وبعدين يبني ويوقّع ويرفع الـ release. محتاج الـ Secrets دي في إعدادات المستودع: `KEYSTORE_BASE64` و`KEYSTORE_PASSWORD` و`KEY_ALIAS` و`KEY_PASSWORD` و`GIPHY_API_KEY`.
 
