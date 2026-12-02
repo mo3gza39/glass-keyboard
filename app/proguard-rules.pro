@@ -18,20 +18,16 @@
 -packageobfuscationdictionary proguard-dict.txt
 
 # Strip all logging and debug metadata
--assumenosideeffects class android.util.Log { *; }
+-assumenosideeffects class android.util.Log {
+    public static int v(...);
+    public static int d(...);
+    public static int i(...);
+}
 -renamesourcefileattribute ''
 -keepattributes !SourceFile,!LineNumberTable,!LocalVariableTable,!LocalVariableTypeTable
 
-# Remove the Kotlin null-check calls that embed original parameter names as strings
--assumenosideeffects class kotlin.jvm.internal.Intrinsics {
-    public static void checkNotNullParameter(...);
-    public static void checkNotNull(...);
-    public static void checkNotNullExpressionValue(...);
-    public static void checkParameterIsNotNull(...);
-    public static void checkExpressionValueIsNotNull(...);
-    public static void throwNpe(...);
-    public static void throwUninitializedPropertyAccessException(...);
-}
+# Kotlin's null checks stay. Removing them made a release build behave differently from a debug build: a `!!` on a
+# null value passed the null on instead of failing on that line. R8 still renames everything.
 
 # ---- Entry points Android instantiates by name from the manifest (names must stay) ----
 -keep class com.glass.keyboard.GlassIME { *; }

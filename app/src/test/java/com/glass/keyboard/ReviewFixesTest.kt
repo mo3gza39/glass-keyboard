@@ -9,7 +9,7 @@ import java.io.File
 import java.nio.file.Files
 
 class LearnedFilesTest {
-    private fun open(lang: String) = File("src/public/assets/dict_$lang.txt").inputStream()
+    private fun open(lang: String) = File("src/main/assets/dict_$lang.txt").inputStream()
 
     /** A shipped pair list far bigger than what the old "top 5000 contexts" save could hold next to the user's own. */
     private fun bigSeed(): java.io.InputStream {
@@ -61,7 +61,7 @@ class LearnedFilesTest {
 }
 
 class NormTest {
-    private fun dict(lang: String) = Dictionary(lang, Files.createTempDirectory("kb").toFile()) { File("src/public/assets/dict_$lang.txt").inputStream() }
+    private fun dict(lang: String) = Dictionary(lang, Files.createTempDirectory("kb").toFile()) { File("src/main/assets/dict_$lang.txt").inputStream() }
 
     @Test fun asciiFastPathMatchesTheFullNormalization() {
         val d = dict("en")
@@ -80,7 +80,7 @@ class NormTest {
 }
 
 class IncrementalBeamTest {
-    private fun dict() = Dictionary("en", Files.createTempDirectory("kb").toFile()) { File("src/public/assets/dict_en.txt").inputStream() }.also { it.load() }
+    private fun dict() = Dictionary("en", Files.createTempDirectory("kb").toFile()) { File("src/main/assets/dict_en.txt").inputStream() }.also { it.load() }
 
     @Test fun typingLetterByLetterGivesTheSameAsDecodingAtOnce() {
         val taps = listOf(
@@ -174,7 +174,7 @@ class BottomRowOrderTest {
 }
 
 class SecondReviewTest {
-    private fun dict() = Dictionary("en", Files.createTempDirectory("kb").toFile()) { File("src/public/assets/dict_en.txt").inputStream() }.also { it.load() }
+    private fun dict() = Dictionary("en", Files.createTempDirectory("kb").toFile()) { File("src/main/assets/dict_en.txt").inputStream() }.also { it.load() }
 
     @Test fun noTwoSuggestionsReadTheSame() {
         val d = dict()
@@ -274,7 +274,7 @@ class OnlineAndSymbolsTest {
 }
 
 class SpellCheckTest {
-    private fun dict(lang: String) = Dictionary(lang, Files.createTempDirectory("kb").toFile()) { File("src/public/assets/dict_$lang.txt").inputStream() }.also { it.load() }
+    private fun dict(lang: String) = Dictionary(lang, Files.createTempDirectory("kb").toFile()) { File("src/main/assets/dict_$lang.txt").inputStream() }.also { it.load() }
 
     @Test fun egyptianArabicLooksRight() {
         val d = dict("ar")
@@ -295,7 +295,7 @@ class SpellCheckTest {
 }
 
 class MergedLanguagesTest {
-    private fun dict(lang: String) = Dictionary(lang, Files.createTempDirectory("kb").toFile()) { File("src/public/assets/dict_$lang.txt").inputStream() }.also { it.load() }
+    private fun dict(lang: String) = Dictionary(lang, Files.createTempDirectory("kb").toFile()) { File("src/main/assets/dict_$lang.txt").inputStream() }.also { it.load() }
 
     @Test fun aWordOfAnotherLanguageIsKnownThere() {
         val en = dict("en"); val fr = dict("fr")

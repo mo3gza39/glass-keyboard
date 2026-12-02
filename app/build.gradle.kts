@@ -1,6 +1,9 @@
 import java.util.Properties
 
 val versions = Properties().apply { rootProject.file("versions.properties").inputStream().use { load(it) } }
+/** local.properties is git-ignored: it holds the SDK path, the GIPHY key and the release-key settings of this machine. */
+val localProps = Properties().apply { rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) } }
+fun secret(prop: String, env: String): String? = localProps.getProperty(prop) ?: System.getenv(env)?.takeIf { it.isNotEmpty() }
 
 plugins {
     id("com.android.application")
@@ -16,34 +19,40 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "1"
-        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
-        // GIF search key: from local.properties (git-ignored) or the GIPHY_API_KEY environment variable; never committed.
-        val localProps = Properties().apply { rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) } }
-        val giphyKey = localProps.getProperty("giphy.key") ?: System.getenv("GIPHY_API_KEY") ?: ""
-        buildConfigField("String", "GIPHY_KEY", "\"$giphyKey\"")
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
+        // GIF search key: local.properties (giphy.key) or the GIPHY_API_KEY secret on GitHub; never in git.
+        buildConfigField("String", "GIPHY_KEY", "\"${secret("giphy.key", "GIPHY_API_KEY") ?: ""}\"")
     }
+    // The release key is never in git. Locally it comes from local.properties (release.storeFile, release.storePassword,
+    // release.keyAlias, release.keyPassword); on GitHub from the KEYSTORE_* secrets. Without it a release build is left
+    // unsigned and the workflow stops, instead of signing with some other key that could not update the installed app.
+    val releaseStore = secret("release.storeFile", "KEYSTORE_PATH")
     signingConfigs {
-        // One fixed key so every build (local or GitHub) installs over the previous one.
-        create("glass") {
-            storeFile = file("glass.keystore")
-            storePassword = "android"
-            keyAlias = "androiddebugkey"
-            keyPassword = "android"
+        if (releaseStore != null) create("release") {
+            storeFile = file(releaseStore)
+            storePassword = secret("release.storePassword", "KEYSTORE_PASSWORD")
+            keyAlias = secret("release.keyAlias", "KEY_ALIAS")
+            keyPassword = secret("release.keyPassword", "KEY_PASSWORD")
         }
     }
     // Two editions of the same keyboard; they install side by side.
     flavorDimensions += "edition"
     productFlavors {
+        // V: the owner's own edition. Its SwiftKey word lists live in app/src/v2/assets, which is git-ignored; it is never published.
         create("v2") {
             dimension = "edition"
             versionCode = versions.getProperty("v2Code").toInt()
             versionName = versions.getProperty("v2Name")
+            // the GIF key can be typed into the app once (kept encrypted on the phone)
+            buildConfigField("boolean", "USER_GIPHY_KEY", "true")
         }
+        // Build: the edition for users, published on GitHub. Public word lists only.
         create("public") {
             dimension = "edition"
             applicationIdSuffix = ".build"
             versionCode = versions.getProperty("buildNumber").toInt()
             versionName = "Build " + versions.getProperty("buildNumber")
+            buildConfigField("boolean", "USER_GIPHY_KEY", "false")
         }
     }
     buildTypes {
@@ -52,7 +61,7 @@ android {
             isShrinkResources = true
             isDebuggable = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            signingConfig = signingConfigs.getByName("glass")
+            signingConfig = signingConfigs.findByName("release")
         }
     }
     androidResources { noCompress += listOf("txt", "json") }
@@ -61,12 +70,24 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
+    testOptions { unitTests.isIncludeAndroidResources = true }
+    lint {
+        // the existing warnings are recorded once in lint-baseline.xml; anything new fails the build
+        baseline = file("lint-baseline.xml")
+        abortOnError = true
+        checkReleaseBuilds = false
+    }
 }
 dependencies {
+    implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.recyclerview:recyclerview:1.3.2")
     implementation("com.google.mlkit:translate:17.0.3")
     // styles for the autofill service's inline suggestions (passwords, cards, addresses) shown in the keyboard
     implementation("androidx.autofill:autofill:1.1.0")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")
+    testImplementation("org.robolectric:robolectric:4.14.1")
+    testImplementation("androidx.test:core:1.6.1")
+    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.8.1")
 }

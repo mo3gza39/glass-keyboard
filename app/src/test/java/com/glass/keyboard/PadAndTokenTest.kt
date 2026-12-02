@@ -83,7 +83,7 @@ class TokenStoreTest {
 
 class TrigramTest {
     @Test fun twoWordContextBeatsOne() {
-        val d = Dictionary("en", Files.createTempDirectory("kb").toFile()) { File("src/public/assets/dict_en.txt").inputStream() }.also { it.load() }
+        val d = Dictionary("en", Files.createTempDirectory("kb").toFile()) { File("src/main/assets/dict_en.txt").inputStream() }.also { it.load() }
         repeat(3) { d.learn("there", "you", 1, "see") }
         d.learn("later", "you", 1, "call")
         assertEquals("later", d.predictions("you", 1, "call").first())
@@ -92,7 +92,7 @@ class TrigramTest {
     }
 
     @Test fun habitsBecomeOnePhrase() {
-        val d = Dictionary("ar", Files.createTempDirectory("kb").toFile()) { File("src/public/assets/dict_ar.txt").inputStream() }.also { it.load() }
+        val d = Dictionary("ar", Files.createTempDirectory("kb").toFile()) { File("src/main/assets/dict_ar.txt").inputStream() }.also { it.load() }
         repeat(4) { d.learn("شاء", "ان"); d.learn("الله", "شاء") }
         assertEquals("شاء الله", d.extend("شاء"))
         d.learn("غريبة", "شاء")   // a rare follower does not break the habit... and a weak habit stays a single word
@@ -103,7 +103,7 @@ class TrigramTest {
 
 class PredictionTest {
     private fun dict(lang: String, seed: String? = null) = Dictionary(lang, Files.createTempDirectory("kb").toFile(),
-        { seed?.byteInputStream() }) { File("src/public/assets/dict_$lang.txt").inputStream() }.also { it.load() }
+        { seed?.byteInputStream() }) { File("src/main/assets/dict_$lang.txt").inputStream() }.also { it.load() }
 
     @Test fun completionsSeeTheWholeWordList() {
         // "ا" matches ~30k Arabic words; the best ones must come from all of them, not from the first alphabetical slice
@@ -228,7 +228,7 @@ class TranslationTest {
 
 class SpaceSplitTest {
     private fun dict(lang: String) = Dictionary(lang, Files.createTempDirectory("kb").toFile(),
-        { File("src/main/assets/seed_$lang.tsv").inputStream() }) { File("src/public/assets/dict_$lang.txt").inputStream() }.also { it.load() }
+        { File("src/main/assets/seed_$lang.tsv").inputStream() }) { File("src/main/assets/dict_$lang.txt").inputStream() }.also { it.load() }
 
     @Test fun english() {
         val d = dict("en")

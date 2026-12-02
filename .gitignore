@@ -8,3 +8,10 @@ dist/
 *.iml
 .DS_Store
 .kotlin/
+
+# Personal edition (V): its SwiftKey word lists stay on the owner's machine, never in git
+app/src/v2/assets/
+# Signing keys and their passwords never go in git
+*.jks
+*.keystore
+signing.properties
