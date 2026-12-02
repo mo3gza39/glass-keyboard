@@ -1182,7 +1182,9 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
             prefs.edit().putString(Prefs.TR_TO, trTo).apply()
             buildTrBar(); refreshTr()
         }, { sendTranslation() }, { at -> trEd.setCursor(at); refreshTrCaret() }, { runTool("translate", fromPanel = false) })   // ✕ closes translation, like the toolbar button
-        trBar!!.langs.text = "${Prefs.LANG_AR_NAMES[lang]}  ←  ${Prefs.LANG_AR_NAMES[trTo]} ▾"
+        // each language sits over its own box, written in its own language (English, Español…); the target carries the ▾ because tapping it changes the language
+        trBar!!.srcLang.text = Prefs.LANG_NAMES[lang]
+        trBar!!.dstLang.text = "${Prefs.LANG_NAMES[trTo]} ▾"
         trHolder.addView(trBar)
     }
 
@@ -1201,8 +1203,8 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
         if (text == trLast && b.dst.text.isNotEmpty()) return   // only the cursor moved: nothing new to translate
         trLast = text
         val seq = ++trSeq
-        if (text.isEmpty()) { b.dst.text = ""; b.status.text = ""; return }
-        b.status.text = L.t(this, "بيترجم…")
+        if (text.isEmpty()) { b.dst.text = ""; b.status.text = ""; b.status.visibility = android.view.View.GONE; return }
+        b.status.text = L.t(this, "بيترجم…"); b.status.visibility = android.view.View.VISIBLE
         main.postDelayed({
             if (seq != trSeq) return@postDelayed
             // online only when learning is allowed: incognito never sends what you type anywhere
@@ -1215,6 +1217,7 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
                     needsModel -> L.t(this, "محتاج نت أول مرة علشان ينزّل اللغة")
                     else -> L.t(this, "الترجمة مش شغالة دلوقتي")
                 }
+                b.status.visibility = if (b.status.text.isNullOrEmpty()) android.view.View.GONE else android.view.View.VISIBLE
             }
         }, 300)
     }

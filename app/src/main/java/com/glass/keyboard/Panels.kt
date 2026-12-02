@@ -451,22 +451,29 @@ class MorePanel(ctx: Context, private val t: KbTheme, barIds: List<String>, priv
 @SuppressLint("ViewConstructor")
 class TranslateBar(ctx: Context, val t: KbTheme, onTarget: () -> Unit, onSend: () -> Unit,
                    onSrcTap: (Int) -> Unit, onClose: () -> Unit) : LinearLayout(ctx) {
-    val langs: TextView; val status: TextView; val src: CaretText; val dst: TextView
+    /** Source language label (over the src box) and target label (over the dst box, taps to change). */
+    val srcLang: TextView; val dstLang: TextView; val status: TextView; val src: CaretText; val dst: TextView
     init {
         orientation = VERTICAL; layoutDirection = L.dir(context)
         background = roundBg(t.bar, 0f)
         val pad = ctx.dp(8f).toInt(); setPadding(pad, pad / 2, pad, pad)
+        // the ✕ sits over the ✓ column, so the two language names are free to centre over their own boxes
         val top = LinearLayout(ctx).apply { orientation = HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        langs = ctx.pill("", t) { onTarget() }.apply { textSize = 13f; setPadding(pad * 3 / 2, pad / 3, pad * 3 / 2, pad / 3) }
-        top.addView(langs)
-        status = TextView(ctx).apply { textSize = 11f; setTextColor(t.hint); setPadding(pad, 0, pad, 0) }
-        top.addView(status, LayoutParams(0, WRAP, 1f))
-        // closes the translation box
+        fun label() = TextView(ctx).apply { textSize = 14f; setTextColor(t.fg); typeface = Fonts.w(700); gravity = Gravity.CENTER; maxLines = 1 }
+        srcLang = label()
+        dstLang = label().apply { setOnClickListener { onTarget() } }   // ▾ : taps to pick the target language
+        // the arrow points the way of translation (source → target), the right way round for the writing direction
+        val arrow = TextView(ctx).apply { text = if (L.isRtl(context)) "←" else "→"; textSize = 15f; setTextColor(t.hint); gravity = Gravity.CENTER; setPadding(pad / 2, 0, pad / 2, 0) }
+        top.addView(srcLang, LayoutParams(0, WRAP, 1f))
+        top.addView(arrow)
+        top.addView(dstLang, LayoutParams(0, WRAP, 1f))
         top.addView(TextView(ctx).apply {
-            text = "✕"; textSize = 14f; setTextColor(t.hint); gravity = Gravity.CENTER
-            setPadding(pad * 3 / 2, pad / 3, pad * 3 / 2, pad / 3); setOnClickListener { onClose() }
-        })
+            text = "✕"; textSize = 15f; setTextColor(t.hint); gravity = Gravity.CENTER; setOnClickListener { onClose() }
+        }, LayoutParams(ctx.dp(46f).toInt(), WRAP))
         addView(top)
+        // a thin status line ("translating…"), centred, that collapses when there is nothing to say
+        status = TextView(ctx).apply { textSize = 11f; setTextColor(t.hint); gravity = Gravity.CENTER; visibility = View.GONE }
+        addView(status, LayoutParams(MATCH, WRAP).apply { topMargin = pad / 4 })
         val boxes = LinearLayout(ctx).apply { orientation = HORIZONTAL; setPadding(0, pad / 2, 0, 0) }
         fun TextView.boxStyle() = apply {
             textSize = 15f; setTextColor(t.fg); minHeight = ctx.dp(38f).toInt(); maxLines = 3; gravity = Gravity.CENTER_VERTICAL
