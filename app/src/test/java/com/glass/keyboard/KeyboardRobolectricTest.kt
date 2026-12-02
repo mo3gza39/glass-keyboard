@@ -1,0 +1,138 @@
+package com.glass.keyboard
+
+import android.content.Context
+import android.text.InputType
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputConnection
+import android.widget.EditText
+import androidx.test.core.app.ApplicationProvider
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import android.os.Looper
+
+/**
+ * The real keyboard service typing into a real text field: keys go in, and what the field holds afterwards is checked.
+ * (Robolectric runs Android's own code on the computer, so no phone is needed.)
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class KeyboardRobolectricTest {
+    private lateinit var ctx: Context
+    private lateinit var ime: GlassIME
+    private lateinit var field: EditText
+
+    @Before fun setUp() {
+        ctx = ApplicationProvider.getApplicationContext()
+        Prefs.of(ctx).edit().clear().putString(Prefs.LANG, "en").putString(Prefs.SOUND, "off").commit()
+        ime = Robolectric.buildService(GlassIME::class.java).create().get()
+        ime.onCreateInputView()
+    }
+
+    /** Points the keyboard at a new field of [inputType], the way Android does when a field gets the focus. */
+    private fun focus(inputType: Int = InputType.TYPE_CLASS_TEXT) {
+        field = EditText(ctx).apply { this.inputType = inputType }
+        val info = EditorInfo()
+        val ic: InputConnection = field.onCreateInputConnection(info)
+        info.inputType = inputType
+        // the service keeps the started connection and field info in these fields (what bindInput/startInput fill in)
+        setField("mStartedInputConnection", ic)
+        setField("mInputEditorInfo", info)
+        setField("mInputStarted", true)
+        ime.onStartInputView(info, false)
+        idle()
+    }
+
+    private fun setField(name: String, value: Any) {
+        val f = android.inputmethodservice.InputMethodService::class.java.getDeclaredField(name)
+        f.isAccessible = true; f.set(ime, value)
+    }
+
+    private fun idle() = shadowOf(Looper.getMainLooper()).idle()
+
+    /** Waits until the dictionary for [lang] has loaded (it loads in the background). */
+    private fun dictReady(lang: String) {
+        val d = Lexicon.get(ctx, lang)
+        val t0 = System.currentTimeMillis()
+        while (!d.ready && System.currentTimeMillis() - t0 < 20_000) { Thread.sleep(50); idle() }
+        Thread.sleep(200); idle()
+        assertTrue("dictionary $lang did not load", d.ready)
+    }
+
+    private fun type(s: String) {
+        for (c in s) {
+            val k = if (c == ' ') Key(KT.SPACE, " ", out = " ") else Key(KT.CHAR, c.toString())
+            ime.onKey(k); idle()
+        }
+    }
+
+    private fun text() = field.text.toString()
+
+    private fun learnedTokens(): Set<String> {
+        val f = GlassIME::class.java.getDeclaredField("tokens").apply { isAccessible = true }
+        val t = f.get(ime) as TokenStore
+        return listOf("41", "12", "99").flatMap { t.matches(it, 10) }.toSet()
+    }
+
+    @Test fun aTypoIsCorrectedWhenSpaceIsPressed() {
+        dictReady("en")
+        focus()
+        type("teh ")
+        assertEquals("the ", text())
+    }
+
+    @Test fun aWordTypedRightStaysAsTyped() {
+        dictReady("en")
+        focus()
+        type("hello ")
+        assertEquals("hello ", text())
+    }
+
+    @Test fun numberFieldsTeachTheKeyboardNothing() {
+        focus(InputType.TYPE_CLASS_NUMBER)
+        type("12345678 ")
+        ime.onFinishInputView(true); idle()
+        assertFalse(learnedTokens().any { it.startsWith("12345678") })
+    }
+
+    @Test fun cardNumbersAreNotLearnedInAChatEither() {
+        focus()
+        type("4111111111111111 ")
+        ime.onFinishInputView(true); idle()
+        assertFalse(learnedTokens().contains("4111111111111111"))
+    }
+
+    @Test fun otherNumbersInAChatAreLearned() {
+        focus()
+        type("99887766 ")
+        ime.onFinishInputView(true); idle()
+        assertTrue(learnedTokens().contains("99887766"))
+    }
+
+    @Test fun withTheTranslationBoxOpenTheKeysDoNotReachTheField() {
+        focus()
+        ime.runTool("translate", fromPanel = false); idle()
+        type("hi")
+        assertEquals("", text())
+        assertEquals("hi", ime.tr.ed.toString())
+        ime.runTool("translate", fromPanel = false); idle()   // closed again: typing goes to the field
+        type("ok")
+        assertEquals("ok", text())
+    }
+
+    @Test fun numberFieldsGetWesternDigits() {
+        Prefs.of(ctx).edit().putString(Prefs.DIGITS, "ar").commit()
+        focus(InputType.TYPE_CLASS_PHONE)
+        val kv = GlassIME::class.java.getDeclaredField("kv").apply { isAccessible = true }.get(ime) as KeyboardView
+        val digits = kv.rows.flatMap { it.keys }.filter { it.type == KT.CHAR && it.label.length == 1 && it.label[0].isDigit() }.map { it.label[0] }
+        assertTrue(digits.isNotEmpty())
+        assertTrue("digits: $digits", digits.all { it in '0'..'9' })
+    }
+}
