@@ -197,6 +197,23 @@ class ClipPanel(ctx: Context, t: KbTheme, store: ClipStore, onPick: (String) -> 
                 row.setOnLongClickListener { store.togglePin(c); rebuild(); true }
                 list.addView(row, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = pad / 2 })
             }
+            // at the end of the list: clear everything that is not pinned (a second tap confirms)
+            if (items.any { !it.pinned }) {
+                var armed = false
+                val clear = TextView(ctx).apply {
+                    text = L.t(context, "مسح الكل (ما عدا المثبّت)"); textSize = 14f; gravity = Gravity.CENTER; typeface = Fonts.w(600)
+                    setTextColor(t.fg); background = glassBg(t, ctx.dp(12f), ctx.dp(1f).toInt())
+                    setPadding(pad, pad, pad, pad)
+                }
+                clear.setOnClickListener {
+                    if (!armed) {
+                        armed = true
+                        clear.text = L.t(context, "اضغط تاني للتأكيد"); clear.setTextColor(0xFFE5484D.toInt())
+                        clear.postDelayed({ if (clear.isAttachedToWindow && armed) { armed = false; clear.text = L.t(context, "مسح الكل (ما عدا المثبّت)"); clear.setTextColor(t.fg) } }, 3000)
+                    } else { store.clearUnpinned(); rebuild() }
+                }
+                list.addView(clear, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = pad / 2; bottomMargin = pad })
+            }
         }
         rebuild()
     }

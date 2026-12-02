@@ -91,6 +91,13 @@ class ClipStore(ctx: Context) {
     }
 
     fun remove(c: Clip) { items.remove(c); save() }
+
+    /** Removes everything that is not pinned. Returns how many were removed. */
+    fun clearUnpinned(): Int {
+        val n = items.count { !it.pinned }
+        if (n > 0) { items.removeAll { !it.pinned }; save() }
+        return n
+    }
     fun togglePin(c: Clip) { c.pinned = !c.pinned; save() }
 
     fun sorted(): List<Clip> = items.filter { it.pinned } + items.filter { !it.pinned }
