@@ -148,26 +148,25 @@ class SettingsActivity : Activity() {
                 startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
             }
             actionRow(L.t(this@SettingsActivity, "اختاره ككيبورد أساسي"), null, if (current) "✓" else "⚠️") { imm.showInputMethodPicker() }
-            // The red underlines on Arabic come from the phone's spell checker: it checks every text field in the phone's only
-            // system language (English), whatever the keyboard says (found with the diagnostic that used to be on this page).
-            // The keyboard brings its own checker, which leaves Arabic alone: this row shows whether it is the chosen one.
-            val ours = SpellSetup.isOurs(this@SettingsActivity)
-            actionRow(L.t(this@SettingsActivity, "مدقق الإملاء"),
-                if (ours) L.t(this@SettingsActivity, "مدقق الكيبورد شغال: مفيش خط أحمر تحت العربي")
-                else L.t(this@SettingsActivity, "مدقق الموبايل بيحط خط أحمر تحت العربي. اضغط، ادخل المدقق الإملائي، واختار Glass Keyboard"),
-                if (ours) "✓" else "⚠️") {
-                runCatching { startActivity(Intent("android.settings.SPELL_CHECKER_SETTINGS")) }
-                    .onFailure { startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)) }
-            }
-            if (!ours && !SpellSetup.canWrite(this@SettingsActivity)) actionRow(L.t(this@SettingsActivity, "اختيار المدقق تلقائيًا (أمر واحد)"),
-                L.t(this@SettingsActivity, "من الكمبيوتر، مرة واحدة، والموبايل موصّل: الأمر ده بيخلي الكيبورد يختار مدققه بنفسه. اضغط عشان تنسخه") + "\n" + SpellSetup.ADB_COMMAND, null) {
-                getSystemService(android.content.ClipboardManager::class.java)?.setPrimaryClip(android.content.ClipData.newPlainText("adb", SpellSetup.ADB_COMMAND))
-                Toast.makeText(this@SettingsActivity, L.t(this@SettingsActivity, "اتنسخ"), Toast.LENGTH_SHORT).show()
-            }
-            else if (!ours) actionRow(L.t(this@SettingsActivity, "اختار مدقق الكيبورد دلوقتي"), L.t(this@SettingsActivity, "الصلاحية متاحة: بيختاره الكيبورد من غير ما تدخل الإعدادات"), null) {
-                val ok = SpellSetup.select(this@SettingsActivity)
-                Toast.makeText(this@SettingsActivity, L.t(this@SettingsActivity, if (ok) "اتختار" else "ما اتغيرش"), Toast.LENGTH_SHORT).show()
-                build()
+            // The red underlines on Arabic came from the phone's spell checker, which checks every text field in the phone's only
+            // system language (English). The keyboard brings its own checker, which leaves Arabic alone. Nothing is shown here
+            // while it is the chosen one; the rows come back if it is not (a new phone, a reset).
+            if (!SpellSetup.isOurs(this@SettingsActivity)) {
+                actionRow(L.t(this@SettingsActivity, "مدقق الإملاء"),
+                    L.t(this@SettingsActivity, "مدقق الموبايل بيحط خط أحمر تحت العربي. اضغط، ادخل المدقق الإملائي، واختار Glass Keyboard"), "⚠️") {
+                    runCatching { startActivity(Intent("android.settings.SPELL_CHECKER_SETTINGS")) }
+                        .onFailure { startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)) }
+                }
+                if (!SpellSetup.canWrite(this@SettingsActivity)) actionRow(L.t(this@SettingsActivity, "اختيار المدقق تلقائيًا (أمر واحد)"),
+                    L.t(this@SettingsActivity, "من الكمبيوتر، مرة واحدة، والموبايل موصّل: الأمر ده بيخلي الكيبورد يختار مدققه بنفسه. اضغط عشان تنسخه") + "\n" + SpellSetup.ADB_COMMAND, null) {
+                    getSystemService(android.content.ClipboardManager::class.java)?.setPrimaryClip(android.content.ClipData.newPlainText("adb", SpellSetup.ADB_COMMAND))
+                    Toast.makeText(this@SettingsActivity, L.t(this@SettingsActivity, "اتنسخ"), Toast.LENGTH_SHORT).show()
+                }
+                else actionRow(L.t(this@SettingsActivity, "اختار مدقق الكيبورد دلوقتي"), L.t(this@SettingsActivity, "الصلاحية متاحة: بيختاره الكيبورد من غير ما تدخل الإعدادات"), null) {
+                    val ok = SpellSetup.select(this@SettingsActivity)
+                    Toast.makeText(this@SettingsActivity, L.t(this@SettingsActivity, if (ok) "اتختار" else "ما اتغيرش"), Toast.LENGTH_SHORT).show()
+                    build()
+                }
             }
             add(EditText(this@SettingsActivity).apply {
                 hint = L.t(this@SettingsActivity, "جرّب الكتابة هنا"); setTextColor(fg); setHintTextColor(muted); textSize = 16f
