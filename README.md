@@ -34,30 +34,42 @@
 
 ## التنزيل
 
-آخر نسخة في صفحة [Releases](../../releases) باسم **Build** (Build 1، Build 2، …). أول مرة بعد Build 1: امسح أي نسخة قديمة من الكيبورد الأول، لأن مفتاح التوقيع اتغير.
+نزّل آخر نسخة **Build** من صفحة [Releases](../../releases)، وثبّتها، وبعدين:
 
-## البناء
+1. فعّل الكيبورد: إعدادات الموبايل ← النظام ← لوحة المفاتيح ← Glass Keyboard Build.
+2. اختاره ككيبورد أساسي (أو افتح التطبيق وهو هيوديك للخطوتين دول).
+3. مرة واحدة بس: لو كان عندك نسخة قبل Build 1، امسحها الأول لأن مفتاح التوقيع اتغير.
+
+<details>
+<summary><b>للمطورين: البناء والإصدار</b></summary>
 
 محتاج JDK 17 و Android SDK (platform 35).
 
 ```
-./gradlew assemblePublicRelease
+./gradlew assemblePublicRelease      # الـ APK في app/build/outputs/apk/public/release/
+./gradlew testPublicReleaseUnitTest lintPublicRelease
 ```
 
-الـ APK بيطلع في `app/build/outputs/apk/public/release/`. علشان يطلع متوقّع، حط في `local.properties` (مش بيترفع على git):
+علشان الـ APK يطلع متوقّع، اكتب في `local.properties` (الملف ده مش بيترفع على git):
 
 ```
 release.storeFile=/path/to/glass-release.jks
 release.storePassword=…
 release.keyAlias=glass
 release.keyPassword=…
-giphy.key=…            # اختياري: من غيره زرار الـGIF ما بيظهرش
+giphy.key=…    # اختياري: من غيره زرار الـGIF ما بيظهرش
 ```
 
-**صور الـ README:** `./gradlew testPublicReleaseUnitTest --tests '*ScreenshotsTest*' -Pscreenshots` بيرسم الكيبورد بثيماته ويحفظ الصور في `docs/`.
+**إصدار جديد:** زوّد `buildNumber` في `versions.properties`، واكتب الجديد في `BUILD_NOTES.md`، وارفع على `main`. GitHub بيشغّل الاختبارات والـ lint، وبعدين يبني ويوقّع وينشر الإصدار. الـ Secrets المطلوبة: `KEYSTORE_BASE64` و`KEYSTORE_PASSWORD` و`KEY_ALIAS` و`KEY_PASSWORD` و`GIPHY_API_KEY`.
 
-**Release جديد:** زوّد `buildNumber` في `versions.properties`، واكتب الجديد في `BUILD_NOTES.md`، وارفع على `main` (أو شغّل "Release Build" من صفحة Actions). GitHub بيشغّل الاختبارات والـ lint، وبعدين يبني ويوقّع ويرفع الـ release. محتاج الـ Secrets دي في إعدادات المستودع: `KEYSTORE_BASE64` و`KEYSTORE_PASSWORD` و`KEY_ALIAS` و`KEY_PASSWORD` و`GIPHY_API_KEY`.
+**صور الـ README:** `./gradlew testPublicReleaseUnitTest --tests '*ScreenshotsTest*' -Pscreenshots` بيرسم الكيبورد بثيماته في `docs/`.
+
+</details>
 
 ---
 
-<div align="center">Created by saeed</div>
+<div align="center">
+
+صنعه **سعيد** · Created by Saeed
+
+</div>

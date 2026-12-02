@@ -91,7 +91,7 @@ class BarView(ctx: Context, private val cb: Callback) : View(ctx) {
     private val r = RectF()
     private var downX = 0f; private var downY = 0f
 
-    // Long press on a toolbar button: its name shows in a small bubble under it for a second, and the tap is not run.
+    // Long press on a toolbar button: its name shows in a small bubble above it for a second, and the tap is not run.
     private var labelShown = false
     private var labelPopup: android.widget.PopupWindow? = null
     private val slop = android.view.ViewConfiguration.get(ctx).scaledTouchSlop
@@ -114,7 +114,8 @@ class BarView(ctx: Context, private val cb: Callback) : View(ctx) {
         val slot = width / tools.size.toFloat()
         val at = IntArray(2); getLocationInWindow(at)
         val x = (at[0] + slot * i + slot / 2 - tv.measuredWidth / 2f).toInt().coerceIn(at[0] + 4, at[0] + width - tv.measuredWidth - 4)
-        val y = (at[1] + TOOL_H * u).toInt()
+        // above the button, over the app: the bubble is its own small window, so it may sit outside the keyboard's window
+        val y = (at[1] + 6 * u - tv.measuredHeight - 8 * resources.displayMetrics.density).toInt()
         labelPopup?.dismiss()
         labelPopup = android.widget.PopupWindow(tv, tv.measuredWidth, tv.measuredHeight).apply {
             isTouchable = false; isClippingEnabled = false
