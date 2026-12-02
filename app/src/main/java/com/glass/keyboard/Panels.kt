@@ -164,7 +164,7 @@ class EmojiPanel(ctx: Context, t: KbTheme, face: Typeface?, recent: List<String>
 
 /** Clipboard history list. */
 @SuppressLint("ViewConstructor")
-class ClipPanel(ctx: Context, t: KbTheme, store: ClipStore, onPick: (String) -> Unit) : ScrollView(ctx) {
+class ClipPanel(ctx: Context, t: KbTheme, store: ClipStore, onPick: (String) -> Unit, onSections: () -> Unit) : ScrollView(ctx) {
     private val list = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; layoutDirection = L.dir(context) }
     init {
         addView(list, LayoutParams(MATCH, WRAP))
@@ -179,14 +179,17 @@ class ClipPanel(ctx: Context, t: KbTheme, store: ClipStore, onPick: (String) -> 
             tabs += "all" to L.t(context, "الكل")
             if (store.filtered("pinned").isNotEmpty()) tabs += "pinned" to "📌 " + L.t(context, "المثبّت")
             for ((k, label) in ClipTabs.kinds(context)) if (store.filtered(k).isNotEmpty()) tabs += k to label
-            store.cats().forEach { c -> if (store.filtered("cat:$c").isNotEmpty()) tabs += "cat:$c" to "📁 $c" }
             if (tabs.none { it.first == tab }) tab = "all"
             if (tabs.size > 1) {
                 val row = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; layoutDirection = L.dir(context) }
                 tabs.forEach { (id, label) -> row.addView(ctx.pill(label, t, id == tab) { tab = id; rebuild() }, LinearLayout.LayoutParams(WRAP, WRAP).apply { marginEnd = pad / 3 }) }
                 list.addView(HorizontalScrollView(ctx).apply { isHorizontalScrollBarEnabled = false; addView(row) }, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = pad / 2 })
             }
-            list.addView(TextView(ctx).apply { text = L.t(context, "اضغط مطوّل علشان تثبّت · الأقسام من الإعدادات"); textSize = 11f; setTextColor(t.hint); setPadding(4, 0, 4, pad / 2) })
+            // your sections live in the settings' clipboard page: the hint opens it
+            list.addView(TextView(ctx).apply {
+                text = L.t(context, "اضغط مطوّل علشان تثبّت") + "  ·  📁 " + L.t(context, "أقسامك جوه الإعدادات ←")
+                textSize = 11f; setTextColor(t.hint); setPadding(4, 0, 4, pad / 2); setOnClickListener { onSections() }
+            })
             val items = store.filtered(tab)
             if (items.isEmpty()) list.addView(TextView(ctx).apply {
                 text = L.t(context, "انسخ أي نص وهيظهر هنا"); textSize = 15f; setTextColor(t.hint); gravity = Gravity.CENTER; setPadding(0, pad * 4, 0, 0)

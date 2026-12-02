@@ -307,7 +307,7 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
         when (m) {
             "emoji" -> content.addView(EmojiPanel(this, theme, Glass.emojiTypeface(this), recentEmoji(),
                 { e -> commit(e); pushRecent(e) }, { showMode("keys") }, { deleteBack() }, mirrorBack = !isLatin), lp)
-            "clip" -> content.addView(ClipPanel(this, theme, clips) { t -> commit(t); showMode("keys") }, lp)
+            "clip" -> content.addView(ClipPanel(this, theme, clips, { t -> commit(t); showMode("keys") }, { openSettings("الحافظة") }), lp)
             "qs" -> content.addView(QuickSettingsPanel(this, theme, {
                 applyTheme(); rebuildLayout(); showMode("qs"); sounds.play('k')
             }, { openSettings() }), lp)
@@ -1156,8 +1156,10 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
         }.getOrDefault(false)
     }
 
-    private fun openSettings() {
-        startActivity(Intent(this, SettingsActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    /** Opens the settings, on [page] if given (a page title, as in the settings' list). */
+    private fun openSettings(page: String? = null) {
+        startActivity(Intent(this, SettingsActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            .apply { if (page != null) putExtra(SettingsActivity.EXTRA_PAGE, page) })
         requestHideSelf(0)
     }
 

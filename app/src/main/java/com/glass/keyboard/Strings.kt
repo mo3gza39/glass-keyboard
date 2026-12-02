@@ -322,5 +322,7 @@ object L {
         "مفيش حاجة هنا لسه" to arrayOf("Nothing here yet", "Rien ici pour l'instant", "Aún no hay nada", "Noch nichts hier"),
         "شغّال" to arrayOf("Active", "Actif", "Activo", "Aktiv"),
         "مش مفعّل" to arrayOf("Not enabled", "Non activé", "No activado", "Nicht aktiviert"),
+        "اضغط مطوّل علشان تثبّت" to arrayOf("Long press to pin", "Appui long pour épingler", "Mantén pulsado para fijar", "Lange drücken zum Anheften"),
+        "أقسامك جوه الإعدادات ←" to arrayOf("Your sections are in the settings →", "Vos sections sont dans les réglages →", "Tus secciones están en los ajustes →", "Deine Bereiche sind in den Einstellungen →"),
     )
 }

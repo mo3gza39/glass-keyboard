@@ -31,7 +31,9 @@ import android.widget.Toast
 class SettingsActivity : Activity() {
     private val prefs by lazy { Prefs.of(this) }
     private lateinit var col: LinearLayout
-    private var scrollY = 0
+    /** Where each page was scrolled to ("" = the main page), so going back lands where you left it. */
+    private val scrollPos = HashMap<String, Int>()
+    private var builtFor: String? = null
     private var scroll: ScrollView? = null
     private var dark = false
     /** null = the main page (list of headings); otherwise the heading whose page is open. */
@@ -50,16 +52,23 @@ class SettingsActivity : Activity() {
         "عن التطبيق" to (R.drawable.ic_info to "الإصدار والمصادر"),
     )
 
-    // Dark premium: deep navy, slate cards, one soft indigo accent (the settings always use it, whatever the phone's theme)
-    private val bg get() = 0xFF111827.toInt()
-    private val card get() = 0xFF1E293B.toInt()
-    private val tileIcon = 0xFF273449.toInt()
-    private val fg get() = 0xFFF1F5F9.toInt()
-    private val muted get() = 0xFF94A3B8.toInt()
-    private val divider get() = 0xFF2B384C.toInt()
-    private val chip get() = 0xFF0F172A.toInt()
-    private val acc get() = 0xFFA5B4FC.toInt()
-    private val good get() = 0xFF22C55E.toInt()
+    // Dark: deep navy, slate cards, one soft indigo accent. Light: Claude's warm paper tones, with the picture's navy
+    // in place of the orange as the one accent. The settings follow the phone's day / night setting.
+    private val bg get() = if (dark) 0xFF111827.toInt() else 0xFFFAF9F5.toInt()
+    private val card get() = if (dark) 0xFF1E293B.toInt() else 0xFFFFFFFF.toInt()
+    private val tileIcon get() = if (dark) 0xFF273449.toInt() else 0xFFF0EEE6.toInt()
+    private val fg get() = if (dark) 0xFFF1F5F9.toInt() else 0xFF1F1E1D.toInt()
+    private val muted get() = if (dark) 0xFF94A3B8.toInt() else 0xFF73726C.toInt()
+    private val faint get() = if (dark) 0xFF64748B.toInt() else 0xFFA3A199.toInt()
+    private val divider get() = if (dark) 0xFF2B384C.toInt() else 0xFFEAE7DE.toInt()
+    private val chip get() = if (dark) 0xFF0F172A.toInt() else 0xFFF0EEE6.toInt()
+    private val acc get() = if (dark) 0xFFA5B4FC.toInt() else 0xFF1E293B.toInt()
+    /** Text on an [acc] background. */
+    private val onAcc get() = if (dark) 0xFF111827.toInt() else 0xFFFAF9F5.toInt()
+    private val good get() = if (dark) 0xFF22C55E.toInt() else 0xFF15803D.toInt()
+    private val ripple get() = if (dark) 0x22FFFFFF else 0x14000000
+    /** Light cards get a hairline edge, as Claude's do; dark ones stand out on their own. */
+    private fun cardBg(r: Float) = GradientDrawable().apply { setColor(card); cornerRadius = r; if (!dark) setStroke(dp(1), divider) }
     private val semi = Fonts.w(600)
     private val bold = Fonts.w(700)
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
@@ -67,6 +76,7 @@ class SettingsActivity : Activity() {
     companion object {
         /** Words in each language's dictionary (read once, in the background). */
         private val dictSize = java.util.concurrent.ConcurrentHashMap<String, Int>()
+        const val EXTRA_PAGE = "page"
         const val PICK_BG = 1; const val PICK_FONT = 2; const val EXPORT_LEARNED = 3; const val IMPORT_LEARNED = 4; const val REQ_SMS = 5
         /** name, direct download link, size shown to the user */
         val REMOTE_FONTS = listOf(
@@ -116,7 +126,8 @@ class SettingsActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        dark = true
+        intent?.getStringExtra(EXTRA_PAGE)?.let { page = it }
+        dark = (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES
         window.decorView.layoutDirection = L.dir(this)
         if (Build.VERSION.SDK_INT >= 30) {
             window.setDecorFitsSystemWindows(false)
@@ -130,9 +141,19 @@ class SettingsActivity : Activity() {
 
     override fun onResume() { super.onResume(); build() }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        intent.getStringExtra(EXTRA_PAGE)?.let { page = it }
+    }
+
     // ------------------------------------------------------------------ page
     private fun build() {
-        scrollY = scroll?.scrollY ?: 0
+        // the same page built again (a switch was flipped): stay put; another page: its own spot (inner pages from the top)
+        val key = page ?: ""
+        val cur = scroll?.scrollY ?: 0
+        builtFor?.let { scrollPos[it] = cur }
+        val target = if (builtFor == key) cur else if (key.isEmpty()) scrollPos[key] ?: 0 else 0
+        builtFor = key
         val sv = ScrollView(this).apply { setBackgroundColor(bg); isFillViewport = true; clipToPadding = false }
         col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; layoutDirection = L.dir(this@SettingsActivity) }
         sv.addView(col)
@@ -143,7 +164,12 @@ class SettingsActivity : Activity() {
         }
         setContentView(sv)
         scroll = sv
-        sv.post { sv.scrollTo(0, scrollY) }
+        // after the page is laid out (before that the scroll range is empty and the position is lost)
+        sv.viewTreeObserver.addOnGlobalLayoutListener(object : android.view.ViewTreeObserver.OnGlobalLayoutListener {
+            override fun onGlobalLayout() { sv.viewTreeObserver.removeOnGlobalLayoutListener(this); sv.scrollTo(0, target) }
+        })
+        // no text box takes the focus by itself: a focused box makes the page jump to it
+        col.isFocusableInTouchMode = true; col.descendantFocusability = ViewGroup.FOCUS_BEFORE_DESCENDANTS; col.requestFocus()
 
         val imm = getSystemService(InputMethodManager::class.java)
         val enabled = imm.enabledInputMethodList.any { it.packageName == packageName }
@@ -400,7 +426,7 @@ class SettingsActivity : Activity() {
         val search = EditText(this).apply {
             hint = "🔍  " + L.t(a, "دوّر في الحافظة"); setText(clipQuery); setSingleLine()
             setTextColor(fg); setHintTextColor(muted); textSize = 15f
-            background = round(card, dp(16).toFloat()); setPadding(dp(16), dp(13), dp(16), dp(13))
+            background = cardBg(dp(16).toFloat()); setPadding(dp(16), dp(13), dp(16), dp(13))
         }
         col.addView(search, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(12) })
         val tabsRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; layoutDirection = L.dir(a) }
@@ -411,7 +437,7 @@ class SettingsActivity : Activity() {
 
         lateinit var render: () -> Unit
         fun chip(label: String, on: Boolean, click: () -> Unit) = TextView(this).apply {
-            text = label; textSize = 13f; typeface = semi; setTextColor(if (on) bg else fg)
+            text = label; textSize = 13f; typeface = semi; setTextColor(if (on) onAcc else fg)
             background = round(if (on) acc else card, dp(18).toFloat()); setPadding(dp(14), dp(8), dp(14), dp(8))
             setOnClickListener { click() }
         }
@@ -478,7 +504,7 @@ class SettingsActivity : Activity() {
 
     /** One clipboard item: its text, what it is and when, and its actions. Tapping it copies it. */
     private fun clipCard(store: ClipStore, c: ClipStore.Clip, render: () -> Unit) = LinearLayout(this).apply {
-        orientation = LinearLayout.VERTICAL; background = round(card, dp(18).toFloat()); setPadding(dp(16), dp(14), dp(10), dp(8))
+        orientation = LinearLayout.VERTICAL; background = cardBg(dp(18).toFloat()); setPadding(dp(16), dp(14), dp(10), dp(8))
         addView(TextView(this@SettingsActivity).apply {
             text = c.text.preview(400); textSize = 15f; setTextColor(fg); maxLines = 4; ellipsize = android.text.TextUtils.TruncateAt.END
             textDirection = View.TEXT_DIRECTION_FIRST_STRONG; setPadding(0, 0, dp(6), 0)
@@ -582,8 +608,8 @@ class SettingsActivity : Activity() {
         texts.addView(TextView(this).apply { text = L.t(a, "ذكي. شخصي. خاص."); textSize = 14f; setTextColor(muted); typeface = semi })
         row.addView(texts, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         row.addView(FrameLayout(this).apply {
-            background = round(0xFF243044.toInt(), dp(22).toFloat())
-            addView(ImageView(this@SettingsActivity).apply { setImageDrawable(getDrawable(R.drawable.ic_keyboard)!!.mutate().apply { setTint(fg) }) },
+            background = round(if (dark) 0xFF243044.toInt() else acc, dp(22).toFloat())
+            addView(ImageView(this@SettingsActivity).apply { setImageDrawable(getDrawable(R.drawable.ic_keyboard)!!.mutate().apply { setTint(if (dark) fg else onAcc) }) },
                 FrameLayout.LayoutParams(dp(32), dp(32), Gravity.CENTER))
         }, LinearLayout.LayoutParams(dp(68), dp(68)))
         col.addView(row)
@@ -595,15 +621,15 @@ class SettingsActivity : Activity() {
      */
     private fun previewCard(active: Boolean) {
         val box = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; background = round(card, dp(22).toFloat()); setPadding(dp(16), dp(16), dp(16), dp(16))
+            orientation = LinearLayout.VERTICAL; background = cardBg(dp(22).toFloat()); setPadding(dp(16), dp(16), dp(16), dp(16))
         }
         val top = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         top.addView(TextView(this).apply { text = L.t(a, "معاينة الكيبورد"); textSize = 18f; setTextColor(fg); typeface = bold },
             LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         top.addView(TextView(this).apply {
             text = L.t(a, if (active) "شغّال" else "مش مفعّل"); textSize = 13f; typeface = bold
-            setTextColor(if (active) good else 0xFFFBBF24.toInt())
-            background = round(if (active) 0xFF14342A.toInt() else 0xFF3A2E12.toInt(), dp(14).toFloat()); setPadding(dp(12), dp(5), dp(12), dp(5))
+            setTextColor(if (active) good else if (dark) 0xFFFBBF24.toInt() else 0xFFB45309.toInt())
+            background = round(if (active) (if (dark) 0xFF14342A.toInt() else 0xFFDCFCE7.toInt()) else (if (dark) 0xFF3A2E12.toInt() else 0xFFFEF3C7.toInt()), dp(14).toFloat()); setPadding(dp(12), dp(5), dp(12), dp(5))
             if (!active) setOnClickListener { startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)) }
         })
         box.addView(top)
@@ -614,7 +640,7 @@ class SettingsActivity : Activity() {
         val letters = if (lang == "ar") "ضصثقفغعهخح" else Layouts.SHAPES[Prefs.layout(prefs, lang)]!![0].uppercase()
         val keys = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; layoutDirection = if (lang == "ar") View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
-            background = round(if (t.glass || t.liquid) 0xFF1A2333.toInt() else (t.bg or 0xFF000000.toInt()), dp(14).toFloat())
+            background = round(if (t.glass || t.liquid) (if (t.dark) 0xFF1A2333.toInt() else 0xFFE4E7EE.toInt()) else (t.bg or 0xFF000000.toInt()), dp(14).toFloat())
             setPadding(dp(6), dp(8), dp(6), dp(8))
         }
         letters.forEach { ch ->
@@ -684,10 +710,10 @@ class SettingsActivity : Activity() {
     }
 
     private fun tile(title: String, icon: Int, sub: String) = LinearLayout(this).apply {
-        orientation = LinearLayout.VERTICAL; background = round(card, dp(20).toFloat()); setPadding(dp(16), dp(16), dp(16), dp(16))
+        orientation = LinearLayout.VERTICAL; background = cardBg(dp(20).toFloat()); setPadding(dp(16), dp(16), dp(16), dp(16))
         minimumHeight = dp(126)
-        foreground = android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x22FFFFFF), null, round(Color.WHITE, dp(20).toFloat()))
-        setOnClickListener { page = title; scrollY = 0; build(); scroll?.scrollTo(0, 0) }
+        foreground = android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(ripple), null, round(Color.WHITE, dp(20).toFloat()))
+        setOnClickListener { page = title; build() }
         addView(FrameLayout(this@SettingsActivity).apply {
             background = round(tileIcon, dp(12).toFloat())
             addView(ImageView(this@SettingsActivity).apply { setImageDrawable(getDrawable(icon)!!.mutate().apply { setTint(acc) }) },
@@ -700,7 +726,7 @@ class SettingsActivity : Activity() {
     private fun footer() {
         val ver = runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull() ?: ""
         col.addView(TextView(this).apply {
-            text = getString(R.string.app_name) + "  ·  " + ver; textSize = 12f; setTextColor(0xFF64748B.toInt()); gravity = Gravity.CENTER
+            text = getString(R.string.app_name) + "  ·  " + ver; textSize = 12f; setTextColor(faint); gravity = Gravity.CENTER
             textDirection = View.TEXT_DIRECTION_LTR; setPadding(0, dp(18), 0, dp(4))
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
     }
@@ -736,7 +762,7 @@ class SettingsActivity : Activity() {
                 text = trailing; textSize = 18f; typeface = semi; setTextColor(if (trailing == "✓") good else muted); setPadding(dp(12), 0, 0, 0)
             })
             r.setOnClickListener { click() }
-            r.background = android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x22FFFFFF), null, null)
+            r.background = android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(ripple), null, null)
             add(r); return r
         }
 
@@ -745,8 +771,8 @@ class SettingsActivity : Activity() {
             val sw = Switch(this@SettingsActivity).apply {
                 isChecked = on; setOnCheckedChangeListener { _, c -> change(c) }
                 val states = arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf())
-                thumbTintList = android.content.res.ColorStateList(states, intArrayOf(acc, 0xFFCBD5E1.toInt()))
-                trackTintList = android.content.res.ColorStateList(states, intArrayOf(0x88A5B4FC.toInt(), 0xFF475569.toInt()))
+                thumbTintList = android.content.res.ColorStateList(states, intArrayOf(acc, if (dark) 0xFFCBD5E1.toInt() else 0xFFFFFFFF.toInt()))
+                trackTintList = android.content.res.ColorStateList(states, intArrayOf((acc and 0x00FFFFFF) or 0x88000000.toInt(), if (dark) 0xFF475569.toInt() else 0xFFD6D3C9.toInt()))
             }
             r.addView(sw)
             r.setOnClickListener { sw.toggle() }
@@ -786,7 +812,7 @@ class SettingsActivity : Activity() {
                 val on = id == current
                 seg.addView(TextView(this@SettingsActivity).apply {
                     text = label; textSize = 14f; gravity = Gravity.CENTER; typeface = if (on) semi else Typeface.DEFAULT
-                    setTextColor(if (on) bg else fg)
+                    setTextColor(if (on) onAcc else fg)
                     background = if (on) round(acc, dp(8).toFloat()) else null
                     setPadding(dp(4), dp(8), dp(4), dp(8))
                     setOnClickListener { pick(id) }
@@ -868,8 +894,8 @@ class SettingsActivity : Activity() {
         row.addView(ImageView(this).apply {
             setImageDrawable(getDrawable(R.drawable.ic_back)!!.mutate().apply { setTint(fg) })
             setPadding(dp(10), dp(10), dp(10), dp(10))
-            background = round(card, dp(22).toFloat())
-            setOnClickListener { page = null; scrollY = 0; scroll?.scrollTo(0, 0); build() }
+            background = cardBg(dp(22).toFloat())
+            setOnClickListener { page = null; build() }
         }, LinearLayout.LayoutParams(dp(44), dp(44)))
         val texts = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(14), 0, dp(14), 0) }
         texts.addView(TextView(this).apply { text = L.t(this@SettingsActivity, title); textSize = 24f; setTextColor(fg); typeface = bold })
@@ -888,21 +914,21 @@ class SettingsActivity : Activity() {
         if (page == null && title != "التشغيل") return   // the main page shows the tiles instead (see grid())
         if (page != null && page != title) return
         if (page != null) {
-            val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; background = round(card, dp(20).toFloat()); clipToOutline = true }
+            val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; background = cardBg(dp(20).toFloat()); clipToOutline = true }
             Section(box).fill()
             col.addView(View(this), LinearLayout.LayoutParams(1, dp(14)))
             col.addView(box)
             return
         }
         col.addView(TextView(this).apply { text = L.t(this@SettingsActivity, title); textSize = 13f; setTextColor(muted); typeface = semi; setPadding(dp(8), dp(22), dp(8), dp(8)) })
-        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; background = round(card, dp(20).toFloat()); clipToOutline = true }
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; background = cardBg(dp(20).toFloat()); clipToOutline = true }
         Section(box).fill()
         col.addView(box)
     }
 
     /** A card of rows outside the usual one-card-per-page layout. */
     private fun card(fill: Section.() -> Unit) {
-        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; background = round(card, dp(20).toFloat()); clipToOutline = true }
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; background = cardBg(dp(20).toFloat()); clipToOutline = true }
         Section(box).fill()
         col.addView(box, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(14) })
     }
