@@ -365,3 +365,10 @@ class ForeignPairTest {
         assertFalse(GlassSpellChecker.hasArabic("hello"))
     }
 }
+
+class PanelClippingTest {
+    @Test fun onlyTheLettersMayDrawOutsideTheirBox() {
+        val src = File("src/main/java/com/glass/keyboard/GlassIME.kt").readText()
+        assertTrue(src.contains("content.clipChildren = m == \"keys\""))
+    }
+}

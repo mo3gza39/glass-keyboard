@@ -283,6 +283,9 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
     private fun showMode(m: String) {
         val changed = m != mode
         mode = m
+        // Only the letters may draw outside their box (the key pop-ups rise over the top edge). A panel that scrolls (the
+        // clipboard, the settings) must stay inside its own box, or what scrolls up covers the toolbar above it.
+        content.clipChildren = m == "keys"
         content.removeAllViews()
         // the emoji and clipboard panels take the suggestion strip's place (the emoji tabs sit where it was); every panel takes
         // the emoji row's place when that row is on. The keyboard keeps its height either way.
@@ -299,7 +302,7 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
             "qs" -> content.addView(QuickSettingsPanel(this, theme, {
                 applyTheme(); rebuildLayout(); showMode("qs"); sounds.play('k')
             }, { openSettings() }), lp)
-            "gif" -> content.addView(GifPanel(this, theme, BuildConfig.GIPHY_KEY, currentWord().ifEmpty { previousWord() },
+            "gif" -> content.addView(GifPanel(this, theme, BuildConfig.GIPHY_KEY, if (learning()) currentWord().ifEmpty { previousWord() } else null,
                 { sendGif(it) }, { showMode("keys") }), lp)
             "size" -> content.addView(SizePanel(this, theme, prefs, { bar.requestLayout() }, { showMode("keys") }), lp)
             "more" -> content.addView(MorePanel(this, theme, Tools.bar(prefs), { runTool(it, fromPanel = true) }, { ids ->

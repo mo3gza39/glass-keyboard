@@ -280,9 +280,9 @@ class SettingsActivity : Activity() {
         section("عن التطبيق") {
             val ver = runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull() ?: "1.0"
             infoRow(L.t(this@SettingsActivity, "الإصدار"), ver)
-            infoRow(L.t(this@SettingsActivity, "الترجمة"), L.t(this@SettingsActivity, "Google ML Kit على الجهاز"))
+            infoRow(L.t(this@SettingsActivity, "الترجمة"), L.t(this@SettingsActivity, "Google ML Kit على الجهاز، أو جوجل أونلاين لو شغّلتها"))
             infoRow(L.t(this@SettingsActivity, "بيانات الإيموجي"), "Unicode · unicode-emoji-json (MIT)")
-            infoRow(L.t(this@SettingsActivity, "الخصوصية"), L.t(this@SettingsActivity, "مفيش أي حاجة بتتبعت برّه الموبايل. النت بيستخدم بس لتنزيل لغات الترجمة."))
+            infoRow(L.t(this@SettingsActivity, "الخصوصية"), L.t(this@SettingsActivity, "اللي بتكتبه مبيطلعش برّه الموبايل، إلا: ترجمة أونلاين من جوجل لو شغّلتها (النص اللي بتترجمه)، وبحث الـGIF (كلمة البحث بتروح لـGIPHY). وضع التخفي بيقفل الترجمة الأونلاين وما بيبعتش كلمتك للـGIF. النت بيستخدم كمان لتنزيل لغات الترجمة."))
             // the project page: just the mark and a line, the address itself is not shown
             add(LinearLayout(this@SettingsActivity).apply {
                 orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER; layoutDirection = View.LAYOUT_DIRECTION_LTR
@@ -291,7 +291,7 @@ class SettingsActivity : Activity() {
                 setOnClickListener { runCatching { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://github.com/mo3gza39/glass-keyboard"))) } }
                 addView(ImageView(this@SettingsActivity).apply { setImageResource(R.drawable.ic_github); setColorFilter(fg) }, LinearLayout.LayoutParams(dp(20), dp(20)))
                 addView(TextView(this@SettingsActivity).apply {
-                    text = "Know more about us"; textSize = 14f; setTextColor(fg); typeface = semi
+                    text = "Know more about us"; textSize = 14f; setTextColor(fg); typeface = semi; gravity = Gravity.CENTER
                     setPadding(dp(8), 0, 0, 0)
                 })
             })
@@ -308,8 +308,9 @@ class SettingsActivity : Activity() {
                 }, LinearLayout.LayoutParams(dp(120), dp(120)))
                 addView(TextView(this@SettingsActivity).apply {
                     text = "Created by saeed & claude"; textSize = 14f; setTextColor(muted); typeface = semi
+                    gravity = Gravity.CENTER; textAlignment = View.TEXT_ALIGNMENT_CENTER
                     setPadding(0, dp(14), 0, 0)
-                })
+                }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             })
         }
     }
