@@ -19,7 +19,8 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "1"
-        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
+        // phones only: x86_64 (emulators, Chromebooks) would add ~17 MB to every download
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
         // GIF search key: local.properties (giphy.key) or the GIPHY_API_KEY secret on GitHub; never in git.
         buildConfigField("String", "GIPHY_KEY", "\"${secret("giphy.key", "GIPHY_API_KEY") ?: ""}\"")
     }
