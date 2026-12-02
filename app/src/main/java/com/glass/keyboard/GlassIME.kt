@@ -925,8 +925,6 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
             else window.window?.attributes?.token?.let { @Suppress("DEPRECATION") imm.setInputMethodAndSubtype(it, id, target) }
             note += " -> switched; now=${imm.currentInputMethodSubtype?.locale}"
         }.onFailure { note += " -> error ${it.javaClass.simpleName}: ${it.message}" }
-        // kept so the settings can show what happened (a diagnostic for the spell-check underline)
-        prefs.edit().putString("subtype_dbg", note).apply()
     }
 
     private fun switchLang(dir: Int) {

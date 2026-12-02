@@ -148,141 +148,28 @@ class SettingsActivity : Activity() {
                 startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
             }
             actionRow(L.t(this@SettingsActivity, "اختاره ككيبورد أساسي"), null, if (current) "✓" else "⚠️") { imm.showInputMethodPicker() }
-            // The red underlines: the phone's spell checker reads the language of the keyboard's current subtype. Android only
-            // enables the subtype of the phone's own language by itself, so the others have to be ticked in its settings.
-            val tryField = EditText(this@SettingsActivity)
-            val imi = imm.enabledInputMethodList.firstOrNull { it.packageName == packageName }
-            if (imi != null) {
-                val on = imm.getEnabledInputMethodSubtypeList(imi, true).mapNotNull { Prefs.subtypeLang(it) }.toSet()
-                val missing = Prefs.enabledLangs(prefs).filter { it !in on }
-                actionRow(L.t(this@SettingsActivity, "لغات الكيبورد في النظام"),
-                    if (missing.isEmpty()) L.t(this@SettingsActivity, "كل اللغات متفعّلة عند النظام")
-                    else L.f(this@SettingsActivity, L.t(this@SettingsActivity, "ناقص: {0}. من غير كده مدقق الإملاء بيقرا الكلام بلغة غلط ويحط خط أحمر تحته. اضغط وفعّلها"),
-                        missing.joinToString("، ") { Prefs.LANG_AR_NAMES[it] ?: it }),
-                    if (missing.isEmpty()) "✓" else "⚠️") {
-                    runCatching {
-                        startActivity(Intent(Settings.ACTION_INPUT_METHOD_SUBTYPE_SETTINGS).putExtra(Settings.EXTRA_INPUT_METHOD_ID, imi.id))
-                    }.onFailure { startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)) }
-                }
-                // The red lines come from the phone's spell checker. In the diagnostic below it marked the typed Arabic words as typos
-                // in the language "en_US": the phone's only system language, which the phone gives every text field whatever the
-                // keyboard says. The keyboard can't change that; it brings its own checker, which leaves Arabic alone.
-                val ours = SpellSetup.isOurs(this@SettingsActivity)
-                actionRow(L.t(this@SettingsActivity, "مدقق الإملاء"),
-                    if (ours) L.t(this@SettingsActivity, "مدقق الكيبورد شغال: مفيش خط أحمر تحت العربي")
-                    else L.t(this@SettingsActivity, "مدقق الموبايل بيحط خط أحمر تحت العربي. اضغط، ادخل المدقق الإملائي، واختار Glass Keyboard"),
-                    if (ours) "✓" else "⚠️") {
-                    runCatching { startActivity(Intent("android.settings.SPELL_CHECKER_SETTINGS")) }
-                        .onFailure { startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)) }
-                }
-                if (!ours && !SpellSetup.canWrite(this@SettingsActivity)) actionRow(L.t(this@SettingsActivity, "اختيار المدقق تلقائيًا (أمر واحد)"),
-                    L.t(this@SettingsActivity, "من الكمبيوتر، مرة واحدة، والموبايل موصّل: الأمر ده بيخلي الكيبورد يختار مدققه بنفسه. اضغط عشان تنسخه") + "\n" + SpellSetup.ADB_COMMAND, null) {
-                    getSystemService(android.content.ClipboardManager::class.java)?.setPrimaryClip(android.content.ClipData.newPlainText("adb", SpellSetup.ADB_COMMAND))
-                    Toast.makeText(this@SettingsActivity, L.t(this@SettingsActivity, "اتنسخ"), Toast.LENGTH_SHORT).show()
-                }
-                else if (!ours) actionRow(L.t(this@SettingsActivity, "اختار مدقق الكيبورد دلوقتي"), L.t(this@SettingsActivity, "الصلاحية متاحة: بيختاره الكيبورد من غير ما تدخل الإعدادات"), null) {
-                    val ok = SpellSetup.select(this@SettingsActivity)
-                    Toast.makeText(this@SettingsActivity, L.t(this@SettingsActivity, if (ok) "اتختار" else "ما اتغيرش"), Toast.LENGTH_SHORT).show()
-                    build()
-                }
-                // Diagnostic for the red lines: the keyboard's language as the system has it, the language a text field gets
-                // for its spell checker, and which spell checker answers for Arabic and English. Tap to copy.
-                val diag = actionRow(L.t(this@SettingsActivity, "تشخيص مدقق الإملاء"), "…", null) {}
-                val sub = diag.findViewWithTag<TextView>("sub")
-                fun report(): String = runCatching {
-                    val tsm = getSystemService(android.view.textservice.TextServicesManager::class.java)
-                    val noop = object : android.view.textservice.SpellCheckerSession.SpellCheckerSessionListener {
-                        override fun onGetSuggestions(r: Array<android.view.textservice.SuggestionsInfo>?) {}
-                        override fun onGetSentenceSuggestions(r: Array<android.view.textservice.SentenceSuggestionsInfo>?) {}
-                    }
-                    val sb = StringBuilder("ime=").append(imm.currentInputMethodSubtype?.locale).append(" | field=").append(runCatching { android.widget.TextView::class.java.getMethod("getTextServicesLocale").invoke(tryField) }.getOrElse { "n/a" })
-                    for (l in listOf("ar", "en")) {
-                        @Suppress("DEPRECATION") val ses = tsm?.newSpellCheckerSession(null, java.util.Locale(l), noop, false)
-                        sb.append(" | ").append(l).append(": ")
-                        if (ses == null) sb.append("none") else {
-                            @Suppress("DEPRECATION") val info = ses.spellChecker
-                            sb.append(info?.packageName).append(" [")
-                            if (info != null) for (i in 0 until minOf(info.subtypeCount, 12)) @Suppress("DEPRECATION") sb.append(info.getSubtypeAt(i).locale).append(' ')
-                            sb.append("]")
-                        }
-                        ses?.close()
-                    }
-                    sb.append(" | ").append(prefs.getString("subtype_dbg", "—"))
-                    // What the spell checker did to the text typed into the try-out field below: the spans it added, and the
-                    // language each one was made for (this is the real answer to which language the field is checked in).
-                    val ed = tryField.text
-                    if (ed.isNullOrEmpty()) sb.append(" | field text: (type something in the try-out field first)")
-                    else {
-                        sb.append(" | text spans: ")
-                        val all = ed.getSpans(0, ed.length, Any::class.java).groupBy { it.javaClass.simpleName }.map { "${it.key}x${it.value.size}" }
-                        sb.append(all.joinToString(" "))
-                        for (sp in ed.getSpans(0, ed.length, android.text.style.SuggestionSpan::class.java).take(8)) {
-                            sb.append(" [").append(ed.substring(ed.getSpanStart(sp), ed.getSpanEnd(sp))).append(": flags=").append(sp.flags)
-                                .append(" locale=").append(@Suppress("DEPRECATION") sp.locale).append(" sugg=").append(sp.suggestions.size).append("]")
-                        }
-                    }
-                    sb.toString()
-                }.getOrElse { "error: $it" }
-                // Asks the spell checker itself: is each word right (1) or a typo (2) when it is told the text is Arabic, English
-                // or what the text field reports. Answers come back asynchronously.
-                var probe = ""
-                var auto = ""
-                fun runProbe() {
-                    val tsm = getSystemService(android.view.textservice.TextServicesManager::class.java) ?: return
-                    val fieldLoc = runCatching { android.widget.TextView::class.java.getMethod("getTextServicesLocale").invoke(tryField) as? java.util.Locale }.getOrNull()
-                    val tests = listOf(java.util.Locale("ar") to listOf("هو", "هيجيب", "تعديلات"), java.util.Locale("en", "US") to listOf("هو", "هيجيب", "hello")) +
-                        (if (fieldLoc != null) listOf(fieldLoc to listOf("هو", "هيجيب")) else emptyList())
-                    val out = java.util.concurrent.ConcurrentHashMap<String, String>()
-                    for ((loc, words) in tests) {
-                        val key = loc.toString()
-                        val ses = runCatching { @Suppress("DEPRECATION") tsm.newSpellCheckerSession(null, loc, object : android.view.textservice.SpellCheckerSession.SpellCheckerSessionListener {
-                            override fun onGetSuggestions(r: Array<android.view.textservice.SuggestionsInfo>?) {
-                                out[key] = (r ?: emptyArray()).mapIndexed { i, x -> "${words.getOrNull(i)}=${x.suggestionsAttributes and 3}" }.joinToString(" ")
-                            }
-                            override fun onGetSentenceSuggestions(r: Array<android.view.textservice.SentenceSuggestionsInfo>?) {}
-                        }, false) }.getOrNull() ?: continue
-                        @Suppress("DEPRECATION") runCatching { ses.getSuggestions(words.map { android.view.textservice.TextInfo(it) }.toTypedArray(), 3, false) }
-                        diag.postDelayed({ runCatching { ses.close() } }, 4000)
-                    }
-                    // the same question the way a text field asks it: a whole sentence at once
-                    val sentence = "هو دا اللي هيجيب تعديلات كتيرة"
-                    val sOut = java.util.concurrent.ConcurrentHashMap<String, String>()
-                    for (loc in tests.map { it.first }.distinct()) {
-                        val ses = runCatching { @Suppress("DEPRECATION") tsm.newSpellCheckerSession(null, loc, object : android.view.textservice.SpellCheckerSession.SpellCheckerSessionListener {
-                            override fun onGetSuggestions(r: Array<android.view.textservice.SuggestionsInfo>?) {}
-                            override fun onGetSentenceSuggestions(r: Array<android.view.textservice.SentenceSuggestionsInfo>?) {
-                                val x = r?.firstOrNull() ?: return
-                                sOut[loc.toString()] = (0 until x.suggestionsCount).joinToString(" ") { i ->
-                                    val o = x.getOffsetAt(i); val n = x.getLengthAt(i)
-                                    "${sentence.substring(o.coerceIn(0, sentence.length), (o + n).coerceIn(0, sentence.length))}=${x.getSuggestionsInfoAt(i).suggestionsAttributes and 3}"
-                                }
-                            }
-                        }, false) }.getOrNull() ?: continue
-                        runCatching { ses.getSentenceSuggestions(arrayOf(android.view.textservice.TextInfo(sentence)), 3) }
-                        diag.postDelayed({ runCatching { ses.close() } }, 4000)
-                    }
-                    diag.postDelayed({
-                        probe = " | probe(1=ok,2=typo): " + tests.joinToString("; ") { (l, _) -> "${l}: ${out[l.toString()] ?: "no answer"}" } +
-                            " | sentence: " + tests.map { it.first }.distinct().joinToString("; ") { l -> "${l}: ${sOut[l.toString()] ?: "no answer"}" }
-                        sub?.text = report() + probe
-                    }, 3000)
-                }
-                diag.setOnClickListener {
-                    val t = report() + probe + auto
-                    sub?.text = t
-                    getSystemService(android.content.ClipboardManager::class.java)?.setPrimaryClip(android.content.ClipData.newPlainText("spell", t))
-                    Toast.makeText(this@SettingsActivity, L.t(this@SettingsActivity, "اتنسخ"), Toast.LENGTH_SHORT).show()
-                }
-                // typing in the try-out field below refreshes this line by itself: what the spell checker marked in YOUR text
-                tryField.addTextChangedListener(object : android.text.TextWatcher {
-                    private val refresh = Runnable { sub?.text = report() + probe }
-                    override fun beforeTextChanged(a: CharSequence?, b: Int, c: Int, d: Int) {}
-                    override fun onTextChanged(a: CharSequence?, b: Int, c: Int, d: Int) {}
-                    override fun afterTextChanged(e: android.text.Editable?) { diag.removeCallbacks(refresh); diag.postDelayed(refresh, 2500) }
-                })
-                diag.postDelayed({ sub?.text = report(); runProbe() }, 900)   // the text field asks the system for its language asynchronously
+            // The red underlines on Arabic come from the phone's spell checker: it checks every text field in the phone's only
+            // system language (English), whatever the keyboard says (found with the diagnostic that used to be on this page).
+            // The keyboard brings its own checker, which leaves Arabic alone: this row shows whether it is the chosen one.
+            val ours = SpellSetup.isOurs(this@SettingsActivity)
+            actionRow(L.t(this@SettingsActivity, "مدقق الإملاء"),
+                if (ours) L.t(this@SettingsActivity, "مدقق الكيبورد شغال: مفيش خط أحمر تحت العربي")
+                else L.t(this@SettingsActivity, "مدقق الموبايل بيحط خط أحمر تحت العربي. اضغط، ادخل المدقق الإملائي، واختار Glass Keyboard"),
+                if (ours) "✓" else "⚠️") {
+                runCatching { startActivity(Intent("android.settings.SPELL_CHECKER_SETTINGS")) }
+                    .onFailure { startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)) }
             }
-            add(tryField.apply {
+            if (!ours && !SpellSetup.canWrite(this@SettingsActivity)) actionRow(L.t(this@SettingsActivity, "اختيار المدقق تلقائيًا (أمر واحد)"),
+                L.t(this@SettingsActivity, "من الكمبيوتر، مرة واحدة، والموبايل موصّل: الأمر ده بيخلي الكيبورد يختار مدققه بنفسه. اضغط عشان تنسخه") + "\n" + SpellSetup.ADB_COMMAND, null) {
+                getSystemService(android.content.ClipboardManager::class.java)?.setPrimaryClip(android.content.ClipData.newPlainText("adb", SpellSetup.ADB_COMMAND))
+                Toast.makeText(this@SettingsActivity, L.t(this@SettingsActivity, "اتنسخ"), Toast.LENGTH_SHORT).show()
+            }
+            else if (!ours) actionRow(L.t(this@SettingsActivity, "اختار مدقق الكيبورد دلوقتي"), L.t(this@SettingsActivity, "الصلاحية متاحة: بيختاره الكيبورد من غير ما تدخل الإعدادات"), null) {
+                val ok = SpellSetup.select(this@SettingsActivity)
+                Toast.makeText(this@SettingsActivity, L.t(this@SettingsActivity, if (ok) "اتختار" else "ما اتغيرش"), Toast.LENGTH_SHORT).show()
+                build()
+            }
+            add(EditText(this@SettingsActivity).apply {
                 hint = L.t(this@SettingsActivity, "جرّب الكتابة هنا"); setTextColor(fg); setHintTextColor(muted); textSize = 16f
                 background = round(chip, dp(10).toFloat()); setPadding(dp(14), dp(12), dp(14), dp(12))
             }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { setMargins(dp(14), dp(10), dp(14), dp(14)) }, divider = false)
