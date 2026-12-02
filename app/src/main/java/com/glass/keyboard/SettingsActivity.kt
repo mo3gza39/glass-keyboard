@@ -34,6 +34,10 @@ class SettingsActivity : Activity() {
     /** Where each page was scrolled to ("" = the main page), so going back lands where you left it. */
     private val scrollPos = HashMap<String, Int>()
     private var builtFor: String? = null
+    /** The first build after the activity was recreated: the page opens where it was, not from the top. */
+    private var restoreScroll = false
+    private var learnedCache = -1
+    private var learnedAt = 0L
     private var scroll: ScrollView? = null
     private var dark = false
     /** null = the main page (list of headings); otherwise the heading whose page is open. */
@@ -63,6 +67,8 @@ class SettingsActivity : Activity() {
     private val divider get() = if (dark) 0xFF2B384C.toInt() else 0xFFEAE7DE.toInt()
     private val chip get() = if (dark) 0xFF0F172A.toInt() else 0xFFF0EEE6.toInt()
     private val acc get() = if (dark) 0xFFA5B4FC.toInt() else 0xFF1E293B.toInt()
+    /** Tappable text: the accent in the dark; in the light a clearer blue, because the navy is too close to the body text to tell it apart. */
+    private val link get() = if (dark) acc else 0xFF2F52B0.toInt()
     /** Text on an [acc] background. */
     private val onAcc get() = if (dark) 0xFF111827.toInt() else 0xFFFAF9F5.toInt()
     private val good get() = if (dark) 0xFF22C55E.toInt() else 0xFF15803D.toInt()
@@ -127,6 +133,12 @@ class SettingsActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         intent?.getStringExtra(EXTRA_PAGE)?.let { page = it }
+        // turned the screen / the system closed the page in the background: the page and where it was scrolled come back
+        if (savedInstanceState != null) {
+            page = savedInstanceState.getString("page")
+            savedInstanceState.getBundle("scroll")?.let { b -> b.keySet().forEach { scrollPos[it] = b.getInt(it) } }
+            restoreScroll = true
+        }
         dark = (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES
         window.decorView.layoutDirection = L.dir(this)
         if (Build.VERSION.SDK_INT >= 30) {
@@ -141,6 +153,14 @@ class SettingsActivity : Activity() {
 
     override fun onResume() { super.onResume(); build() }
 
+    override fun onSaveInstanceState(out: Bundle) {
+        super.onSaveInstanceState(out)
+        out.putString("page", page)
+        val here = page ?: ""
+        scroll?.let { scrollPos[here] = it.scrollY }
+        out.putBundle("scroll", Bundle().also { b -> scrollPos.forEach { (k, v) -> b.putInt(k, v) } })
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         intent.getStringExtra(EXTRA_PAGE)?.let { page = it }
@@ -152,7 +172,8 @@ class SettingsActivity : Activity() {
         val key = page ?: ""
         val cur = scroll?.scrollY ?: 0
         builtFor?.let { scrollPos[it] = cur }
-        val target = if (builtFor == key) cur else if (key.isEmpty()) scrollPos[key] ?: 0 else 0
+        val target = if (builtFor == key) cur else if (key.isEmpty() || restoreScroll) scrollPos[key] ?: 0 else 0
+        restoreScroll = false
         builtFor = key
         val sv = ScrollView(this).apply { setBackgroundColor(bg); isFillViewport = true; clipToPadding = false }
         col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; layoutDirection = L.dir(this@SettingsActivity) }
@@ -600,7 +621,7 @@ class SettingsActivity : Activity() {
         texts.addView(TextView(this).apply {
             val name = getString(R.string.app_name)
             text = android.text.SpannableString("$name.").apply {
-                setSpan(android.text.style.ForegroundColorSpan(acc), name.length, name.length + 1, 0)
+                setSpan(android.text.style.ForegroundColorSpan(link), name.length, name.length + 1, 0)
             }
             textSize = 32f; setTextColor(fg); typeface = Fonts.w(800); textDirection = View.TEXT_DIRECTION_LTR; textAlignment = View.TEXT_ALIGNMENT_VIEW_START
             setPadding(0, dp(2), 0, dp(2))
@@ -662,22 +683,34 @@ class SettingsActivity : Activity() {
             text = L.t(a, "كيبورد على مقاسك") + "  ·  " + (themeName?.let { L.t(a, it) } ?: "Liquid") + "  ·  " + prefs.getInt(Prefs.HEIGHT, 100) + "%"
             textSize = 13f; setTextColor(muted); typeface = semi
         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        info.addView(TextView(this).apply { text = if (L.isRtl(a)) "↖" else "↗"; textSize = 18f; setTextColor(acc); typeface = bold })
+        info.addView(TextView(this).apply { text = if (L.isRtl(a)) "↖" else "↗"; textSize = 18f; setTextColor(link); typeface = bold })
         box.addView(info)
 
         // three numbers: languages, words learned, clipboard items
-        val learned = Prefs.ALL_LANGS.sumOf { l ->
-            runCatching { java.io.File(filesDir, "learned_$l.tsv").takeIf { it.exists() }?.useLines { it.count { x -> x.isNotBlank() } } ?: 0 }.getOrDefault(0)
-        }
+        // the number comes from reading the learned-words files: the last known one is shown, and it is refreshed away from the screen's thread
+        val learned = learnedCache
         val stats = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(12), 0, 0) }
         listOf(Prefs.enabledLangs(prefs).size to "لغات", learned to "كلمة اتعلمها", ClipStore.shared(this).items.size to "في الحافظة").forEach { (n, label) ->
             stats.addView(LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; background = round(chip, dp(12).toFloat()); setPadding(dp(6), dp(10), dp(6), dp(10))
-                addView(TextView(this@SettingsActivity).apply { text = String.format(java.util.Locale.US, "%,d", n); textSize = 18f; setTextColor(fg); typeface = bold; gravity = Gravity.CENTER })
+                addView(TextView(this@SettingsActivity).apply {
+                    text = if (n < 0) "…" else String.format(java.util.Locale.US, "%,d", n); textSize = 18f; setTextColor(fg); typeface = bold; gravity = Gravity.CENTER
+                    tag = label
+                })
                 addView(TextView(this@SettingsActivity).apply { text = L.t(a, label); textSize = 11f; setTextColor(muted); gravity = Gravity.CENTER })
             }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { setMargins(dp(3), 0, dp(3), 0) })
         }
         box.addView(stats)
+        if (System.currentTimeMillis() - learnedAt > 20_000) {
+            learnedAt = System.currentTimeMillis()
+            Thread {
+                val n = Prefs.ALL_LANGS.sumOf { l ->
+                    runCatching { java.io.File(filesDir, "learned_$l.tsv").takeIf { it.exists() }?.useLines { it.count { x -> x.isNotBlank() } } ?: 0 }.getOrDefault(0)
+                }
+                learnedCache = n
+                runOnUiThread { if (!isDestroyed) stats.findViewWithTag<TextView>("كلمة اتعلمها")?.text = String.format(java.util.Locale.US, "%,d", n) }
+            }.start()
+        }
 
         box.addView(EditText(this).apply {
             hint = L.t(a, "جرّب الكتابة هنا"); setTextColor(fg); setHintTextColor(muted); textSize = 16f
@@ -756,7 +789,7 @@ class SettingsActivity : Activity() {
 
         fun actionRow(title: String, sub: String?, trailing: String?, click: () -> Unit): LinearLayout {
             val (r, t) = rowBase(title, sub)
-            (t.getChildAt(0) as TextView).setTextColor(acc)
+            (t.getChildAt(0) as TextView).setTextColor(link)
             t.getChildAt(1).visibility = View.VISIBLE.takeIf { sub != null } ?: View.GONE
             if (trailing != null) r.addView(TextView(this@SettingsActivity).apply {
                 text = trailing; textSize = 18f; typeface = semi; setTextColor(if (trailing == "✓") good else muted); setPadding(dp(12), 0, 0, 0)
@@ -784,7 +817,7 @@ class SettingsActivity : Activity() {
 
         /** A small heading inside a page, splitting it into groups. */
         fun header(title: String) = add(TextView(this@SettingsActivity).apply {
-            text = title; textSize = 13f; setTextColor(acc); typeface = semi; setPadding(dp(16), dp(16), dp(16), dp(4))
+            text = title; textSize = 13f; setTextColor(link); typeface = semi; setPadding(dp(16), dp(16), dp(16), dp(4))
         }, divider = false)
 
         /** A text box saved to [key] as you type. */
@@ -829,7 +862,7 @@ class SettingsActivity : Activity() {
             val value = TextView(this@SettingsActivity).apply { text = "${prefs.getInt(key, def)}$suffix"; textSize = 14f; setTextColor(muted); textDirection = View.TEXT_DIRECTION_LTR }
             val seek = SeekBar(this@SettingsActivity)
             if (resetTo != null) head.addView(TextView(this@SettingsActivity).apply {
-                text = L.f(this@SettingsActivity, L.t(this@SettingsActivity, "رجّع {0}"), "$resetTo$suffix"); textSize = 13f; setTextColor(acc); typeface = semi
+                text = L.f(this@SettingsActivity, L.t(this@SettingsActivity, "رجّع {0}"), "$resetTo$suffix"); textSize = 13f; setTextColor(link); typeface = semi
                 setPadding(dp(12), dp(2), dp(12), dp(2))
                 setOnClickListener { seek.progress = resetTo.coerceIn(lo, hi) - lo }
             })
@@ -873,7 +906,7 @@ class SettingsActivity : Activity() {
                 }
             })
             r.addView(TextView(this@SettingsActivity).apply {
-                text = if (selected) "●" else "○"; textSize = 20f; setTextColor(if (selected) acc else muted); setPadding(dp(8), 0, 0, 0)
+                text = if (selected) "●" else "○"; textSize = 20f; setTextColor(if (selected) link else muted); setPadding(dp(8), 0, 0, 0)
             })
             r.setOnClickListener { pick() }
             add(r)
@@ -971,17 +1004,22 @@ class SettingsActivity : Activity() {
                 }.isSuccess
                 runOnUiThread { Toast.makeText(this, if (ok) L.t(this@SettingsActivity, "الخلفية اتغيّرت") else L.t(this@SettingsActivity, "مقدرتش أفتح الصورة"), Toast.LENGTH_SHORT).show(); build() }
             }.start()
-            PICK_FONT -> {
+            PICK_FONT -> Thread {
+                // fonts are tens of megabytes: copied and checked away from the screen's thread
                 val name = displayName(uri).replace(Regex("[^A-Za-z0-9._ -]"), "_").let { if (it.contains('.')) it else "$it.ttf" }
                 val f = java.io.File(Glass.emojiDir(this), name)
                 val ok = runCatching {
                     contentResolver.openInputStream(uri)!!.use { i -> f.outputStream().use { i.copyTo(it) } }
                     Typeface.createFromFile(f)
                 }.isSuccess
-                if (ok) prefs.edit().putString("emoji_font", f.name).apply() else f.delete()
-                Toast.makeText(this, if (ok) L.t(this@SettingsActivity, "الخط اتضاف واتختار") else L.t(this@SettingsActivity, "الملف ده مش خط صالح"), Toast.LENGTH_SHORT).show()
-                build()
-            }
+                if (!ok) f.delete()
+                runOnUiThread {
+                    if (isDestroyed) return@runOnUiThread
+                    if (ok) prefs.edit().putString("emoji_font", f.name).apply()
+                    Toast.makeText(this, if (ok) L.t(this@SettingsActivity, "الخط اتضاف واتختار") else L.t(this@SettingsActivity, "الملف ده مش خط صالح"), Toast.LENGTH_SHORT).show()
+                    build()
+                }
+            }.start()
         }
     }
 }

@@ -136,6 +136,8 @@ class EmojiPanel(ctx: Context, t: KbTheme, face: Typeface?, recent: List<String>
         }
         var repeat: Runnable? = null
         back.setOnTouchListener { v, e ->
+            // slipped away while the grid scrolls: it is invisible, so a touch there must reach the emoji under it, not delete
+            if (e.action == android.view.MotionEvent.ACTION_DOWN && v.alpha < 0.5f) return@setOnTouchListener false
             when (e.action) {
                 android.view.MotionEvent.ACTION_DOWN -> { onBack(); repeat = object : Runnable { override fun run() { onBack(); v.postDelayed(this, 60) } }; v.postDelayed(repeat, 420) }
                 android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> repeat?.let { v.removeCallbacks(it) }
