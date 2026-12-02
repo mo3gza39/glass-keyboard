@@ -170,11 +170,24 @@ class ClipPanel(ctx: Context, t: KbTheme, store: ClipStore, onPick: (String) -> 
         addView(list, LayoutParams(MATCH, WRAP))
         val pad = ctx.dp(10f).toInt()
         list.setPadding(pad, pad / 2, pad, pad)
+        var tab = "all"
         fun rebuild() {
             list.removeAllViews()
-            list.addView(TextView(ctx).apply { text = L.t(context, "الحافظة · النص بيفضل أسبوع · اضغط مطوّل علشان تثبّت"); textSize = 12f; setTextColor(t.hint); setPadding(4, 4, 4, pad / 2) })
             store.purge()
-            val items = store.sorted()
+            // tabs: everything, pinned, the kinds that have something in them, then your sections
+            val tabs = ArrayList<Pair<String, String>>()
+            tabs += "all" to L.t(context, "الكل")
+            if (store.filtered("pinned").isNotEmpty()) tabs += "pinned" to "📌 " + L.t(context, "المثبّت")
+            for ((k, label) in ClipTabs.kinds(context)) if (store.filtered(k).isNotEmpty()) tabs += k to label
+            store.cats().forEach { c -> if (store.filtered("cat:$c").isNotEmpty()) tabs += "cat:$c" to "📁 $c" }
+            if (tabs.none { it.first == tab }) tab = "all"
+            if (tabs.size > 1) {
+                val row = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; layoutDirection = L.dir(context) }
+                tabs.forEach { (id, label) -> row.addView(ctx.pill(label, t, id == tab) { tab = id; rebuild() }, LinearLayout.LayoutParams(WRAP, WRAP).apply { marginEnd = pad / 3 }) }
+                list.addView(HorizontalScrollView(ctx).apply { isHorizontalScrollBarEnabled = false; addView(row) }, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = pad / 2 })
+            }
+            list.addView(TextView(ctx).apply { text = L.t(context, "اضغط مطوّل علشان تثبّت · الأقسام من الإعدادات"); textSize = 11f; setTextColor(t.hint); setPadding(4, 0, 4, pad / 2) })
+            val items = store.filtered(tab)
             if (items.isEmpty()) list.addView(TextView(ctx).apply {
                 text = L.t(context, "انسخ أي نص وهيظهر هنا"); textSize = 15f; setTextColor(t.hint); gravity = Gravity.CENTER; setPadding(0, pad * 4, 0, 0)
             })
@@ -198,7 +211,7 @@ class ClipPanel(ctx: Context, t: KbTheme, store: ClipStore, onPick: (String) -> 
                 list.addView(row, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = pad / 2 })
             }
             // at the end of the list: clear everything that is not pinned (a second tap confirms)
-            if (items.any { !it.pinned }) {
+            if (tab == "all" && items.any { !it.kept }) {
                 var armed = false
                 val clear = TextView(ctx).apply {
                     text = L.t(context, "مسح الكل (ما عدا المثبّت)"); textSize = 14f; gravity = Gravity.CENTER; typeface = Fonts.w(600)
@@ -217,6 +230,12 @@ class ClipPanel(ctx: Context, t: KbTheme, store: ClipStore, onPick: (String) -> 
         }
         rebuild()
     }
+}
+
+/** Labels of the clipboard's kind tabs. */
+object ClipTabs {
+    fun kinds(ctx: Context) = listOf("link" to "🔗 " + L.t(ctx, "روابط"), "email" to "✉️ " + L.t(ctx, "إيميلات"),
+        "phone" to "🔢 " + L.t(ctx, "أرقام"), "text" to "📝 " + L.t(ctx, "نصوص"))
 }
 
 /** The ⚙️ panel: quick settings shown inside the keyboard. */

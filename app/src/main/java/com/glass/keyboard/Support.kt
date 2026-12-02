@@ -55,9 +55,35 @@ fun String.preview(n: Int): String {
     return substring(0, e).trimEnd() + "…"
 }
 
-/** Clipboard history. Unpinned items are removed after 7 days. A text longer than [MAX_CHARS] is not kept. */
+/** What a copied text looks like, for the clipboard's tabs. */
+object ClipKind {
+    private val LINK = Regex("^(https?://|www\\.)\\S+$", RegexOption.IGNORE_CASE)
+    private val EMAIL = Regex("^[^@\\s]+@[^@\\s]+\\.[^@\\s]{2,}$")
+    private val PHONE = Regex("^[+]?[0-9٠-٩][0-9٠-٩ ()\\-.]{2,}$")
+
+    /** "link", "email", "phone" (numbers, codes, phone numbers) or "text". */
+    fun of(text: String): String {
+        val t = text.trim()
+        return when {
+            LINK.matches(t) -> "link"
+            EMAIL.matches(t) -> "email"
+            PHONE.matches(t) -> "phone"
+            else -> "text"
+        }
+    }
+}
+
+/**
+ * Clipboard history, shared by the keyboard and the settings (one instance: [shared]). Items that are neither pinned
+ * nor in a section of yours are removed after the time chosen in the settings. A text longer than [MAX_CHARS] is not kept.
+ */
 class ClipStore(ctx: Context) {
-    class Clip(val text: String, val time: Long, var pinned: Boolean)
+    /** [cat]: the section you put it in ("" = none). */
+    class Clip(val text: String, val time: Long, var pinned: Boolean, var cat: String = "") {
+        /** Kept until you delete it: pinned, or filed in a section. */
+        val kept get() = pinned || cat.isNotEmpty()
+        val kind get() = ClipKind.of(text)
+    }
     private val file = File(ctx.filesDir, "clips.json")
     val items = ArrayList<Clip>()
     private val prefs = Prefs.of(ctx)
@@ -70,7 +96,7 @@ class ClipStore(ctx: Context) {
             val a = JSONArray(file.readText())
             for (i in 0 until a.length()) a.getJSONObject(i).let {
                 val t = it.getString("t")
-                if (t.length <= MAX_CHARS) items += Clip(t, it.getLong("d"), it.optBoolean("p")) else tooBig = true
+                if (t.length <= MAX_CHARS) items += Clip(t, it.getLong("d"), it.optBoolean("p"), it.optString("c", "")) else tooBig = true
             }
         }
         if (tooBig) save()
@@ -83,7 +109,7 @@ class ClipStore(ctx: Context) {
         val hours = prefs.getInt(Prefs.CLIP_KEEP, 168)
         if (hours <= 0) return
         val now = System.currentTimeMillis()
-        if (items.removeAll { !it.pinned && now - it.time > hours * 3600_000L }) save()
+        if (items.removeAll { !it.kept && now - it.time > hours * 3600_000L }) save()
     }
 
     /** Removes everything, pinned items too. */
@@ -95,8 +121,8 @@ class ClipStore(ctx: Context) {
         if (text.isBlank() || text.length > MAX_CHARS) return
         val old = items.firstOrNull { it.text == text }
         items.remove(old)
-        items.add(0, Clip(text, time, old?.pinned ?: false))
-        while (items.count { !it.pinned } > 60) items.remove(items.last { !it.pinned })
+        items.add(0, Clip(text, time, old?.pinned ?: false, old?.cat ?: ""))
+        while (items.count { !it.kept } > 60) items.remove(items.last { !it.kept })
         save(); purge()
     }
 
@@ -104,21 +130,56 @@ class ClipStore(ctx: Context) {
 
     /** Removes everything that is not pinned. Returns how many were removed. */
     fun clearUnpinned(): Int {
-        val n = items.count { !it.pinned }
-        if (n > 0) { items.removeAll { !it.pinned }; save() }
+        val n = items.count { !it.kept }
+        if (n > 0) { items.removeAll { !it.kept }; save() }
         return n
     }
     fun togglePin(c: Clip) { c.pinned = !c.pinned; save() }
 
+    /** Files [c] in section [cat] ("" takes it out of its section). */
+    fun setCat(c: Clip, cat: String) { c.cat = cat; save() }
+
+    /** A text written by hand in the settings (a note): added at the top, in section [cat]. */
+    fun addNote(text: String, cat: String) {
+        if (text.isBlank() || text.length > MAX_CHARS) return
+        add(text); items.firstOrNull { it.text == text }?.let { if (cat.isNotEmpty()) it.cat = cat }; save()
+    }
+
     fun sorted(): List<Clip> { checkWiped(); return items.filter { it.pinned } + items.filter { !it.pinned } }
+
+    /** Your sections, in the order you made them (kept even while empty). */
+    fun cats(): List<String> = (prefs.getString(CATS, "") ?: "").split('\n').filter { it.isNotBlank() }
+    fun addCat(name: String) {
+        val n = name.trim().take(24)
+        if (n.isEmpty() || n in cats()) return
+        prefs.edit().putString(CATS, (cats() + n).joinToString("\n")).apply()
+    }
+    /** Deletes a section; its items stay in the history, out of any section. */
+    fun removeCat(name: String) {
+        prefs.edit().putString(CATS, cats().filter { it != name }.joinToString("\n")).apply()
+        items.filter { it.cat == name }.forEach { it.cat = "" }; save()
+    }
+
+    /**
+     * Items for one tab: "all", "pinned", a [ClipKind] ("link", "email", "phone", "text") or "cat:<section>",
+     * with [query] (if any) found anywhere in the text.
+     */
+    fun filtered(tab: String, query: String = ""): List<Clip> = sorted().filter { c ->
+        when {
+            tab == "all" -> true
+            tab == "pinned" -> c.pinned
+            tab.startsWith("cat:") -> c.cat == tab.substring(4)
+            else -> c.kind == tab
+        } && (query.isBlank() || c.text.contains(query.trim(), ignoreCase = true))
+    }
 
     /** The list is copied here (cheap: the texts are shared); the JSON is built and written in the background. */
     private fun save() {
-        val snap = items.map { Triple(it.text, it.time, it.pinned) }
+        val snap = items.map { listOf(it.text, it.time, it.pinned, it.cat) }
         writer.execute {
             runCatching {
                 val a = JSONArray()
-                snap.forEach { (t, d, p) -> a.put(JSONObject().put("t", t).put("d", d).put("p", p)) }
+                snap.forEach { (t, d, p, c) -> a.put(JSONObject().put("t", t).put("d", d).put("p", p).also { o -> if ((c as String).isNotEmpty()) o.put("c", c) }) }
                 val tmp = File(file.parentFile, file.name + ".tmp")
                 tmp.writeText(a.toString())
                 if (!tmp.renameTo(file)) { file.delete(); tmp.renameTo(file) }
@@ -127,6 +188,10 @@ class ClipStore(ctx: Context) {
     }
 
     companion object {
+        private const val CATS = "clip_cats"
+        @Volatile private var instance: ClipStore? = null
+        /** The one store of the app: the keyboard and the settings see the same items. */
+        fun shared(ctx: Context): ClipStore = instance ?: synchronized(this) { instance ?: ClipStore(ctx.applicationContext).also { instance = it } }
         /** Longest text kept in the history. A copy above this stays on the phone's clipboard but is not stored here. */
         const val MAX_CHARS = 50_000
         /** Writes happen one after the other on this thread, never on the keyboard's main thread. */
@@ -146,6 +211,7 @@ class ClipStore(ctx: Context) {
 
     fun ageLabel(ctx: Context, c: Clip): String {
         if (c.pinned) return L.t(ctx, "مثبّت")
+        if (c.cat.isNotEmpty()) return c.cat
         val m = (System.currentTimeMillis() - c.time) / 60000
         val keep = Prefs.of(ctx).getInt(Prefs.CLIP_KEEP, 168)
         val left = if (keep >= 48) keep / 24 - (m / 1440) else 99

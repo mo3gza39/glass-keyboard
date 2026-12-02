@@ -145,7 +145,7 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
     override fun onCreate() {
         super.onCreate()
         sounds = Sounds(this)
-        clips = ClipStore(this)
+        clips = ClipStore.shared(this)
         tokens = TokenStore(filesDir).also { t -> worker.execute { t.load(); main.post { updateSuggestions() } } }
         getSystemService(ClipboardManager::class.java)?.addPrimaryClipChangedListener(clipListener)
         OtpHolder.onChange = { main.post { updateSuggestions() } }
@@ -294,7 +294,7 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
         mode = m
         // Only the letters may draw outside their box (the key pop-ups rise over the top edge). A panel that scrolls (the
         // clipboard, the settings) must stay inside its own box, or what scrolls up covers the toolbar above it.
-        content.clipChildren = m == "keys"
+        content.clipChildren = m != "keys"
         content.removeAllViews()
         // the emoji and clipboard panels take the suggestion strip's place (the emoji tabs sit where it was); every panel takes
         // the emoji row's place when that row is on. The keyboard keeps its height either way.

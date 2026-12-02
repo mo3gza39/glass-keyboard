@@ -36,28 +36,30 @@ class SettingsActivity : Activity() {
     private var dark = false
     /** null = the main page (list of headings); otherwise the heading whose page is open. */
     private var page: String? = null
-    private var catBox: LinearLayout? = null
     private val pages = linkedMapOf(
         "الشكل" to (R.drawable.ic_theme to "الثيم، الخلفية الزجاجية، معاينة الحروف"),
-        "الصوت والاهتزاز" to (R.drawable.ic_sound to "صوت iOS أو Modern، العلو، الاهتزاز"),
         "اللغات" to (R.drawable.ic_globe to "اللغات المفعّلة، شكل الحروف، القواميس"),
         "التصحيح والتوقع" to (R.drawable.ic_edit to "التصحيح التلقائي، الاقتراحات، أكواد التحقق"),
-        "السحب والإيماءات" to (R.drawable.ic_keyboard to "السحب على المسافة، التراك باد، سحب المسح"),
+        "الحافظة" to (R.drawable.ic_clipboard to "أقسام، بحث، تثبيت، مدة الحفظ"),
         "الاختصارات" to (R.drawable.ic_sliders to "اختصارات النص، إيميلاتك، الأوامر السريعة"),
+        "السحب والإيماءات" to (R.drawable.ic_keyboard to "السحب على المسافة، التراك باد، سحب المسح"),
+        "الصوت والاهتزاز" to (R.drawable.ic_sound to "صوت iOS أو Modern، العلو، الاهتزاز"),
         "الإيموجي" to (R.drawable.ic_emoji to "خطوط الإيموجي"),
         "الترجمة" to (R.drawable.ic_translate to "تنزيل اللغات للترجمة من غير نت"),
-        "الخصوصية" to (R.drawable.ic_incognito to "التعلّم، الحافظة، تصدير ومسح بياناتك"),
+        "الخصوصية" to (R.drawable.ic_shield to "التعلّم، تصدير ومسح بياناتك"),
         "عن التطبيق" to (R.drawable.ic_info to "الإصدار والمصادر"),
     )
 
-    private val bg get() = if (dark) Color.rgb(16, 17, 20) else Color.rgb(242, 243, 245)
-    private val card get() = if (dark) Color.rgb(28, 30, 34) else Color.WHITE
-    private val fg get() = if (dark) Color.rgb(236, 238, 242) else Color.rgb(24, 26, 31)
-    private val muted get() = if (dark) Color.rgb(150, 156, 168) else Color.rgb(104, 110, 122)
-    private val divider get() = if (dark) Color.rgb(44, 47, 54) else Color.rgb(230, 232, 236)
-    private val chip get() = if (dark) Color.rgb(42, 45, 52) else Color.rgb(234, 236, 240)
-    private val acc get() = if (dark) Color.rgb(108, 155, 255) else Color.rgb(47, 111, 236)
-    private val good get() = if (dark) Color.rgb(96, 200, 140) else Color.rgb(28, 140, 80)
+    // Dark premium: deep navy, slate cards, one soft indigo accent (the settings always use it, whatever the phone's theme)
+    private val bg get() = 0xFF111827.toInt()
+    private val card get() = 0xFF1E293B.toInt()
+    private val tileIcon = 0xFF273449.toInt()
+    private val fg get() = 0xFFF1F5F9.toInt()
+    private val muted get() = 0xFF94A3B8.toInt()
+    private val divider get() = 0xFF2B384C.toInt()
+    private val chip get() = 0xFF0F172A.toInt()
+    private val acc get() = 0xFFA5B4FC.toInt()
+    private val good get() = 0xFF22C55E.toInt()
     private val semi = Fonts.w(600)
     private val bold = Fonts.w(700)
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
@@ -114,7 +116,7 @@ class SettingsActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        dark = (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES
+        dark = true
         window.decorView.layoutDirection = L.dir(this)
         if (Build.VERSION.SDK_INT >= 30) {
             window.setDecorFitsSystemWindows(false)
@@ -142,19 +144,20 @@ class SettingsActivity : Activity() {
         setContentView(sv)
         scroll = sv
         sv.post { sv.scrollTo(0, scrollY) }
-        catBox = null
-
-        if (page == null) header() else pageHeader(page!!)
 
         val imm = getSystemService(InputMethodManager::class.java)
         val enabled = imm.enabledInputMethodList.any { it.packageName == packageName }
         val current = Settings.Secure.getString(contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD)?.startsWith(packageName) == true
 
-        section("التشغيل") {
-            actionRow(L.t(this@SettingsActivity, "فعّل الكيبورد"), L.t(this@SettingsActivity, "من إعدادات أندرويد للكيبوردات"), if (enabled) "✓" else "⚠️") {
+        if (page == null) { header(); previewCard(enabled && current) } else pageHeader(page!!)
+        if (page == "الحافظة") { clipPage(); return }
+
+        // on the main page only what still needs doing; nothing at all once the keyboard is on and its checker chosen
+        if (page == null && (!enabled || !current || !SpellSetup.isOurs(this))) section("التشغيل") {
+            if (!enabled) actionRow(L.t(this@SettingsActivity, "فعّل الكيبورد"), L.t(this@SettingsActivity, "من إعدادات أندرويد للكيبوردات"), "⚠️") {
                 startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
             }
-            actionRow(L.t(this@SettingsActivity, "اختاره ككيبورد أساسي"), null, if (current) "✓" else "⚠️") { imm.showInputMethodPicker() }
+            if (!current) actionRow(L.t(this@SettingsActivity, "اختاره ككيبورد أساسي"), null, "⚠️") { imm.showInputMethodPicker() }
             // The red underlines on Arabic came from the phone's spell checker, which checks every text field in the phone's only
             // system language (English). The keyboard brings its own checker, which leaves Arabic alone. Nothing is shown here
             // while it is the chosen one; the rows come back if it is not (a new phone, a reset).
@@ -175,10 +178,6 @@ class SettingsActivity : Activity() {
                     build()
                 }
             }
-            add(EditText(this@SettingsActivity).apply {
-                hint = L.t(this@SettingsActivity, "جرّب الكتابة هنا"); setTextColor(fg); setHintTextColor(muted); textSize = 16f
-                background = round(chip, dp(10).toFloat()); setPadding(dp(14), dp(12), dp(14), dp(12))
-            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { setMargins(dp(14), dp(10), dp(14), dp(14)) }, divider = false)
         }
 
         section("الشكل") {
@@ -329,10 +328,7 @@ class SettingsActivity : Activity() {
                 Toast.makeText(a, L.t(a, "اتمسحت"), Toast.LENGTH_SHORT).show()
             }
             infoRow(L.t(a, "وضع التخفي"), L.t(a, "من زرار التخفي في الشريط: مفيش تعلّم، ولا حفظ في الحافظة، ولا ترجمة أونلاين. بيشتغل لوحده في خانات الباسورد والخانات الخاصة"))
-            header(L.t(a, "الحافظة"))
-            segmentRow(L.t(a, "مدة حفظ الحافظة"), listOf("1" to L.t(a, "ساعة"), "24" to L.t(a, "يوم"), "168" to L.t(a, "أسبوع"), "0" to L.t(a, "دايمًا")),
-                prefs.getInt(Prefs.CLIP_KEEP, 168).toString()) { prefs.edit().putInt(Prefs.CLIP_KEEP, it.toInt()).apply(); build() }
-            note(L.t(a, "المثبّت بيفضل دايمًا لحد ما تمسحه."))
+            actionRow(L.t(a, "الحافظة"), L.t(a, "مدة الحفظ والأقسام من صفحة الحافظة"), "›") { page = "الحافظة"; build() }
             header(L.t(a, "بياناتك"))
             actionRow(L.t(a, "صدّر الكلمات والأرقام اللي اتعلمها"), L.t(a, "ملف واحد تحفظه وترجّعه بعد كده أو على موبايل تاني"), null) {
                 startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("text/plain")
@@ -390,6 +386,141 @@ class SettingsActivity : Activity() {
                 }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             })
         }
+        if (page == null) { grid(); footer() }
+    }
+
+    // ------------------------------------------------------------------ clipboard page
+    private var clipTab = "all"
+    private var clipQuery = ""
+
+    /** The clipboard on its own page: search, tabs (kinds and your sections), each item with pin / copy / file / delete. */
+    private fun clipPage() {
+        val store = ClipStore.shared(this)
+        store.purge()
+        val search = EditText(this).apply {
+            hint = "🔍  " + L.t(a, "دوّر في الحافظة"); setText(clipQuery); setSingleLine()
+            setTextColor(fg); setHintTextColor(muted); textSize = 15f
+            background = round(card, dp(16).toFloat()); setPadding(dp(16), dp(13), dp(16), dp(13))
+        }
+        col.addView(search, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(12) })
+        val tabsRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; layoutDirection = L.dir(a) }
+        col.addView(android.widget.HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(tabsRow) },
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(12) })
+        val listBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        col.addView(listBox, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(6) })
+
+        lateinit var render: () -> Unit
+        fun chip(label: String, on: Boolean, click: () -> Unit) = TextView(this).apply {
+            text = label; textSize = 13f; typeface = semi; setTextColor(if (on) bg else fg)
+            background = round(if (on) acc else card, dp(18).toFloat()); setPadding(dp(14), dp(8), dp(14), dp(8))
+            setOnClickListener { click() }
+        }
+        fun renderTabs() {
+            tabsRow.removeAllViews()
+            val tabs = ArrayList<Pair<String, String>>()
+            tabs += "all" to L.t(a, "الكل")
+            tabs += "pinned" to "📌 " + L.t(a, "المثبّت")
+            tabs += ClipTabs.kinds(this)
+            store.cats().forEach { tabs += "cat:$it" to "📁 $it" }
+            if (tabs.none { it.first == clipTab }) clipTab = "all"
+            tabs.forEach { (id, label) ->
+                tabsRow.addView(chip("$label  ${store.filtered(id).size}", id == clipTab) { clipTab = id; render() },
+                    LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = dp(6) })
+            }
+            tabsRow.addView(chip("+ " + L.t(a, "قسم جديد"), false) { askText(L.t(a, "اسم القسم"), "") { n -> store.addCat(n); clipTab = "cat:${n.trim().take(24)}"; render() } })
+        }
+        fun renderList() {
+            listBox.removeAllViews()
+            val items = store.filtered(clipTab, clipQuery)
+            if (items.isEmpty()) listBox.addView(TextView(this).apply {
+                text = L.t(a, if (clipQuery.isBlank()) "مفيش حاجة هنا لسه" else "مفيش نتايج"); textSize = 15f; setTextColor(muted); gravity = Gravity.CENTER
+                setPadding(0, dp(36), 0, dp(36))
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            items.forEach { c -> listBox.addView(clipCard(store, c, render), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) }) }
+        }
+        render = { renderTabs(); renderList() }
+        search.addTextChangedListener(object : android.text.TextWatcher {
+            override fun afterTextChanged(e: android.text.Editable?) { clipQuery = e?.toString() ?: ""; renderList() }
+            override fun beforeTextChanged(x: CharSequence?, st: Int, c: Int, af: Int) {}
+            override fun onTextChanged(x: CharSequence?, st: Int, b: Int, c: Int) {}
+        })
+        render()
+
+        card {
+            actionRow(L.t(a, "نص جديد"), L.t(a, "اكتب نص تحفظه وتلصقه من الكيبورد بعد كده"), "+") {
+                askText(L.t(a, "نص جديد"), "", multi = true) { txt -> store.addNote(txt, clipTab.removePrefix("cat:").takeIf { clipTab.startsWith("cat:") } ?: ""); render() }
+            }
+            if (clipTab.startsWith("cat:")) {
+                val name = clipTab.substring(4)
+                actionRow(L.t(a, "غيّر اسم القسم"), name, null) {
+                    askText(L.t(a, "اسم القسم"), name) { n ->
+                        val nn = n.trim().take(24)
+                        if (nn.isEmpty() || nn == name || nn in store.cats()) return@askText
+                        val moved = store.filtered(clipTab)
+                        store.addCat(nn); moved.forEach { store.setCat(it, nn) }; store.removeCat(name); clipTab = "cat:$nn"; render()
+                    }
+                }
+                actionRow(L.t(a, "امسح القسم"), L.t(a, "اللي فيه بيرجع للحافظة العادية"), null) { store.removeCat(name); clipTab = "all"; render(); build() }
+            }
+        }
+        card {
+            segmentRow(L.t(a, "مدة حفظ الحافظة"), listOf("1" to L.t(a, "ساعة"), "24" to L.t(a, "يوم"), "168" to L.t(a, "أسبوع"), "0" to L.t(a, "دايمًا")),
+                prefs.getInt(Prefs.CLIP_KEEP, 168).toString()) { prefs.edit().putInt(Prefs.CLIP_KEEP, it.toInt()).apply(); build() }
+            note(L.t(a, "المثبّت واللي في أقسامك بيفضلوا لحد ما تمسحهم."))
+            var armed = false
+            val clr = actionRow(L.t(a, "مسح الكل (ما عدا المثبّت)"), null, null) {}
+            clr.setOnClickListener {
+                if (!armed) { armed = true; clr.findViewWithTag<TextView>("title").text = L.t(a, "اضغط تاني للتأكيد"); return@setOnClickListener }
+                store.clearUnpinned(); build()
+            }
+        }
+    }
+
+    /** One clipboard item: its text, what it is and when, and its actions. Tapping it copies it. */
+    private fun clipCard(store: ClipStore, c: ClipStore.Clip, render: () -> Unit) = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL; background = round(card, dp(18).toFloat()); setPadding(dp(16), dp(14), dp(10), dp(8))
+        addView(TextView(this@SettingsActivity).apply {
+            text = c.text.preview(400); textSize = 15f; setTextColor(fg); maxLines = 4; ellipsize = android.text.TextUtils.TruncateAt.END
+            textDirection = View.TEXT_DIRECTION_FIRST_STRONG; setPadding(0, 0, dp(6), 0)
+        })
+        val meta = LinearLayout(this@SettingsActivity).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(8), 0, 0) }
+        val kind = mapOf("link" to "🔗 " + L.t(a, "رابط"), "email" to "✉️ " + L.t(a, "إيميل"), "phone" to "🔢 " + L.t(a, "رقم"), "text" to "📝 " + L.t(a, "نص"))[c.kind]
+        val age = ClipStore.shared(a).let { if (c.pinned || c.cat.isNotEmpty()) "" else "  ·  " + it.ageLabel(a, c) }
+        meta.addView(TextView(this@SettingsActivity).apply {
+            text = kind + age + (if (c.cat.isNotEmpty()) "  ·  📁 ${c.cat}" else "") + (if (c.text.length > 400) "  ·  " + L.f(a, L.t(a, "{0} حرف"), c.text.length) else "")
+            textSize = 12f; setTextColor(muted)
+        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        fun act(sym: String, on: Boolean = true, click: () -> Unit) = meta.addView(TextView(this@SettingsActivity).apply {
+            text = sym; textSize = 17f; alpha = if (on) 1f else 0.45f; setPadding(dp(9), dp(6), dp(9), dp(6)); setOnClickListener { click() }
+        })
+        act("📌", c.pinned) { store.togglePin(c); render() }
+        act("📁") {
+            val cats = store.cats()
+            val names = (listOf(L.t(a, "بدون قسم")) + cats + ("+ " + L.t(a, "قسم جديد"))).toTypedArray()
+            android.app.AlertDialog.Builder(a, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle(L.t(a, "حطه في قسم")).setItems(names) { _, i ->
+                when {
+                    i == 0 -> { store.setCat(c, ""); render() }
+                    i <= cats.size -> { store.setCat(c, cats[i - 1]); render() }
+                    else -> askText(L.t(a, "اسم القسم"), "") { n -> store.addCat(n); store.setCat(c, n.trim().take(24)); render() }
+                }
+            }.show()
+        }
+        act("🗑") { store.remove(c); render() }
+        addView(meta)
+        setOnClickListener {
+            getSystemService(android.content.ClipboardManager::class.java)?.setPrimaryClip(android.content.ClipData.newPlainText("clip", c.text))
+            Toast.makeText(a, L.t(a, "اتنسخ"), Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    /** A small dialog with one text box. */
+    private fun askText(title: String, value: String, multi: Boolean = false, done: (String) -> Unit) {
+        val box = FrameLayout(this).apply { setPadding(dp(20), dp(8), dp(20), 0) }
+        val e = EditText(this).apply { setText(value); if (multi) minLines = 3 else setSingleLine() }
+        box.addView(e)
+        android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle(title).setView(box)
+            .setPositiveButton(L.t(a, "حفظ")) { _, _ -> e.text.toString().takeIf { it.isNotBlank() }?.let(done) }
+            .setNegativeButton(L.t(a, "إلغاء"), null).show()
     }
 
     /** "Arabic · Egyptian + standard · 120,000 words" style line under a language. */
@@ -417,7 +548,7 @@ class SettingsActivity : Activity() {
         val key = EditText(this).apply { hint = L.t(a, "الاختصار، مثلاً ;sig"); setText(cur?.key ?: ";"); textDirection = View.TEXT_DIRECTION_LTR; setSingleLine() }
         val text = EditText(this).apply { hint = L.t(a, "النص اللي هيتكتب"); setText(cur?.text ?: ""); minLines = 2 }
         box.addView(key); box.addView(text)
-        android.app.AlertDialog.Builder(this)
+        android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
             .setTitle(if (cur == null) L.t(a, "ضيف اختصار") else cur.key)
             .setView(box)
             .setPositiveButton(L.t(a, "حفظ")) { _, _ ->
@@ -433,19 +564,145 @@ class SettingsActivity : Activity() {
             .show()
     }
 
+    /** "YOUR TYPING EXPERIENCE / Glass Keyboard. / Intelligent. Personal. Private." with the keyboard mark. */
     private fun header() {
-        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(4), dp(8), dp(4), dp(8)) }
-        val icon = FrameLayout(this).apply {
-            background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(Color.rgb(123, 92, 255), Color.rgb(75, 107, 216), Color.rgb(24, 196, 181))).apply { cornerRadius = dp(16).toFloat() }
-            addView(ImageView(this@SettingsActivity).apply { setImageResource(R.drawable.ic_launcher_fg); scaleType = ImageView.ScaleType.CENTER_CROP },
-                FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-        }
-        row.addView(icon, LinearLayout.LayoutParams(dp(56), dp(56)))
-        val texts = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(14), 0, dp(14), 0) }
-        texts.addView(TextView(this).apply { text = getString(R.string.app_name); textSize = 24f; setTextColor(fg); typeface = bold; textDirection = View.TEXT_DIRECTION_LTR; textAlignment = View.TEXT_ALIGNMENT_VIEW_START })
-        texts.addView(TextView(this).apply { text = L.t(this@SettingsActivity, "عربي · English · Français · Español · Deutsch"); textSize = 13f; setTextColor(muted) })
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(4), dp(12), dp(4), dp(10)) }
+        val texts = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        texts.addView(TextView(this).apply {
+            text = L.t(a, "تجربة الكتابة بتاعتك"); textSize = 12f; setTextColor(muted); typeface = bold; letterSpacing = 0.12f
+        })
+        texts.addView(TextView(this).apply {
+            val name = getString(R.string.app_name)
+            text = android.text.SpannableString("$name.").apply {
+                setSpan(android.text.style.ForegroundColorSpan(acc), name.length, name.length + 1, 0)
+            }
+            textSize = 32f; setTextColor(fg); typeface = Fonts.w(800); textDirection = View.TEXT_DIRECTION_LTR; textAlignment = View.TEXT_ALIGNMENT_VIEW_START
+            setPadding(0, dp(2), 0, dp(2))
+        })
+        texts.addView(TextView(this).apply { text = L.t(a, "ذكي. شخصي. خاص."); textSize = 14f; setTextColor(muted); typeface = semi })
         row.addView(texts, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        row.addView(FrameLayout(this).apply {
+            background = round(0xFF243044.toInt(), dp(22).toFloat())
+            addView(ImageView(this@SettingsActivity).apply { setImageDrawable(getDrawable(R.drawable.ic_keyboard)!!.mutate().apply { setTint(fg) }) },
+                FrameLayout.LayoutParams(dp(32), dp(32), Gravity.CENTER))
+        }, LinearLayout.LayoutParams(dp(68), dp(68)))
         col.addView(row)
+    }
+
+    /**
+     * The keyboard as it looks now (its theme, its first row of letters), whether it is on, a few numbers about
+     * your typing, and a box to try it in.
+     */
+    private fun previewCard(active: Boolean) {
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; background = round(card, dp(22).toFloat()); setPadding(dp(16), dp(16), dp(16), dp(16))
+        }
+        val top = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        top.addView(TextView(this).apply { text = L.t(a, "معاينة الكيبورد"); textSize = 18f; setTextColor(fg); typeface = bold },
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        top.addView(TextView(this).apply {
+            text = L.t(a, if (active) "شغّال" else "مش مفعّل"); textSize = 13f; typeface = bold
+            setTextColor(if (active) good else 0xFFFBBF24.toInt())
+            background = round(if (active) 0xFF14342A.toInt() else 0xFF3A2E12.toInt(), dp(14).toFloat()); setPadding(dp(12), dp(5), dp(12), dp(5))
+            if (!active) setOnClickListener { startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)) }
+        })
+        box.addView(top)
+
+        // the first row of letters in the keyboard's own colours
+        val t = KbTheme.current(this)
+        val lang = prefs.getString(Prefs.LANG, "ar") ?: "ar"
+        val letters = if (lang == "ar") "ضصثقفغعهخح" else Layouts.SHAPES[Prefs.layout(prefs, lang)]!![0].uppercase()
+        val keys = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; layoutDirection = if (lang == "ar") View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
+            background = round(if (t.glass || t.liquid) 0xFF1A2333.toInt() else (t.bg or 0xFF000000.toInt()), dp(14).toFloat())
+            setPadding(dp(6), dp(8), dp(6), dp(8))
+        }
+        letters.forEach { ch ->
+            keys.addView(TextView(this).apply {
+                text = ch.toString(); textSize = 17f; gravity = Gravity.CENTER; setTextColor(t.fg); typeface = if (t.liquid) Typeface.DEFAULT else semi
+                background = round(if (Color.alpha(t.key) < 0x60) 0x33FFFFFF else t.key, dp(8).toFloat())
+                setPadding(0, dp(10), 0, dp(10))
+            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { setMargins(dp(2), 0, dp(2), 0) })
+        }
+        box.addView(keys, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(14) })
+
+        // theme and size; the arrow opens the look page
+        val themeName = mapOf("auto" to "تلقائي", "light" to "فاتح", "dark" to "غامق", "glass" to "زجاجي")[prefs.getString(Prefs.THEME, "auto")]
+        val info = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(10), 0, 0)
+            setOnClickListener { page = "الشكل"; build() }
+        }
+        info.addView(TextView(this).apply {
+            text = L.t(a, "كيبورد على مقاسك") + "  ·  " + (themeName?.let { L.t(a, it) } ?: "Liquid") + "  ·  " + prefs.getInt(Prefs.HEIGHT, 100) + "%"
+            textSize = 13f; setTextColor(muted); typeface = semi
+        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        info.addView(TextView(this).apply { text = if (L.isRtl(a)) "↖" else "↗"; textSize = 18f; setTextColor(acc); typeface = bold })
+        box.addView(info)
+
+        // three numbers: languages, words learned, clipboard items
+        val learned = Prefs.ALL_LANGS.sumOf { l ->
+            runCatching { java.io.File(filesDir, "learned_$l.tsv").takeIf { it.exists() }?.useLines { it.count { x -> x.isNotBlank() } } ?: 0 }.getOrDefault(0)
+        }
+        val stats = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(12), 0, 0) }
+        listOf(Prefs.enabledLangs(prefs).size to "لغات", learned to "كلمة اتعلمها", ClipStore.shared(this).items.size to "في الحافظة").forEach { (n, label) ->
+            stats.addView(LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; background = round(chip, dp(12).toFloat()); setPadding(dp(6), dp(10), dp(6), dp(10))
+                addView(TextView(this@SettingsActivity).apply { text = String.format(java.util.Locale.US, "%,d", n); textSize = 18f; setTextColor(fg); typeface = bold; gravity = Gravity.CENTER })
+                addView(TextView(this@SettingsActivity).apply { text = L.t(a, label); textSize = 11f; setTextColor(muted); gravity = Gravity.CENTER })
+            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { setMargins(dp(3), 0, dp(3), 0) })
+        }
+        box.addView(stats)
+
+        box.addView(EditText(this).apply {
+            hint = L.t(a, "جرّب الكتابة هنا"); setTextColor(fg); setHintTextColor(muted); textSize = 16f
+            background = round(chip, dp(12).toFloat()); setPadding(dp(14), dp(12), dp(14), dp(12))
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(12) })
+        col.addView(box, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) })
+    }
+
+    /** Every settings page as a tile, two per row. */
+    private fun grid() {
+        val list = pages.entries.toList()
+        col.addView(View(this), LinearLayout.LayoutParams(1, dp(8)))
+        for (i in list.indices step 2) {
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            for (k in 0..1) {
+                val e = list.getOrNull(i + k)
+                val lp = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply { setMargins(dp(5), dp(5), dp(5), dp(5)) }
+                if (e == null) { row.addView(View(this), lp); continue }
+                row.addView(tile(e.key, e.value.first, tileSub(e.key, e.value.second)), lp)
+            }
+            col.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { setMargins(-dp(5), 0, -dp(5), 0) })
+        }
+    }
+
+    /** A tile's second line; the clipboard's says how much is in it. */
+    private fun tileSub(title: String, sub: String): String {
+        if (title != "الحافظة") return L.t(a, sub)
+        val st = ClipStore.shared(this)
+        return L.f(a, L.t(a, "{0} عنصر · {1} قسم"), st.items.size, st.cats().size)
+    }
+
+    private fun tile(title: String, icon: Int, sub: String) = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL; background = round(card, dp(20).toFloat()); setPadding(dp(16), dp(16), dp(16), dp(16))
+        minimumHeight = dp(126)
+        foreground = android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x22FFFFFF), null, round(Color.WHITE, dp(20).toFloat()))
+        setOnClickListener { page = title; scrollY = 0; build(); scroll?.scrollTo(0, 0) }
+        addView(FrameLayout(this@SettingsActivity).apply {
+            background = round(tileIcon, dp(12).toFloat())
+            addView(ImageView(this@SettingsActivity).apply { setImageDrawable(getDrawable(icon)!!.mutate().apply { setTint(acc) }) },
+                FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER))
+        }, LinearLayout.LayoutParams(dp(40), dp(40)))
+        addView(TextView(this@SettingsActivity).apply { text = L.t(a, title); textSize = 16f; setTextColor(fg); typeface = bold; setPadding(0, dp(12), 0, dp(2)) })
+        addView(TextView(this@SettingsActivity).apply { text = sub; textSize = 12f; setTextColor(muted); maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END })
+    }
+
+    private fun footer() {
+        val ver = runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull() ?: ""
+        col.addView(TextView(this).apply {
+            text = getString(R.string.app_name) + "  ·  " + ver; textSize = 12f; setTextColor(0xFF64748B.toInt()); gravity = Gravity.CENTER
+            textDirection = View.TEXT_DIRECTION_LTR; setPadding(0, dp(18), 0, dp(4))
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
     }
 
     // ------------------------------------------------------------------ building blocks
@@ -479,13 +736,18 @@ class SettingsActivity : Activity() {
                 text = trailing; textSize = 18f; typeface = semi; setTextColor(if (trailing == "✓") good else muted); setPadding(dp(12), 0, 0, 0)
             })
             r.setOnClickListener { click() }
-            r.background = android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x22000000), null, null)
+            r.background = android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x22FFFFFF), null, null)
             add(r); return r
         }
 
         fun switchRowRaw(title: String, sub: String?, on: Boolean, change: (Boolean) -> Unit): LinearLayout {
             val (r, _) = rowBase(title, sub)
-            val sw = Switch(this@SettingsActivity).apply { isChecked = on; setOnCheckedChangeListener { _, c -> change(c) } }
+            val sw = Switch(this@SettingsActivity).apply {
+                isChecked = on; setOnCheckedChangeListener { _, c -> change(c) }
+                val states = arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf())
+                thumbTintList = android.content.res.ColorStateList(states, intArrayOf(acc, 0xFFCBD5E1.toInt()))
+                trackTintList = android.content.res.ColorStateList(states, intArrayOf(0x88A5B4FC.toInt(), 0xFF475569.toInt()))
+            }
             r.addView(sw)
             r.setOnClickListener { sw.toggle() }
             add(r); return r
@@ -524,7 +786,7 @@ class SettingsActivity : Activity() {
                 val on = id == current
                 seg.addView(TextView(this@SettingsActivity).apply {
                     text = label; textSize = 14f; gravity = Gravity.CENTER; typeface = if (on) semi else Typeface.DEFAULT
-                    setTextColor(if (on) Color.WHITE else fg)
+                    setTextColor(if (on) bg else fg)
                     background = if (on) round(acc, dp(8).toFloat()) else null
                     setPadding(dp(4), dp(8), dp(4), dp(8))
                     setOnClickListener { pick(id) }
@@ -548,6 +810,7 @@ class SettingsActivity : Activity() {
             head.addView(value)
             box.addView(head)
             box.addView(seek.apply {
+                progressTintList = android.content.res.ColorStateList.valueOf(acc); thumbTintList = android.content.res.ColorStateList.valueOf(acc)
                 max = hi - lo; progress = prefs.getInt(key, def).coerceIn(lo, hi) - lo
                 setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                     override fun onProgressChanged(s: SeekBar?, p: Int, u: Boolean) { val v = lo + p; prefs.edit().putInt(key, v).apply(); value.text = "$v$suffix" }
@@ -608,7 +871,10 @@ class SettingsActivity : Activity() {
             background = round(card, dp(22).toFloat())
             setOnClickListener { page = null; scrollY = 0; scroll?.scrollTo(0, 0); build() }
         }, LinearLayout.LayoutParams(dp(44), dp(44)))
-        row.addView(TextView(this).apply { text = L.t(this@SettingsActivity, title); textSize = 22f; setTextColor(fg); typeface = bold; setPadding(dp(14), 0, dp(14), 0) })
+        val texts = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(14), 0, dp(14), 0) }
+        texts.addView(TextView(this).apply { text = L.t(this@SettingsActivity, title); textSize = 24f; setTextColor(fg); typeface = bold })
+        pages[title]?.let { (_, sub) -> texts.addView(TextView(this).apply { text = L.t(a, sub); textSize = 13f; setTextColor(muted) }) }
+        row.addView(texts, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         col.addView(row)
     }
 
@@ -617,50 +883,28 @@ class SettingsActivity : Activity() {
         if (page != null) { page = null; build() } else super.onBackPressed()
     }
 
-    private fun categoryRow(title: String) {
-        val box = catBox ?: LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; background = round(card, dp(16).toFloat()); clipToOutline = true
-            col.addView(View(this@SettingsActivity), LinearLayout.LayoutParams(1, dp(18)))
-            col.addView(this)
-        }.also { catBox = it }
-        if (box.childCount > 0) box.addView(View(this).apply { setBackgroundColor(divider) },
-            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 1).apply { marginStart = dp(64) })
-        val (icon, sub) = pages[title] ?: (R.drawable.ic_settings to "")
-        val r = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; minimumHeight = dp(64)
-            setPadding(dp(14), dp(10), dp(14), dp(10))
-            background = android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x22000000), null, null)
-            setOnClickListener { page = title; scrollY = 0; build(); scroll?.scrollTo(0, 0) }
-        }
-        r.addView(FrameLayout(this).apply {
-            background = round(acc, dp(10).toFloat())
-            addView(ImageView(this@SettingsActivity).apply { setImageDrawable(getDrawable(icon)!!.mutate().apply { setTint(Color.WHITE) }) },
-                FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER))
-        }, LinearLayout.LayoutParams(dp(36), dp(36)))
-        val t = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(14), 0, dp(8), 0) }
-        t.addView(TextView(this).apply { text = L.t(this@SettingsActivity, title); textSize = 16f; setTextColor(fg) })
-        t.addView(TextView(this).apply { text = L.t(this@SettingsActivity, sub); textSize = 12f; setTextColor(muted) })
-        r.addView(t, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        r.addView(ImageView(this).apply { setImageDrawable(getDrawable(R.drawable.ic_back)!!.mutate().apply { setTint(muted) }); rotation = 180f },
-            LinearLayout.LayoutParams(dp(18), dp(18)))
-        box.addView(r)
-    }
-
     private fun section(title: String, fill: Section.() -> Unit) {
         // The main page shows "التشغيل" in full and every other heading as a row that opens its own page.
-        if (page == null && title != "التشغيل") { categoryRow(title); return }   // titles come in Arabic (translated when shown)
+        if (page == null && title != "التشغيل") return   // the main page shows the tiles instead (see grid())
         if (page != null && page != title) return
         if (page != null) {
-            val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; background = round(card, dp(16).toFloat()); clipToOutline = true }
+            val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; background = round(card, dp(20).toFloat()); clipToOutline = true }
             Section(box).fill()
             col.addView(View(this), LinearLayout.LayoutParams(1, dp(14)))
             col.addView(box)
             return
         }
         col.addView(TextView(this).apply { text = L.t(this@SettingsActivity, title); textSize = 13f; setTextColor(muted); typeface = semi; setPadding(dp(8), dp(22), dp(8), dp(8)) })
-        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; background = round(card, dp(16).toFloat()); clipToOutline = true }
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; background = round(card, dp(20).toFloat()); clipToOutline = true }
         Section(box).fill()
         col.addView(box)
+    }
+
+    /** A card of rows outside the usual one-card-per-page layout. */
+    private fun card(fill: Section.() -> Unit) {
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; background = round(card, dp(20).toFloat()); clipToOutline = true }
+        Section(box).fill()
+        col.addView(box, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(14) })
     }
 
     // ------------------------------------------------------------------ file pickers
