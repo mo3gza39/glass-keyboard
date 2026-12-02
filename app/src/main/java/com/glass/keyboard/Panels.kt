@@ -450,7 +450,7 @@ class MorePanel(ctx: Context, private val t: KbTheme, barIds: List<String>, priv
 /** Translation strip shown above the toolbar while translate mode is on. */
 @SuppressLint("ViewConstructor")
 class TranslateBar(ctx: Context, val t: KbTheme, onTarget: () -> Unit, onSend: () -> Unit,
-                   onSrcTap: (Int) -> Unit, onClear: () -> Unit) : LinearLayout(ctx) {
+                   onSrcTap: (Int) -> Unit, onClose: () -> Unit) : LinearLayout(ctx) {
     val langs: TextView; val status: TextView; val src: CaretText; val dst: TextView
     init {
         orientation = VERTICAL; layoutDirection = L.dir(context)
@@ -461,10 +461,10 @@ class TranslateBar(ctx: Context, val t: KbTheme, onTarget: () -> Unit, onSend: (
         top.addView(langs)
         status = TextView(ctx).apply { textSize = 11f; setTextColor(t.hint); setPadding(pad, 0, pad, 0) }
         top.addView(status, LayoutParams(0, WRAP, 1f))
-        // wipes what you typed in the box
+        // closes the translation box
         top.addView(TextView(ctx).apply {
             text = "✕"; textSize = 14f; setTextColor(t.hint); gravity = Gravity.CENTER
-            setPadding(pad * 3 / 2, pad / 3, pad * 3 / 2, pad / 3); setOnClickListener { onClear() }
+            setPadding(pad * 3 / 2, pad / 3, pad * 3 / 2, pad / 3); setOnClickListener { onClose() }
         })
         addView(top)
         val boxes = LinearLayout(ctx).apply { orientation = HORIZONTAL; setPadding(0, pad / 2, 0, 0) }

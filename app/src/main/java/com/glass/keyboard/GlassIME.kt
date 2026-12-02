@@ -1171,7 +1171,7 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
             trTo = opts[(opts.indexOf(trTo) + 1) % opts.size]
             prefs.edit().putString(Prefs.TR_TO, trTo).apply()
             buildTrBar(); refreshTr()
-        }, { sendTranslation() }, { at -> trEd.setCursor(at); refreshTrCaret() }, { trEd.clear(); refreshTr(); updateShiftAuto() })
+        }, { sendTranslation() }, { at -> trEd.setCursor(at); refreshTrCaret() }, { runTool("translate", fromPanel = false) })   // ✕ closes translation, like the toolbar button
         trBar!!.langs.text = "${Prefs.LANG_AR_NAMES[lang]}  ←  ${Prefs.LANG_AR_NAMES[trTo]} ▾"
         trHolder.addView(trBar)
     }
