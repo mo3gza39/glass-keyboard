@@ -1,5 +1,8 @@
 package com.glass.keyboard
 
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import android.content.Intent
 import android.os.Build
 import android.os.SystemClock
@@ -75,12 +78,10 @@ internal fun GlassIME.openSettings(page: SettingsPage? = null) {
 /** Downloads the GIF, then hands it to the app as an image; apps that can't take one get the link, which chats unfold. */
 internal fun GlassIME.sendGif(item: GifItem) {
     Toast.makeText(this, L.t(this, "بيحمّل الـGIF…"), Toast.LENGTH_SHORT).show()
-    worker.execute {
-        val f = runCatching { GifApi.download(this, item) }.getOrNull()
-        main.post {
-            if (f == null) { Toast.makeText(this, L.t(this, "مقدرتش أحمّل الـGIF"), Toast.LENGTH_SHORT).show(); return@post }
-            if (!commitGif(f, item)) { commit(item.page + " "); updateSuggestions() }
-        }
+    scope.launch {
+        val f = withContext(Dispatchers.IO) { runCatching { GifApi.download(this@sendGif, item) }.getOrNull() }
+        if (f == null) { Toast.makeText(this@sendGif, L.t(this@sendGif, "مقدرتش أحمّل الـGIF"), Toast.LENGTH_SHORT).show(); return@launch }
+        if (!commitGif(f, item)) { commit(item.page + " "); updateSuggestions() }
     }
 }
 

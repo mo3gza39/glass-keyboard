@@ -26,6 +26,10 @@ import android.widget.SeekBar
 import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @Suppress("DEPRECATION")
 class SettingsActivity : Activity() {
@@ -77,6 +81,9 @@ class SettingsActivity : Activity() {
         const val PICK_BG = 1; const val PICK_FONT = 2; const val EXPORT_LEARNED = 3; const val IMPORT_LEARNED = 4
     }
 
+    /** The page's background work (downloads, file import/export, counting): stops when the page closes. */
+    private val scope = Background.screen()
+
     private var downloading = false
     /** This activity, for the translated texts in the rows below. */
     private val a: SettingsActivity get() = this
@@ -92,7 +99,7 @@ class SettingsActivity : Activity() {
         sub.visibility = View.VISIBLE
         sub.text = L.t(a, "بيبدأ التنزيل…")
         val file = java.io.File(Glass.emojiDir(this), f.fileName)
-        Thread {
+        scope.launch(Dispatchers.IO) {
             val tmp = java.io.File(cacheDir, "font.part")
             val ok = runCatching {
                 val conn = java.net.URL(f.url).openConnection() as java.net.HttpURLConnection
@@ -116,13 +123,13 @@ class SettingsActivity : Activity() {
                 tmp.copyTo(file, overwrite = true)
             }.isSuccess
             tmp.delete()
-            runOnUiThread {
+            withContext(Dispatchers.Main) {
                 downloading = false
-                if (isDestroyed) return@runOnUiThread
-                if (ok) { prefs.edit().putString("emoji_font", file.name).apply(); Toast.makeText(this, L.f(this, L.t(a, "{0} اتنزل واتختار"), f.name), Toast.LENGTH_SHORT).show(); build() }
+                if (isDestroyed) return@withContext
+                if (ok) { prefs.edit().putString("emoji_font", file.name).apply(); Toast.makeText(this@SettingsActivity, L.f(this@SettingsActivity, L.t(a, "{0} اتنزل واتختار"), f.name), Toast.LENGTH_SHORT).show(); build() }
                 else sub.text = L.t(a, "التنزيل فشل. اتأكد من النت وجرّب تاني.")
             }
-        }.start()
+        }
     }
 
     /** On mobile data, a big download asks first ("~[mb] MB from your mobile data"); on Wi-Fi it starts right away. */
@@ -157,6 +164,8 @@ class SettingsActivity : Activity() {
     }
 
     override fun onResume() { super.onResume(); build() }
+
+    override fun onDestroy() { scope.cancel(); super.onDestroy() }
 
     override fun onSaveInstanceState(out: Bundle) {
         super.onSaveInstanceState(out)
@@ -596,12 +605,12 @@ class SettingsActivity : Activity() {
     /** Counts the words of [l]'s dictionary once, in the background, and puts the number under its row. */
     private fun fillDictSize(l: String, row: LinearLayout) {
         if (dictSize.containsKey(l)) return
-        Thread {
+        scope.launch(Dispatchers.IO) {
             val n = runCatching { assets.open("dict_$l.txt").bufferedReader().useLines { it.count { x -> x.isNotBlank() } } }.getOrNull()
-                ?: return@Thread
+                ?: return@launch
             dictSize[l] = n
-            runOnUiThread { row.findViewWithTag<TextView>("sub")?.apply { text = langInfo(l); visibility = View.VISIBLE } }
-        }.start()
+            withContext(Dispatchers.Main) { row.findViewWithTag<TextView>("sub")?.apply { text = langInfo(l); visibility = View.VISIBLE } }
+        }
     }
 
     /** Adds ([index] -1) or edits a text shortcut. */
@@ -724,13 +733,13 @@ class SettingsActivity : Activity() {
         box.addView(stats)
         if (System.currentTimeMillis() - learnedAt > 20_000) {
             learnedAt = System.currentTimeMillis()
-            Thread {
+            scope.launch(Dispatchers.IO) {
                 val n = Prefs.ALL_LANGS.sumOf { l ->
                     runCatching { java.io.File(filesDir, "learned_$l.tsv").takeIf { it.exists() }?.useLines { it.count { x -> x.isNotBlank() } } ?: 0 }.getOrDefault(0)
                 }
                 learnedCache = n
-                runOnUiThread { if (!isDestroyed) stats.findViewWithTag<TextView>("كلمة اتعلمها")?.text = String.format(java.util.Locale.US, "%,d", n) }
-            }.start()
+                withContext(Dispatchers.Main) { if (!isDestroyed) stats.findViewWithTag<TextView>("كلمة اتعلمها")?.text = String.format(java.util.Locale.US, "%,d", n) }
+            }
         }
 
         box.addView(EditText(this).apply {
@@ -1010,40 +1019,40 @@ class SettingsActivity : Activity() {
         val uri = data?.data ?: return
         if (resultCode != RESULT_OK) return
         when (requestCode) {
-            EXPORT_LEARNED -> Thread {
+            EXPORT_LEARNED -> scope.launch(Dispatchers.IO) {
                 val ok = runCatching { contentResolver.openOutputStream(uri)!!.use { it.write(Backup.export(filesDir).toByteArray()) } }.isSuccess
-                runOnUiThread { Toast.makeText(this, if (ok) L.t(this@SettingsActivity, "اتصدّرت ✓") else L.t(this@SettingsActivity, "مقدرتش أكتب الملف"), Toast.LENGTH_SHORT).show() }
-            }.start()
-            IMPORT_LEARNED -> Thread {
+                withContext(Dispatchers.Main) { Toast.makeText(this@SettingsActivity, if (ok) L.t(this@SettingsActivity, "اتصدّرت ✓") else L.t(this@SettingsActivity, "مقدرتش أكتب الملف"), Toast.LENGTH_SHORT).show() }
+            }
+            IMPORT_LEARNED -> scope.launch(Dispatchers.IO) {
                 val n = runCatching { Backup.import(filesDir, contentResolver.openInputStream(uri)!!.bufferedReader().use { it.readText() }) }.getOrDefault(-1)
-                runOnUiThread { Toast.makeText(this, if (n >= 0) L.t(this@SettingsActivity, "اتضاف ✓") else L.t(this@SettingsActivity, "الملف ده مش نسخة من الكيبورد"), Toast.LENGTH_SHORT).show() }
-            }.start()
-            PICK_BG -> Thread {
+                withContext(Dispatchers.Main) { Toast.makeText(this@SettingsActivity, if (n >= 0) L.t(this@SettingsActivity, "اتضاف ✓") else L.t(this@SettingsActivity, "الملف ده مش نسخة من الكيبورد"), Toast.LENGTH_SHORT).show() }
+            }
+            PICK_BG -> scope.launch(Dispatchers.IO) {
                 val ok = runCatching {
                     val opts = BitmapFactory.Options().apply { inSampleSize = 4 }
                     val bmp = contentResolver.openInputStream(uri)!!.use { BitmapFactory.decodeStream(it, null, opts) }!!
                     val blurred = Glass.makeBlurred(bmp)
-                    Glass.bgFile(this).outputStream().use { blurred.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+                    Glass.bgFile(this@SettingsActivity).outputStream().use { blurred.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
                     prefs.edit().putString(Prefs.THEME, "glass").apply()
                 }.isSuccess
-                runOnUiThread { Toast.makeText(this, if (ok) L.t(this@SettingsActivity, "الخلفية اتغيّرت") else L.t(this@SettingsActivity, "مقدرتش أفتح الصورة"), Toast.LENGTH_SHORT).show(); build() }
-            }.start()
-            PICK_FONT -> Thread {
+                withContext(Dispatchers.Main) { Toast.makeText(this@SettingsActivity, if (ok) L.t(this@SettingsActivity, "الخلفية اتغيّرت") else L.t(this@SettingsActivity, "مقدرتش أفتح الصورة"), Toast.LENGTH_SHORT).show(); build() }
+            }
+            PICK_FONT -> scope.launch(Dispatchers.IO) {
                 // fonts are tens of megabytes: copied and checked away from the screen's thread
                 val name = displayName(uri).replace(Regex("[^A-Za-z0-9._ -]"), "_").let { if (it.contains('.')) it else "$it.ttf" }
-                val f = java.io.File(Glass.emojiDir(this), name)
+                val f = java.io.File(Glass.emojiDir(this@SettingsActivity), name)
                 val ok = runCatching {
                     contentResolver.openInputStream(uri)!!.use { i -> f.outputStream().use { i.copyTo(it) } }
                     if (!FontCheck.isFont(f)) error("not a font")
                 }.isSuccess
                 if (!ok) f.delete()
-                runOnUiThread {
-                    if (isDestroyed) return@runOnUiThread
+                withContext(Dispatchers.Main) {
+                    if (isDestroyed) return@withContext
                     if (ok) prefs.edit().putString("emoji_font", f.name).apply()
-                    Toast.makeText(this, if (ok) L.t(this@SettingsActivity, "الخط اتضاف واتختار") else L.t(this@SettingsActivity, "الملف ده مش خط صالح"), Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this@SettingsActivity, if (ok) L.t(this@SettingsActivity, "الخط اتضاف واتختار") else L.t(this@SettingsActivity, "الملف ده مش خط صالح"), Toast.LENGTH_SHORT).show()
                     build()
                 }
-            }.start()
+            }
         }
     }
 }

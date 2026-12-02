@@ -179,7 +179,7 @@ class ClipStore(ctx: Context) {
     /** The list is copied here (cheap: the texts are shared); the JSON is built and written in the background. */
     private fun save() {
         val snap = items.map { listOf(it.text, it.time, it.pinned, it.cat) }
-        writer.execute {
+        Background.run(writer) {
             runCatching {
                 val a = JSONArray()
                 snap.forEach { (t, d, p, c) -> a.put(JSONObject().put("t", t).put("d", d).put("p", p).also { o -> if ((c as String).isNotEmpty()) o.put("c", c) }) }
@@ -198,14 +198,14 @@ class ClipStore(ctx: Context) {
         /** Longest text kept in the history. A copy above this stays on the phone's clipboard but is not stored here. */
         const val MAX_CHARS = 50_000
         /** Writes happen one after the other on this thread, never on the keyboard's main thread. */
-        private val writer = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "clip-save").apply { isDaemon = true } }
+        private val writer = Background.serial()
         /** Bumped by [wipeAll]: a store already open in the keyboard drops its items the next time it is used. */
         @Volatile private var epoch = 0
 
         /** Deletes the whole history, pinned items too (from the privacy settings). */
         fun wipeAll(ctx: Context) {
             epoch++
-            writer.execute { runCatching { File(ctx.filesDir, "clips.json").delete() } }
+            Background.run(writer) { runCatching { File(ctx.filesDir, "clips.json").delete() } }
         }
     }
 
@@ -238,7 +238,7 @@ object Translate {
         Translation.getClient(TranslatorOptions.Builder().setSourceLanguage(code[from]!!).setTargetLanguage(code[to]!!).build())
     }
 
-    private val net = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "translate").apply { isDaemon = true } }
+    private val net = Background.serial()
     private val main = android.os.Handler(android.os.Looper.getMainLooper())
     /** After Google refuses or fails, it is left alone for a minute (on-device only meanwhile). */
     @Volatile private var onlineOffUntil = 0L
@@ -249,7 +249,7 @@ object Translate {
      */
     fun translate(from: String, to: String, text: String, online: Boolean, onReady: (String?, Boolean) -> Unit) {
         if (!online || android.os.SystemClock.uptimeMillis() < onlineOffUntil) { translate(from, to, text, onReady); return }
-        net.execute {
+        Background.run(net) {
             val res = runCatching { OnlineTranslate.google(from, to, text) }.getOrNull()
             if (res == null) onlineOffUntil = android.os.SystemClock.uptimeMillis() + 60_000
             main.post { if (res != null) onReady(res, false) else translate(from, to, text, onReady) }

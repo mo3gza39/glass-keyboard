@@ -12,7 +12,6 @@ import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
-import java.util.concurrent.Executors
 
 /** One GIF: a small still picture for the grid, a small animated file to send, and its web page (used as a link when an app can't take the file). */
 class GifItem(val id: String, val preview: String, val send: String, val page: String)
@@ -82,14 +81,14 @@ object GifApi {
 /** Tiny image loader for the preview grid: 3 threads, an in-memory cache, nothing on disk. */
 object GifImages {
     private val cache = object : LruCache<String, Bitmap>(6 * 1024 * 1024) { override fun sizeOf(k: String, v: Bitmap) = v.byteCount }
-    private val pool = Executors.newFixedThreadPool(3)
+    private val pool = Background.parallel(3)
     private val main = Handler(Looper.getMainLooper())
 
     fun load(url: String, into: ImageView) {
         into.tag = url
         cache.get(url)?.let { into.setImageBitmap(it); return }
         into.setImageDrawable(null)
-        pool.execute {
+        Background.run(pool) {
             val bmp = runCatching {
                 val c = URL(url).openConnection() as HttpURLConnection
                 c.connectTimeout = 5000; c.readTimeout = 6000

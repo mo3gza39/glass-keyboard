@@ -26,11 +26,15 @@ import android.view.inputmethod.InputMethodManager
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
-import java.util.concurrent.Executors
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
     internal val main = Handler(Looper.getMainLooper())
-    internal val worker = Executors.newSingleThreadExecutor()
+    /** The keyboard's own background work (loading, downloading a GIF): stops when the keyboard service ends. */
+    internal val scope = Background.screen()
     internal val prefs by lazy { Prefs.of(this) }
     internal lateinit var sounds: Sounds
     internal lateinit var clips: ClipStore
@@ -100,9 +104,12 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
         sounds = Sounds(this)
         clips = ClipStore.shared(this)
         val purge = !prefs.getBoolean("tokens_purged_b1", false)
-        tokens = TokenStore(filesDir).also { t -> worker.execute {
-            if (purge) { TokenStore.purgeNumbersOnce(filesDir); prefs.edit().putBoolean("tokens_purged_b1", true).apply() }
-            t.load(); main.post { updateSuggestions() }
+        tokens = TokenStore(filesDir).also { t -> scope.launch {
+            withContext(Dispatchers.IO) {
+                if (purge) { TokenStore.purgeNumbersOnce(filesDir); prefs.edit().putBoolean("tokens_purged_b1", true).apply() }
+                t.load()
+            }
+            updateSuggestions()
         } }
         clip.start()
         langs = Prefs.enabledLangs(prefs)
@@ -116,12 +123,12 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
         clip.stop()
         dicts.values.forEach { it.save() }
         tokens.save()
-        sounds.release(); Translate.close(); worker.shutdown()
+        sounds.release(); Translate.close(); scope.cancel()
         super.onDestroy()
     }
 
     internal fun emojiFor(l: String): EmojiKeywords = emojiKw.getOrPut(l) {
-        EmojiKeywords(this, l).also { k -> worker.execute { runCatching { k.load() } } }
+        EmojiKeywords(this, l).also { k -> scope.launch(Dispatchers.IO) { runCatching { k.load() } } }
     }
 
     internal fun dict(l: String): Dictionary = dicts.getOrPut(l) { Lexicon.get(this, l) { main.post { updateSuggestions() } } }

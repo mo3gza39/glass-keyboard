@@ -181,7 +181,7 @@ class Dictionary(
         /** At most this many learned words: the least used ones go first. Without a cap every key press got slower with use. */
         const val MAX_LEARNED = 20_000
         /** One writer for every language: saves are written in the order they were made, an older one never lands last. */
-        private val io = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "lens-save").apply { isDaemon = true } }
+        private val io = Background.serial()
         fun reloadAll() { synchronized(fileLock) { fileGen++ }; epoch++ }
 
         /** For writing the learned files from outside (import): saves prepared before it are dropped, none can land in the middle. */
@@ -646,8 +646,8 @@ class Dictionary(
         val t3 = uti.mapNotNull { e -> val i = e.indexOf(SEP); trigram[e.substring(0, i)]?.get(e.substring(i + 1))?.let { c -> Triple(e.substring(0, i), e.substring(i + 1), c) } }
         // saves that pile up while the writer is busy merge into the latest one: only one copy waits at a time
         if (pendingSave.getAndSet(SaveSnap(gen, l, b, t3)) != null) return
-        io.execute {
-            val snap = pendingSave.getAndSet(null) ?: return@execute
+        Background.run(io) {
+            val snap = pendingSave.getAndSet(null) ?: return@run
             synchronized(fileLock) {
                 if (snap.gen != fileGen) return@synchronized
                 runCatching {

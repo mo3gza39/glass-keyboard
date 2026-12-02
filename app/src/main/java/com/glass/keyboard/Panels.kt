@@ -17,6 +17,10 @@ import android.widget.TextView
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import org.json.JSONArray
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private fun Context.dp(v: Float) = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, resources.displayMetrics)
 private val MATCH = ViewGroup.LayoutParams.MATCH_PARENT
@@ -561,7 +565,8 @@ class SizePanel(ctx: Context, private val t: KbTheme, private val prefs: android
 @SuppressLint("ViewConstructor", "NotifyDataSetChanged")
 class GifPanel(ctx: Context, private val t: KbTheme, private val key: String, private val lang: String, startQuery: String?,
                private val onPick: (GifItem) -> Unit, private val onBack: () -> Unit) : LinearLayout(ctx) {
-    private val main = android.os.Handler(android.os.Looper.getMainLooper())
+    /** Searches run here and stop when the panel closes: an answer never lands in a panel that is gone. */
+    private val scope = Background.screen()
     private val items = ArrayList<GifItem>()
     private val grid = RecyclerView(ctx)
     private val status = TextView(ctx)
@@ -602,10 +607,10 @@ class GifPanel(ctx: Context, private val t: KbTheme, private val key: String, pr
         val my = ++seq
         cache[q]?.let { show(it); return }
         status.text = L.t(context, "بيحمّل…"); status.visibility = VISIBLE
-        Thread {
-            val res = runCatching { GifApi.fetch(key, q, lang) }
-            main.post {
-                if (my != seq) return@post
+        scope.launch {
+            val res = withContext(Dispatchers.IO) { runCatching { GifApi.fetch(key, q, lang) } }
+            run {
+                if (my != seq) return@run
                 res.onSuccess { if (it.isNotEmpty()) cache[q] = it; show(it) }
                 res.onFailure {
                     status.text = when ((it as? GifException)?.reason) {
@@ -615,8 +620,10 @@ class GifPanel(ctx: Context, private val t: KbTheme, private val key: String, pr
                     }
                 }
             }
-        }.start()
+        }
     }
+
+    override fun onDetachedFromWindow() { scope.cancel(); super.onDetachedFromWindow() }
 
     private fun show(list: List<GifItem>) {
         items.clear(); items.addAll(list)

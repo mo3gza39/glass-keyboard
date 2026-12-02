@@ -82,7 +82,7 @@ class TokenStore(private val dir: File) {
         dirty = 0
         val text = counts.entries.joinToString("\n") { "${it.key}\t${it.value}" }
         val target = file
-        io.execute {
+        Background.run(io) {
             // under the same lock as clear / import, and dropped when one of them happened since: an old save never brings cleared data back
             synchronized(fileLock) {
                 if (gen != fileGen) return@synchronized
@@ -108,7 +108,7 @@ class TokenStore(private val dir: File) {
         private val fileLock = Any()
         @Volatile private var fileGen = 0
         /** One writer: saves land in the order they were made. */
-        private val io = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "tokens-save").apply { isDaemon = true } }
+        private val io = Background.serial()
 
         fun clearAll(dir: File) { synchronized(fileLock) { fileGen++; runCatching { File(dir, FILE).delete() } }; epoch++ }
 
