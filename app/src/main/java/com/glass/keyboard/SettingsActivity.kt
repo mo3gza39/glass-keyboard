@@ -628,10 +628,15 @@ class SettingsActivity : Activity() {
         })
         texts.addView(TextView(this).apply { text = L.t(a, "ذكي. شخصي. خاص."); textSize = 14f; setTextColor(muted); typeface = semi })
         row.addView(texts, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        // the app's own icon (its gradient and keyboard drawing, cropped the way the launcher crops it), not a generic keyboard glyph
         row.addView(FrameLayout(this).apply {
-            background = round(if (dark) 0xFF243044.toInt() else acc, dp(22).toFloat())
-            addView(ImageView(this@SettingsActivity).apply { setImageDrawable(getDrawable(R.drawable.ic_keyboard)!!.mutate().apply { setTint(if (dark) fg else onAcc) }) },
-                FrameLayout.LayoutParams(dp(32), dp(32), Gravity.CENTER))
+            background = getDrawable(R.drawable.ic_launcher_bg)
+            outlineProvider = object : android.view.ViewOutlineProvider() {
+                override fun getOutline(v: View, o: android.graphics.Outline) { o.setRoundRect(0, 0, v.width, v.height, dp(22).toFloat()) }
+            }
+            clipToOutline = true
+            addView(ImageView(this@SettingsActivity).apply { setImageResource(R.drawable.ic_launcher_fg); scaleType = ImageView.ScaleType.FIT_XY },
+                FrameLayout.LayoutParams(dp(102), dp(102), Gravity.CENTER))
         }, LinearLayout.LayoutParams(dp(68), dp(68)))
         col.addView(row)
     }
