@@ -58,17 +58,17 @@ class SettingsActivity : Activity() {
 
     // Dark: deep navy, slate cards, one soft indigo accent. Light: Claude's warm paper tones, with the picture's navy
     // in place of the orange as the one accent. The settings follow the phone's day / night setting.
-    private val bg get() = if (dark) 0xFF111827.toInt() else 0xFFFAF9F5.toInt()
+    private val bg get() = if (dark) 0xFF111827.toInt() else 0xFFEEF1F6.toInt()
     private val card get() = if (dark) 0xFF1E293B.toInt() else 0xFFFFFFFF.toInt()
-    private val tileIcon get() = if (dark) 0xFF273449.toInt() else 0xFFF0EEE6.toInt()
-    private val fg get() = if (dark) 0xFFF1F5F9.toInt() else 0xFF1F1E1D.toInt()
-    private val muted get() = if (dark) 0xFF94A3B8.toInt() else 0xFF73726C.toInt()
-    private val faint get() = if (dark) 0xFF64748B.toInt() else 0xFFA3A199.toInt()
-    private val divider get() = if (dark) 0xFF2B384C.toInt() else 0xFFEAE7DE.toInt()
-    private val chip get() = if (dark) 0xFF0F172A.toInt() else 0xFFF0EEE6.toInt()
-    private val acc get() = if (dark) 0xFFA5B4FC.toInt() else 0xFF1E293B.toInt()
+    private val tileIcon get() = if (dark) 0xFF273449.toInt() else 0xFFEAEEFB.toInt()
+    private val fg get() = if (dark) 0xFFF1F5F9.toInt() else 0xFF111827.toInt()
+    private val muted get() = if (dark) 0xFF94A3B8.toInt() else 0xFF5B6474.toInt()
+    private val faint get() = if (dark) 0xFF64748B.toInt() else 0xFF9AA3B2.toInt()
+    private val divider get() = if (dark) 0xFF2B384C.toInt() else 0xFFE5E9F0.toInt()
+    private val chip get() = if (dark) 0xFF0F172A.toInt() else 0xFFF1F4F9.toInt()
+    private val acc get() = if (dark) 0xFFA5B4FC.toInt() else 0xFF4F46E5.toInt()
     /** Tappable text: the accent in the dark; in the light a clearer blue, because the navy is too close to the body text to tell it apart. */
-    private val link get() = if (dark) acc else 0xFF2F52B0.toInt()
+    private val link get() = if (dark) acc else 0xFF4F46E5.toInt()
     /** Text on an [acc] background. */
     private val onAcc get() = if (dark) 0xFF111827.toInt() else 0xFFFAF9F5.toInt()
     private val good get() = if (dark) 0xFF22C55E.toInt() else 0xFF15803D.toInt()

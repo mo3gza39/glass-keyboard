@@ -72,10 +72,11 @@ class KbTheme(
     val liquid: Boolean = false
 ) {
     companion object {
+        // the accent is the brand indigo, the same one the settings use, so an active key / tool and the translation highlight match everywhere
         val LIGHT = KbTheme("light", 0xFFD8D8D8.toInt(), 0xFFFAFAFA.toInt(), 0xFFFAFAFA.toInt(), 0xFFEDEDED.toInt(),
-            0xFF2B2B2B.toInt(), 0xFF9B9B9B.toInt(), 0x1F000000, 0xFF3B8CF5.toInt(), 0xFFFAFAFA.toInt(), 0xFFFFFFFF.toInt(), false, false)
+            0xFF2B2B2B.toInt(), 0xFF9B9B9B.toInt(), 0x1F000000, 0xFF4F46E5.toInt(), 0xFFFAFAFA.toInt(), 0xFFFFFFFF.toInt(), false, false)
         val DARK = KbTheme("dark", 0xFF141416.toInt(), 0xFF1F1F22.toInt(), 0xFF3A3A3E.toInt(), 0xFF2A2A2E.toInt(),
-            0xFFF2F2F2.toInt(), 0xFF8E8E93.toInt(), 0x1AFFFFFF, 0xFF5AA0FF.toInt(), 0xFF4A4A4F.toInt(), 0xFFFFFFFF.toInt(), false, true)
+            0xFFF2F2F2.toInt(), 0xFF8E8E93.toInt(), 0x1AFFFFFF, 0xFF818CF8.toInt(), 0xFF4A4A4F.toInt(), 0xFFFFFFFF.toInt(), false, true)
         /** Night glass: dark scrim over the picture, smoky keys, white letters. */
         val GLASS = KbTheme("glass", 0x66000000, 0x26000000, 0x29FFFFFF, 0x14FFFFFF,
             0xFFFFFFFF.toInt(), 0xB3FFFFFF.toInt(), 0x33FFFFFF, 0xFFFFFFFF.toInt(), 0xF0202230.toInt(), 0xFF202230.toInt(), true, true, 0.13f)
