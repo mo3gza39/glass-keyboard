@@ -40,21 +40,8 @@ class SettingsActivity : Activity() {
     private var learnedAt = 0L
     private var scroll: ScrollView? = null
     private var dark = false
-    /** null = the main page (list of headings); otherwise the heading whose page is open. */
-    private var page: String? = null
-    private val pages = linkedMapOf(
-        "الشكل" to (R.drawable.ic_theme to "الثيم، الخلفية الزجاجية، معاينة الحروف"),
-        "اللغات" to (R.drawable.ic_globe to "اللغات المفعّلة، شكل الحروف، القواميس"),
-        "التصحيح والتوقع" to (R.drawable.ic_edit to "التصحيح التلقائي، الاقتراحات، الملء التلقائي"),
-        "الحافظة" to (R.drawable.ic_clipboard to "أقسام، بحث، تثبيت، مدة الحفظ"),
-        "الاختصارات" to (R.drawable.ic_sliders to "اختصارات النص، إيميلاتك، الأوامر السريعة"),
-        "السحب والإيماءات" to (R.drawable.ic_keyboard to "السحب على المسافة، التراك باد، سحب المسح"),
-        "الصوت والاهتزاز" to (R.drawable.ic_sound to "صوت Modern أو كلاسيك، العلو، الاهتزاز"),
-        "الإيموجي" to (R.drawable.ic_emoji to "خطوط الإيموجي"),
-        "الترجمة" to (R.drawable.ic_translate to "تنزيل اللغات للترجمة من غير نت"),
-        "الخصوصية" to (R.drawable.ic_shield to "التعلّم، تصدير ومسح بياناتك"),
-        "عن التطبيق" to (R.drawable.ic_info to "الإصدار والمصادر"),
-    )
+    /** null = the main page (the tiles); otherwise the page that is open. */
+    private var page: SettingsPage? = null
 
     // Dark: deep navy, slate cards, one soft indigo accent. Light: Claude's warm paper tones, with the picture's navy
     // in place of the orange as the one accent. The settings follow the phone's day / night setting.
@@ -150,10 +137,10 @@ class SettingsActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Prefs.migrate(prefs)
-        intent?.getStringExtra(EXTRA_PAGE)?.let { page = it }
+        SettingsPage.from(intent?.getStringExtra(EXTRA_PAGE))?.let { page = it }
         // turned the screen / the system closed the page in the background: the page and where it was scrolled come back
         if (savedInstanceState != null) {
-            page = savedInstanceState.getString("page")
+            page = SettingsPage.from(savedInstanceState.getString("page"))
             savedInstanceState.getBundle("scroll")?.let { b -> b.keySet().forEach { scrollPos[it] = b.getInt(it) } }
             restoreScroll = true
         }
@@ -173,21 +160,21 @@ class SettingsActivity : Activity() {
 
     override fun onSaveInstanceState(out: Bundle) {
         super.onSaveInstanceState(out)
-        out.putString("page", page)
-        val here = page ?: ""
+        out.putString("page", page?.name)
+        val here = page?.name ?: ""
         scroll?.let { scrollPos[here] = it.scrollY }
         out.putBundle("scroll", Bundle().also { b -> scrollPos.forEach { (k, v) -> b.putInt(k, v) } })
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        intent.getStringExtra(EXTRA_PAGE)?.let { page = it }
+        SettingsPage.from(intent.getStringExtra(EXTRA_PAGE))?.let { page = it }
     }
 
     // ------------------------------------------------------------------ page
     private fun build() {
         // the same page built again (a switch was flipped): stay put; another page: its own spot (inner pages from the top)
-        val key = page ?: ""
+        val key = page?.name ?: ""
         val cur = scroll?.scrollY ?: 0
         builtFor?.let { scrollPos[it] = cur }
         val target = if (builtFor == key) cur else if (key.isEmpty() || restoreScroll) scrollPos[key] ?: 0 else 0
@@ -216,10 +203,10 @@ class SettingsActivity : Activity() {
         val current = SpellSetup.isThisApp(this, Settings.Secure.getString(contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD))
 
         if (page == null) { header(); previewCard(enabled && current) } else pageHeader(page!!)
-        if (page == "الحافظة") { clipPage(); return }
+        if (page == SettingsPage.CLIPBOARD) { clipPage(); return }
 
         // on the main page only what still needs doing; nothing at all once the keyboard is on and its checker chosen
-        if (page == null && (!enabled || !current || !SpellSetup.isOurs(this))) section("التشغيل") {
+        if (page == null && (!enabled || !current || !SpellSetup.isOurs(this))) setupSection {
             if (!enabled) actionRow(L.t(this@SettingsActivity, "فعّل الكيبورد"), L.t(this@SettingsActivity, "من إعدادات أندرويد للكيبوردات"), "⚠️") {
                 startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
             }
@@ -246,7 +233,7 @@ class SettingsActivity : Activity() {
             }
         }
 
-        section("الشكل") {
+        section(SettingsPage.LOOK) {
             segmentRow(L.t(this@SettingsActivity, "الثيم"), listOf("auto" to L.t(this@SettingsActivity, "تلقائي"), "light" to L.t(this@SettingsActivity, "فاتح"), "dark" to L.t(this@SettingsActivity, "غامق"), "glass" to L.t(this@SettingsActivity, "زجاجي"), "liquid" to "Liquid"), prefs.getString(Prefs.THEME, "auto")) {
                 prefs.edit().putString(Prefs.THEME, it).apply()
             }
@@ -266,7 +253,7 @@ class SettingsActivity : Activity() {
             switchRow(L.t(this@SettingsActivity, "صف إيموجي فوق الحروف"), L.t(this@SettingsActivity, "أكتر ٨ إيموجي بتستخدمهم، بضغطة واحدة"), Prefs.EMOJI_ROW, false)
         }
 
-        section("الصوت والاهتزاز") {
+        section(SettingsPage.SOUND) {
             segmentRow(L.t(this@SettingsActivity, "صوت الضغط"), listOf("modern" to "Modern", "classic" to L.t(this@SettingsActivity, "كلاسيك"), "off" to L.t(this@SettingsActivity, "بدون")), prefs.getString(Prefs.SOUND, "modern")) {
                 prefs.edit().putString(Prefs.SOUND, it).apply()
             }
@@ -275,7 +262,7 @@ class SettingsActivity : Activity() {
             note(L.t(this@SettingsActivity, "الصوت مش بيشتغل والموبايل على الصامت أو الهزاز."))
         }
 
-        section("اللغات") {
+        section(SettingsPage.LANGUAGES) {
             // the keyboard as a whole is Arabic; switching gives English merged with one more language (or English alone)
             segmentRow(L.t(a, "اللغة الأجنبية"), listOf("" to L.t(a, "حسب اللغات المفعّلة"), "es" to "Eng / Esp", "de" to "Eng / Deu", "fr" to "Eng / Fra"), Prefs.second(prefs)) {
                 prefs.edit().putString(Prefs.SECOND, it).apply(); build()
@@ -308,7 +295,7 @@ class SettingsActivity : Activity() {
             note(L.t(a, "العربي فيه قاموس فصحى وعامية مصرية، والكلمات اللي بتكتبها بتتضاف عليه. اللغات الأجنبية بتتكتب بحروف QWERTY أو AZERTY أو QWERTZ."))
         }
 
-        section("التصحيح والتوقع") {
+        section(SettingsPage.TYPING) {
             switchRow(L.t(a, "التصحيح التلقائي"), L.t(a, "بيصلّح الكلمة لما تدوس مسافة، وتقدر ترجّعها بزرار المسح"), Prefs.AUTOCORRECT, true)
             switchRow(L.t(a, "شريط الاقتراحات"), L.t(a, "الكلمة الجاية والتصحيحات والإيموجي فوق الحروف"), Prefs.SUGG, true)
             note(L.t(a, "التصحيح لكل لغة لوحدها من صفحة اللغات."))
@@ -316,14 +303,14 @@ class SettingsActivity : Activity() {
                 L.t(a, "الباسوردات والكروت والعناوين المحفوظة في مدير الباسوردات بتظهر فوق الحروف في خانات الدخول والدفع"), Prefs.INLINE_AUTOFILL, true)
         }
 
-        section("السحب والإيماءات") {
+        section(SettingsPage.GESTURES) {
             switchRow(L.t(a, "السحب على المسافة لتغيير اللغة"), L.t(a, "لو شغال زرار 🌐 بيختفي"), Prefs.SWIPE, true)
             infoRow(L.t(a, "التراك باد"), L.t(a, "اضغط مطوّل على المسافة وحرّك صباعك في أي اتجاه: المؤشر بيتحرك معاك"))
             infoRow(L.t(a, "سحب المسح"), L.t(a, "اسحب من زرار المسح ناحية الحروف: بيحدد كلمة كلمة، وسيب عشان تمسحهم. ارجع لمكانك عشان تلغي"))
             infoRow(L.t(a, "مسافتين"), L.t(a, "مسافتين ورا بعض بيكتبوا نقطة ومسافة"))
         }
 
-        section("الاختصارات") {
+        section(SettingsPage.SHORTCUTS) {
             header(L.t(a, "اختصارات النص"))
             note(L.t(a, "اكتب الاختصار ودوس مسافة: بيتحوّل للنص كله. وانت بتكتب أوله بيظهر في الاقتراحات."))
             val list = Snippets.parse(prefs.getString(Prefs.SNIPPETS, null)).toMutableList()
@@ -342,7 +329,7 @@ class SettingsActivity : Activity() {
             switchRow(L.t(a, "الأوامر السريعة"), L.t(a, "اكتب في آخر السطر ودوس مسافة: ‎/en‎ بيترجم السطر للإنجليزي (و ‎/ar /fr /es /de‎)، و ‎/fix‎ بيصلّح إملاه"), Prefs.COMMANDS, true)
         }
 
-        section("الإيموجي") {
+        section(SettingsPage.EMOJI) {
             val active = Glass.activeEmojiFont(this@SettingsActivity)
             emojiRow(L.t(this@SettingsActivity, "إيموجي الموبايل"), null, active == null, null) { prefs.edit().putString("emoji_font", "").apply(); build() }
             Glass.emojiFonts(this@SettingsActivity).forEach { f ->
@@ -374,7 +361,7 @@ class SettingsActivity : Activity() {
             }
         }
 
-        section("الترجمة") {
+        section(SettingsPage.TRANSLATION) {
             switchRow(L.t(this@SettingsActivity, "ترجمة أونلاين (جوجل)"), L.t(this@SettingsActivity, "أدق بكتير في العامية. الكلام بيتبعت لجوجل. من غير نت أو في وضع التخفي بيترجم على الموبايل"), Prefs.TR_ONLINE, true)
             val status = actionRow(L.t(this@SettingsActivity, "نزّل لغات الترجمة"), L.t(this@SettingsActivity, "مرة واحدة، حوالي ٣٠ ميجا لكل لغة، وبعدها بتشتغل من غير نت"), "↓") {}
             status.setOnClickListener { confirmData((Prefs.enabledLangs(prefs).count { it != "en" } * 30).toString()) {
@@ -386,7 +373,7 @@ class SettingsActivity : Activity() {
             } }
         }
 
-        section("الخصوصية") {
+        section(SettingsPage.PRIVACY) {
             header(L.t(a, "بيفضل على الموبايل"))
             note(L.t(a, "كل اللي بتكتبه بيفضل على الموبايل. الكلمات اللي اتعلمها والإعدادات بتدخل في نسخة جوجل الاحتياطية بتاعة الحساب اللي على الموبايل (متشفّرة بقفل الشاشة)، علشان ترجع لو نقلت لموبايل جديد. الحافظة والأرقام اللي اتعلمها وخطوط الإيموجي ما بتدخلش فيها."))
             header(L.t(a, "بيتبعت برّه"))
@@ -399,7 +386,7 @@ class SettingsActivity : Activity() {
                 Toast.makeText(a, L.t(a, "اتمسحت"), Toast.LENGTH_SHORT).show()
             }
             infoRow(L.t(a, "وضع التخفي"), L.t(a, "من زرار التخفي في الشريط: مفيش تعلّم، ولا حفظ في الحافظة، ولا ترجمة أونلاين. بيشتغل لوحده في خانات الباسورد والخانات الخاصة"))
-            actionRow(L.t(a, "الحافظة"), L.t(a, "مدة الحفظ والأقسام من صفحة الحافظة"), "›") { page = "الحافظة"; build() }
+            actionRow(L.t(a, "الحافظة"), L.t(a, "مدة الحفظ والأقسام من صفحة الحافظة"), "›") { page = SettingsPage.CLIPBOARD; build() }
             header(L.t(a, "بياناتك"))
             actionRow(L.t(a, "صدّر الكلمات والأرقام اللي اتعلمها"), L.t(a, "ملف واحد تحفظه وترجّعه بعد كده أو على موبايل تاني"), null) {
                 startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("text/plain")
@@ -416,14 +403,14 @@ class SettingsActivity : Activity() {
                 Prefs.ALL_LANGS.forEach { Dictionary(a, it).clearLearned() }
                 TokenStore.clearAll(filesDir)
                 ClipStore.wipeAll(a)
-                prefs.edit().remove("recent_emoji").remove("emoji_counts").apply()
+                EmojiHistory.clear(prefs)
                 learnedCache = 0; learnedAt = System.currentTimeMillis()   // the numbers on the main page show the wipe at once
                 Toast.makeText(a, L.t(a, "اتمسحت"), Toast.LENGTH_SHORT).show()
                 build()
             }
         }
 
-        section("عن التطبيق") {
+        section(SettingsPage.ABOUT) {
             val ver = runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull() ?: "1.0"
             infoRow(L.t(this@SettingsActivity, "الإصدار"), ver)
             infoRow(L.t(this@SettingsActivity, "الترجمة"), L.t(this@SettingsActivity, "Google ML Kit على الجهاز، أو جوجل أونلاين لو شغّلتها"))
@@ -711,7 +698,7 @@ class SettingsActivity : Activity() {
         val themeName = mapOf("auto" to "تلقائي", "light" to "فاتح", "dark" to "غامق", "glass" to "زجاجي")[prefs.getString(Prefs.THEME, "auto")]
         val info = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(10), 0, 0)
-            setOnClickListener { page = "الشكل"; build() }
+            setOnClickListener { page = SettingsPage.LOOK; build() }
         }
         info.addView(TextView(this).apply {
             text = L.t(a, "كيبورد على مقاسك") + "  ·  " + (themeName?.let { L.t(a, it) } ?: "Liquid") + "  ·  " + prefs.getInt(Prefs.HEIGHT, 100) + "%"
@@ -755,7 +742,7 @@ class SettingsActivity : Activity() {
 
     /** Every settings page as a tile, two per row. */
     private fun grid() {
-        val list = pages.entries.toList()
+        val list = SettingsPage.entries
         col.addView(View(this), LinearLayout.LayoutParams(1, dp(8)))
         for (i in list.indices step 2) {
             val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
@@ -763,30 +750,30 @@ class SettingsActivity : Activity() {
                 val e = list.getOrNull(i + k)
                 val lp = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply { setMargins(dp(5), dp(5), dp(5), dp(5)) }
                 if (e == null) { row.addView(View(this), lp); continue }
-                row.addView(tile(e.key, e.value.first, tileSub(e.key, e.value.second)), lp)
+                row.addView(tile(e, tileSub(e)), lp)
             }
             col.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { setMargins(-dp(5), 0, -dp(5), 0) })
         }
     }
 
     /** A tile's second line; the clipboard's says how much is in it. */
-    private fun tileSub(title: String, sub: String): String {
-        if (title != "الحافظة") return L.t(a, sub)
+    private fun tileSub(p: SettingsPage): String {
+        if (p != SettingsPage.CLIPBOARD) return L.t(a, p.sub)
         val st = ClipStore.shared(this)
         return L.f(a, L.t(a, "{0} عنصر · {1} قسم"), st.count(), st.cats().size)
     }
 
-    private fun tile(title: String, icon: Int, sub: String) = LinearLayout(this).apply {
+    private fun tile(p: SettingsPage, sub: String) = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL; background = cardBg(dp(20).toFloat()); setPadding(dp(16), dp(16), dp(16), dp(16))
         minimumHeight = dp(126)
         foreground = android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(ripple), null, round(Color.WHITE, dp(20).toFloat()))
-        setOnClickListener { page = title; build() }
+        setOnClickListener { page = p; build() }
         addView(FrameLayout(this@SettingsActivity).apply {
             background = round(tileIcon, dp(12).toFloat())
-            addView(ImageView(this@SettingsActivity).apply { setImageDrawable(getDrawable(icon)!!.mutate().apply { setTint(acc) }) },
+            addView(ImageView(this@SettingsActivity).apply { setImageDrawable(getDrawable(p.icon)!!.mutate().apply { setTint(acc) }) },
                 FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER))
         }, LinearLayout.LayoutParams(dp(40), dp(40)))
-        addView(TextView(this@SettingsActivity).apply { text = L.t(a, title); textSize = 16f; setTextColor(fg); typeface = bold; setPadding(0, dp(12), 0, dp(2)) })
+        addView(TextView(this@SettingsActivity).apply { text = L.t(a, p.title); textSize = 16f; setTextColor(fg); typeface = bold; setPadding(0, dp(12), 0, dp(2)) })
         addView(TextView(this@SettingsActivity).apply { text = sub; textSize = 12f; setTextColor(muted); maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END })
     }
 
@@ -948,7 +935,7 @@ class SettingsActivity : Activity() {
         fun note(s: String) = add(TextView(this@SettingsActivity).apply { text = s; textSize = 13f; setTextColor(muted); setPadding(dp(16), dp(10), dp(16), dp(12)) })
     }
 
-    private fun pageHeader(title: String) {
+    private fun pageHeader(p: SettingsPage) {
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(4), dp(4), dp(4)) }
         row.addView(ImageView(this).apply {
             setImageDrawable(getDrawable(R.drawable.ic_back)!!.mutate().apply { setTint(fg) })
@@ -957,8 +944,8 @@ class SettingsActivity : Activity() {
             setOnClickListener { page = null; build() }
         }, LinearLayout.LayoutParams(dp(44), dp(44)))
         val texts = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(14), 0, dp(14), 0) }
-        texts.addView(TextView(this).apply { text = L.t(this@SettingsActivity, title); textSize = 24f; setTextColor(fg); typeface = bold })
-        pages[title]?.let { (_, sub) -> texts.addView(TextView(this).apply { text = L.t(a, sub); textSize = 13f; setTextColor(muted) }) }
+        texts.addView(TextView(this).apply { text = L.t(this@SettingsActivity, p.title); textSize = 24f; setTextColor(fg); typeface = bold })
+        texts.addView(TextView(this).apply { text = L.t(a, p.sub); textSize = 13f; setTextColor(muted) })
         row.addView(texts, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         col.addView(row)
     }
@@ -988,18 +975,18 @@ class SettingsActivity : Activity() {
         if (page != null) { page = null; build() } else super.onBackPressed()
     }
 
-    private fun section(title: String, fill: Section.() -> Unit) {
-        // The main page shows "التشغيل" in full and every other heading as a row that opens its own page.
-        if (page == null && title != "التشغيل") return   // the main page shows the tiles instead (see grid())
-        if (page != null && page != title) return
-        if (page != null) {
-            val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; background = cardBg(dp(20).toFloat()); clipToOutline = true }
-            Section(box).fill()
-            col.addView(View(this), LinearLayout.LayoutParams(1, dp(14)))
-            col.addView(box)
-            return
-        }
-        col.addView(TextView(this).apply { text = L.t(this@SettingsActivity, title); textSize = 13f; setTextColor(muted); typeface = semi; setPadding(dp(8), dp(22), dp(8), dp(8)) })
+    /** A page's rows: shown when that page is open (the main page shows tiles instead). */
+    private fun section(p: SettingsPage, fill: Section.() -> Unit) {
+        if (page != p) return
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; background = cardBg(dp(20).toFloat()); clipToOutline = true }
+        Section(box).fill()
+        col.addView(View(this), LinearLayout.LayoutParams(1, dp(14)))
+        col.addView(box)
+    }
+
+    /** "التشغيل" on the main page: what is still needed for the keyboard to work, shown in full above the tiles. */
+    private fun setupSection(fill: Section.() -> Unit) {
+        col.addView(TextView(this).apply { text = L.t(this@SettingsActivity, "التشغيل"); textSize = 13f; setTextColor(muted); typeface = semi; setPadding(dp(8), dp(22), dp(8), dp(8)) })
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; background = cardBg(dp(20).toFloat()); clipToOutline = true }
         Section(box).fill()
         col.addView(box)

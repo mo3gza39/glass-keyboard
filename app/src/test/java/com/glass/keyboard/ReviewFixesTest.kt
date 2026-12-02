@@ -377,6 +377,6 @@ class ForeignPairTest {
 class PanelClippingTest {
     @Test fun onlyTheLettersMayDrawOutsideTheirBox() {
         val src = File("src/main/java/com/glass/keyboard/GlassIME.kt").readText()
-        assertTrue(src.contains("content.clipChildren = m != \"keys\""))  // the letters draw outside (pop-ups), panels are clipped
+        assertTrue(src.contains("content.clipChildren = m != Mode.KEYS"))  // the letters draw outside (pop-ups), panels are clipped
     }
 }
