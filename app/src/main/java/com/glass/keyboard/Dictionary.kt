@@ -22,8 +22,31 @@ class Dictionary(
     private var freq = IntArray(0)
     private var sortedNorm: Array<String> = emptyArray()
     private var sortedIdx = IntArray(0)
-    private val byNorm = HashMap<String, IntArray>()
-    private val exact = HashMap<String, Int>()
+    /**
+     * Normal form → the indices of the words that have it, by binary search in [sortedNorm]. This and [exact] used to be
+     * hash maps with an entry per word: about half of the 27–39 MB a language took in memory.
+     */
+    private val byNorm = object {
+        operator fun get(n: String): IntArray? {
+            val lo = lowerBound(n)
+            if (lo >= sortedNorm.size || sortedNorm[lo] != n) return null
+            var hi = lo + 1
+            while (hi < sortedNorm.size && sortedNorm[hi] == n) hi++
+            return IntArray(hi - lo) { sortedIdx[lo + it] }
+        }
+        fun containsKey(n: String): Boolean { val lo = lowerBound(n); return lo < sortedNorm.size && sortedNorm[lo] == n }
+    }
+    /** Lower-cased word → its most common index in the list, by binary search in [lowSorted]. */
+    private val exact = object {
+        operator fun get(w: String): Int? {
+            var lo = 0; var hi = lowSorted.size
+            while (lo < hi) { val m = (lo + hi) ushr 1; if (lowSorted[m] < w) lo = m + 1 else hi = m }
+            return if (lo < lowSorted.size && lowSorted[lo] == w) lowIdx[lo] else null
+        }
+        fun containsKey(w: String) = get(w) != null
+    }
+    private var lowSorted: Array<String> = emptyArray()
+    private var lowIdx = IntArray(0)
     /**
      * Words the user typed, with counts. Read by the spell checker on its own threads while the keyboard writes it, so it
      * is a concurrent map (a plain HashMap there could be read in the middle of a change). Capped at [MAX_LEARNED].
@@ -84,16 +107,18 @@ class Dictionary(
         rankArr = if ((1 until freq.size).none { freq[it] > freq[it - 1] }) null else {
             val r = IntArray(freq.size); words.indices.sortedByDescending { freq[it] }.forEachIndexed { rank, i -> r[i] = rank }; r
         }
-        val norms = Array(words.size) { norm(words[it]) }
-        val tmp = HashMap<String, ArrayList<Int>>()
-        for (i in words.indices) {
-            tmp.getOrPut(norms[i]) { ArrayList(1) }.add(i)
-            exact.putIfAbsent(words[i].lowercase(), i)
-        }
-        tmp.forEach { (k, v) -> byNorm[k] = v.toIntArray() }
+        // a word already in its normal form shares the same string instead of a copy (most English words)
+        val norms = Array(words.size) { val n = norm(words[it]); if (n == words[it]) words[it] else n }
+        // stable sorts: among equal keys the lower (more common) index comes first, as the hash maps kept it
         val order = words.indices.sortedBy { norms[it] }
         sortedIdx = order.toIntArray()
         sortedNorm = Array(order.size) { norms[order[it]] }
+        val lows = Array(words.size) { words[it].lowercase() }
+        val lowOrder = words.indices.sortedBy { lows[it] }
+        // keep only the first (most common) index of each lower-cased form
+        val keep = lowOrder.filterIndexed { k, i -> k == 0 || lows[lowOrder[k - 1]] != lows[i] }
+        lowSorted = Array(keep.size) { lows[keep[it]] }
+        lowIdx = keep.toIntArray()
         ready = true
     }
 
