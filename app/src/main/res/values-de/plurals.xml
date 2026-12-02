@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Texts with a count: each language picks the right form for the number. -->
+<resources>
+    <plurals name="words_count">
+        <item quantity="one">%1$s Wort</item>
+        <item quantity="other">%1$s Wörter</item>
+    </plurals>
+    <plurals name="characters_count">
+        <item quantity="one">%1$s Zeichen</item>
+        <item quantity="other">%1$s Zeichen</item>
+    </plurals>
+    <plurals name="items_count">
+        <item quantity="one">%1$s Eintrag</item>
+        <item quantity="other">%1$s Einträge</item>
+    </plurals>
+    <plurals name="sections_count">
+        <item quantity="one">%1$s Bereich</item>
+        <item quantity="other">%1$s Bereiche</item>
+    </plurals>
+    <plurals name="minutes_ago">
+        <item quantity="one">vor %1$s Min.</item>
+        <item quantity="other">vor %1$s Min.</item>
+    </plurals>
+    <plurals name="hours_ago">
+        <item quantity="one">vor %1$s Std.</item>
+        <item quantity="other">vor %1$s Std.</item>
+    </plurals>
+    <plurals name="days_ago">
+        <item quantity="one">vor %1$s Tag</item>
+        <item quantity="other">vor %1$s Tagen</item>
+    </plurals>
+    <plurals name="stat_languages">
+        <item quantity="one">Sprache</item>
+        <item quantity="other">Sprachen</item>
+    </plurals>
+    <plurals name="stat_words_learned">
+        <item quantity="one">gelerntes Wort</item>
+        <item quantity="other">gelernte Wörter</item>
+    </plurals>
+    <plurals name="stat_in_clipboard">
+        <item quantity="one">in der Zwischenablage</item>
+        <item quantity="other">in der Zwischenablage</item>
+    </plurals>
+</resources>

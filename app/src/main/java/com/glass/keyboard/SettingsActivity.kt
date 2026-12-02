@@ -97,7 +97,7 @@ class SettingsActivity : Activity() {
         downloading = true
         val sub = row.findViewWithTag<TextView>("sub")
         sub.visibility = View.VISIBLE
-        sub.text = L.t(a, "بيبدأ التنزيل…")
+        sub.text = a.getString(R.string.starting_download)
         val file = java.io.File(Glass.emojiDir(this), f.fileName)
         scope.launch(Dispatchers.IO) {
             val tmp = java.io.File(cacheDir, "font.part")
@@ -114,7 +114,7 @@ class SettingsActivity : Activity() {
                             val n = inp.read(buf); if (n < 0) break
                             out.write(buf, 0, n); md.update(buf, 0, n); done += n
                             val pct = if (total > 0) (done * 100 / total).toInt() else -1
-                            if (pct != last) { last = pct; runOnUiThread { sub.text = if (pct >= 0) L.f(a, L.t(a, "بينزّل… {0}%"), pct) else L.f(a, L.t(a, "بينزّل… {0} ميجا"), done / 1048576) } }
+                            if (pct != last) { last = pct; runOnUiThread { sub.text = if (pct >= 0) a.getString(R.string.downloading, pct) else a.getString(R.string.downloading_mb, done / 1048576) } }
                         }
                     } }
                     val hash = md.digest().joinToString("") { "%02x".format(it) }
@@ -126,8 +126,8 @@ class SettingsActivity : Activity() {
             withContext(Dispatchers.Main) {
                 downloading = false
                 if (isDestroyed) return@withContext
-                if (ok) { prefs.edit().putString("emoji_font", file.name).apply(); Toast.makeText(this@SettingsActivity, L.f(this@SettingsActivity, L.t(a, "{0} اتنزل واتختار"), f.name), Toast.LENGTH_SHORT).show(); build() }
-                else sub.text = L.t(a, "التنزيل فشل. اتأكد من النت وجرّب تاني.")
+                if (ok) { prefs.edit().putString("emoji_font", file.name).apply(); Toast.makeText(this@SettingsActivity, this@SettingsActivity.getString(R.string.downloaded_and_selected, f.name), Toast.LENGTH_SHORT).show(); build() }
+                else sub.text = a.getString(R.string.download_failed_check_your_connection_and)
             }
         }
     }
@@ -135,10 +135,10 @@ class SettingsActivity : Activity() {
     /** On mobile data, a big download asks first ("~[mb] MB from your mobile data"); on Wi-Fi it starts right away. */
     private fun confirmData(mb: String, go: () -> Unit) {
         if (!Net.metered(this)) { go(); return }
-        android.app.AlertDialog.Builder(this, dialogTheme).setTitle(L.t(a, "مش على واي فاي"))
-            .setMessage(L.f(a, L.t(a, "التنزيل ده حوالي {0} ميجا وهينزل من باقة الموبايل. تكمّل؟"), mb))
-            .setPositiveButton(L.t(a, "نزّل")) { _, _ -> go() }
-            .setNegativeButton(L.t(a, "إلغاء"), null).show()
+        android.app.AlertDialog.Builder(this, dialogTheme).setTitle(a.getString(R.string.not_on_wi_fi))
+            .setMessage(a.getString(R.string.this_download_is_about_mb_and, mb))
+            .setPositiveButton(a.getString(R.string.download_2)) { _, _ -> go() }
+            .setNegativeButton(a.getString(R.string.cancel), null).show()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -216,69 +216,69 @@ class SettingsActivity : Activity() {
 
         // on the main page only what still needs doing; nothing at all once the keyboard is on and its checker chosen
         if (page == null && (!enabled || !current || !SpellSetup.isOurs(this))) setupSection {
-            if (!enabled) actionRow(L.t(this@SettingsActivity, "فعّل الكيبورد"), L.t(this@SettingsActivity, "من إعدادات أندرويد للكيبوردات"), "⚠️") {
+            if (!enabled) actionRow(this@SettingsActivity.getString(R.string.enable_the_keyboard), this@SettingsActivity.getString(R.string.in_android_s_keyboard_settings), "⚠️") {
                 startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
             }
-            if (!current) actionRow(L.t(this@SettingsActivity, "اختاره ككيبورد أساسي"), null, "⚠️") { imm.showInputMethodPicker() }
+            if (!current) actionRow(this@SettingsActivity.getString(R.string.make_it_your_main_keyboard), null, "⚠️") { imm.showInputMethodPicker() }
             // The red underlines on Arabic came from the phone's spell checker, which checks every text field in the phone's only
             // system language (English). The keyboard brings its own checker, which leaves Arabic alone. Nothing is shown here
             // while it is the chosen one; the rows come back if it is not (a new phone, a reset).
             if (!SpellSetup.isOurs(this@SettingsActivity)) {
-                actionRow(L.t(this@SettingsActivity, "مدقق الإملاء"),
-                    L.t(this@SettingsActivity, "مدقق الموبايل بيحط خط أحمر تحت العربي. اضغط، ادخل المدقق الإملائي، واختار Glass Keyboard"), "⚠️") {
+                actionRow(this@SettingsActivity.getString(R.string.spell_checker),
+                    this@SettingsActivity.getString(R.string.the_phone_s_spell_checker_underlines), "⚠️") {
                     runCatching { startActivity(Intent("android.settings.SPELL_CHECKER_SETTINGS")) }
                         .onFailure { startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)) }
                 }
-                if (!SpellSetup.canWrite(this@SettingsActivity)) actionRow(L.t(this@SettingsActivity, "اختيار المدقق تلقائيًا (أمر واحد)"),
-                    L.t(this@SettingsActivity, "من الكمبيوتر، مرة واحدة، والموبايل موصّل: الأمر ده بيخلي الكيبورد يختار مدققه بنفسه. اضغط عشان تنسخه") + "\n" + SpellSetup.adbCommand(this@SettingsActivity), null) {
+                if (!SpellSetup.canWrite(this@SettingsActivity)) actionRow(this@SettingsActivity.getString(R.string.choose_the_checker_automatically_one_command),
+                    this@SettingsActivity.getString(R.string.from_a_computer_once_with_the) + "\n" + SpellSetup.adbCommand(this@SettingsActivity), null) {
                     getSystemService(android.content.ClipboardManager::class.java)?.setPrimaryClip(android.content.ClipData.newPlainText("adb", SpellSetup.adbCommand(this@SettingsActivity)))
-                    Toast.makeText(this@SettingsActivity, L.t(this@SettingsActivity, "اتنسخ"), Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this@SettingsActivity, this@SettingsActivity.getString(R.string.copied), Toast.LENGTH_SHORT).show()
                 }
-                else actionRow(L.t(this@SettingsActivity, "اختار مدقق الكيبورد دلوقتي"), L.t(this@SettingsActivity, "الصلاحية متاحة: بيختاره الكيبورد من غير ما تدخل الإعدادات"), null) {
+                else actionRow(this@SettingsActivity.getString(R.string.choose_the_keyboard_s_checker_now), this@SettingsActivity.getString(R.string.permission_granted_the_keyboard_picks_it), null) {
                     val ok = SpellSetup.select(this@SettingsActivity)
-                    Toast.makeText(this@SettingsActivity, L.t(this@SettingsActivity, if (ok) "اتختار" else "ما اتغيرش"), Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this@SettingsActivity, this@SettingsActivity.getString(if (ok) R.string.chosen else R.string.not_changed), Toast.LENGTH_SHORT).show()
                     build()
                 }
             }
         }
 
         section(SettingsPage.LOOK) {
-            segmentRow(L.t(this@SettingsActivity, "الثيم"), listOf("auto" to L.t(this@SettingsActivity, "تلقائي"), "light" to L.t(this@SettingsActivity, "فاتح"), "dark" to L.t(this@SettingsActivity, "غامق"), "glass" to L.t(this@SettingsActivity, "زجاجي"), "liquid" to "Liquid"), prefs.getString(Prefs.THEME, "auto")) {
+            segmentRow(this@SettingsActivity.getString(R.string.theme), listOf("auto" to this@SettingsActivity.getString(R.string.auto), "light" to this@SettingsActivity.getString(R.string.light), "dark" to this@SettingsActivity.getString(R.string.dark), "glass" to this@SettingsActivity.getString(R.string.glass), "liquid" to "Liquid"), prefs.getString(Prefs.THEME, "auto")) {
                 prefs.edit().putString(Prefs.THEME, it).apply()
             }
             val hasBg = Glass.bgFile(this@SettingsActivity).exists()
-            actionRow(if (hasBg) L.t(this@SettingsActivity, "غيّر صورة الخلفية الزجاجية") else L.t(this@SettingsActivity, "اختار صورة للخلفية الزجاجية"), L.t(this@SettingsActivity, "الصورة بتتعمل عليها blur تحت الزراير"), null) {
+            actionRow(if (hasBg) this@SettingsActivity.getString(R.string.change_the_glass_background_picture) else this@SettingsActivity.getString(R.string.pick_a_picture_for_the_glass), this@SettingsActivity.getString(R.string.the_picture_is_blurred_behind_the), null) {
                 startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("image/*"), PICK_BG)
             }
-            if (hasBg) actionRow(L.t(this@SettingsActivity, "ارجع للخلفية الافتراضية"), null, null) { Glass.bgFile(this@SettingsActivity).delete(); build() }
-            rangeRow(L.t(this@SettingsActivity, "حجم الكيبورد"), Prefs.HEIGHT, 100, 70, 140, "%", resetTo = 105)
-            switchRow(L.t(this@SettingsActivity, "الرموز الصغيرة على الحروف"), L.t(this@SettingsActivity, "زي % و # و ١ فوق كل حرف. بتفضل موجودة بالضغط المطوّل"), Prefs.HINTS, true)
-            switchRow(L.t(this@SettingsActivity, "Blur حقيقي ورا الكيبورد"), L.t(this@SettingsActivity, "لثيم Liquid، على أندرويد ١٢ وطالع لو الموبايل بيدعمه"), Prefs.REAL_BLUR, true)
-            switchRow(L.t(this@SettingsActivity, "معاينة الحرف فوق الزرار"), null, Prefs.POPUP, true)
-            segmentRow(L.t(this@SettingsActivity, "شكل الأرقام"), listOf("ar" to L.t(this@SettingsActivity, "عربي ١٢٣"), "en" to "English 123"), prefs.getString(Prefs.DIGITS, "ar")) {
+            if (hasBg) actionRow(this@SettingsActivity.getString(R.string.back_to_the_default_background), null, null) { Glass.bgFile(this@SettingsActivity).delete(); build() }
+            rangeRow(this@SettingsActivity.getString(R.string.keyboard_size), Prefs.HEIGHT, 100, 70, 140, "%", resetTo = 105)
+            switchRow(this@SettingsActivity.getString(R.string.small_symbols_on_the_letters), this@SettingsActivity.getString(R.string.like_1_above_each_letter_they), Prefs.HINTS, true)
+            switchRow(this@SettingsActivity.getString(R.string.real_blur_behind_the_keyboard), this@SettingsActivity.getString(R.string.for_the_liquid_theme_on_android), Prefs.REAL_BLUR, true)
+            switchRow(this@SettingsActivity.getString(R.string.key_preview_above_the_key), null, Prefs.POPUP, true)
+            segmentRow(this@SettingsActivity.getString(R.string.number_shape), listOf("ar" to this@SettingsActivity.getString(R.string.arabic), "en" to "English 123"), prefs.getString(Prefs.DIGITS, "ar")) {
                 prefs.edit().putString(Prefs.DIGITS, it).apply()
             }
-            note(L.t(this@SettingsActivity, "الضغط المطوّل على الرقم بيفتح الشكل التاني والكسور (½ ¼ ¾)"))
-            switchRow(L.t(this@SettingsActivity, "صف إيموجي فوق الحروف"), L.t(this@SettingsActivity, "أكتر ٨ إيموجي بتستخدمهم، بضغطة واحدة"), Prefs.EMOJI_ROW, false)
+            note(this@SettingsActivity.getString(R.string.long_press_a_digit_for_the))
+            switchRow(this@SettingsActivity.getString(R.string.emoji_row_above_the_letters), this@SettingsActivity.getString(R.string.your_8_most_used_emoji_one), Prefs.EMOJI_ROW, false)
         }
 
         section(SettingsPage.SOUND) {
-            segmentRow(L.t(this@SettingsActivity, "صوت الضغط"), listOf("modern" to "Modern", "classic" to L.t(this@SettingsActivity, "كلاسيك"), "off" to L.t(this@SettingsActivity, "بدون")), prefs.getString(Prefs.SOUND, "modern")) {
+            segmentRow(this@SettingsActivity.getString(R.string.key_sound), listOf("modern" to "Modern", "classic" to this@SettingsActivity.getString(R.string.classic), "off" to this@SettingsActivity.getString(R.string.none)), prefs.getString(Prefs.SOUND, "modern")) {
                 prefs.edit().putString(Prefs.SOUND, it).apply()
             }
-            rangeRow(L.t(this@SettingsActivity, "علو الصوت"), Prefs.VOLUME, 60, 0, 100, "%")
-            switchRow(L.t(this@SettingsActivity, "اهتزاز مع الضغط"), null, Prefs.HAPTIC, false)
-            note(L.t(this@SettingsActivity, "الصوت مش بيشتغل والموبايل على الصامت أو الهزاز."))
+            rangeRow(this@SettingsActivity.getString(R.string.volume), Prefs.VOLUME, 60, 0, 100, "%")
+            switchRow(this@SettingsActivity.getString(R.string.vibrate_on_key_press), null, Prefs.HAPTIC, false)
+            note(this@SettingsActivity.getString(R.string.no_sound_while_the_phone_is))
         }
 
         section(SettingsPage.LANGUAGES) {
             // the keyboard as a whole is Arabic; switching gives English merged with one more language (or English alone)
-            segmentRow(L.t(a, "اللغة الأجنبية"), listOf("" to L.t(a, "حسب اللغات المفعّلة"), "es" to "Eng / Esp", "de" to "Eng / Deu", "fr" to "Eng / Fra"), Prefs.second(prefs)) {
+            segmentRow(a.getString(R.string.foreign_language), listOf("" to a.getString(R.string.as_enabled), "es" to "Eng / Esp", "de" to "Eng / Deu", "fr" to "Eng / Fra"), Prefs.second(prefs)) {
                 prefs.edit().putString(Prefs.SECOND, it).apply(); build()
             }
             val pair = Prefs.second(prefs)
-            if (pair.isNotEmpty()) note(L.t(a, "الكيبورد عربي، ولما تبدّل اللغة بيفتح الإنجليزي مدموج مع اللغة التانية: حروفها وتشكيلاتها والاقتراحات بتاعتها كلها على نفس اللوحة"))
-            header(L.t(a, "اللغات المفعّلة"))
+            if (pair.isNotEmpty()) note(a.getString(R.string.the_keyboard_is_arabic_when_you))
+            header(a.getString(R.string.active_languages))
             val on = Prefs.enabledLangs(prefs).toMutableList()
             val shown = if (pair.isNotEmpty()) listOf("ar", "en", pair) else Prefs.ALL_LANGS
             shown.forEach { l ->
@@ -296,32 +296,32 @@ class SettingsActivity : Activity() {
             active.forEach { l ->
                 val name = if (l == "en" && pair.isNotEmpty()) "English / ${Prefs.LANG_NAMES[pair]}" else Prefs.LANG_NAMES[l]!!
                 header(name)
-                if (l != "ar") segmentRow(L.t(a, "شكل الحروف"), listOf("qwerty" to "QWERTY", "azerty" to "AZERTY", "qwertz" to "QWERTZ"), Prefs.layout(prefs, l)) {
+                if (l != "ar") segmentRow(a.getString(R.string.letter_layout), listOf("qwerty" to "QWERTY", "azerty" to "AZERTY", "qwertz" to "QWERTZ"), Prefs.layout(prefs, l)) {
                     prefs.edit().putString(Prefs.layoutKey(l), it).apply(); build()
                 }
-                switchRow(L.t(a, "التصحيح التلقائي"), null, Prefs.autocorrectKey(l), true)
+                switchRow(a.getString(R.string.auto_correction), null, Prefs.autocorrectKey(l), true)
             }
-            note(L.t(a, "العربي فيه قاموس فصحى وعامية مصرية، والكلمات اللي بتكتبها بتتضاف عليه. اللغات الأجنبية بتتكتب بحروف QWERTY أو AZERTY أو QWERTZ."))
+            note(a.getString(R.string.arabic_has_a_standard_and_egyptian))
         }
 
         section(SettingsPage.TYPING) {
-            switchRow(L.t(a, "التصحيح التلقائي"), L.t(a, "بيصلّح الكلمة لما تدوس مسافة، وتقدر ترجّعها بزرار المسح"), Prefs.AUTOCORRECT, true)
-            switchRow(L.t(a, "شريط الاقتراحات"), L.t(a, "الكلمة الجاية والتصحيحات والإيموجي فوق الحروف"), Prefs.SUGG, true)
-            note(L.t(a, "التصحيح لكل لغة لوحدها من صفحة اللغات."))
-            if (Build.VERSION.SDK_INT >= 30) switchRow(L.t(a, "اقتراحات الملء التلقائي"),
-                L.t(a, "الباسوردات والكروت والعناوين المحفوظة في مدير الباسوردات بتظهر فوق الحروف في خانات الدخول والدفع"), Prefs.INLINE_AUTOFILL, true)
+            switchRow(a.getString(R.string.auto_correction), a.getString(R.string.fixes_the_word_when_you_press), Prefs.AUTOCORRECT, true)
+            switchRow(a.getString(R.string.suggestion_strip), a.getString(R.string.next_word_corrections_and_emoji_above), Prefs.SUGG, true)
+            note(a.getString(R.string.correction_for_each_language_is_on))
+            if (Build.VERSION.SDK_INT >= 30) switchRow(a.getString(R.string.autofill_suggestions),
+                a.getString(R.string.passwords_cards_and_addresses_saved_in), Prefs.INLINE_AUTOFILL, true)
         }
 
         section(SettingsPage.GESTURES) {
-            switchRow(L.t(a, "السحب على المسافة لتغيير اللغة"), L.t(a, "لو شغال زرار 🌐 بيختفي"), Prefs.SWIPE, true)
-            infoRow(L.t(a, "التراك باد"), L.t(a, "اضغط مطوّل على المسافة وحرّك صباعك في أي اتجاه: المؤشر بيتحرك معاك"))
-            infoRow(L.t(a, "سحب المسح"), L.t(a, "اسحب من زرار المسح ناحية الحروف: بيحدد كلمة كلمة، وسيب عشان تمسحهم. ارجع لمكانك عشان تلغي"))
-            infoRow(L.t(a, "مسافتين"), L.t(a, "مسافتين ورا بعض بيكتبوا نقطة ومسافة"))
+            switchRow(a.getString(R.string.swipe_on_the_space_bar_to), a.getString(R.string.when_on_the_key_is_hidden), Prefs.SWIPE, true)
+            infoRow(a.getString(R.string.trackpad), a.getString(R.string.long_press_space_and_move_your))
+            infoRow(a.getString(R.string.backspace_swipe), a.getString(R.string.swipe_from_backspace_towards_the_letters))
+            infoRow(a.getString(R.string.double_space), a.getString(R.string.two_spaces_in_a_row_type))
         }
 
         section(SettingsPage.SHORTCUTS) {
-            header(L.t(a, "اختصارات النص"))
-            note(L.t(a, "اكتب الاختصار ودوس مسافة: بيتحوّل للنص كله. وانت بتكتب أوله بيظهر في الاقتراحات."))
+            header(a.getString(R.string.text_shortcuts))
+            note(a.getString(R.string.type_the_shortcut_and_press_space))
             val list = Snippets.parse(prefs.getString(Prefs.SNIPPETS, null)).toMutableList()
             list.forEachIndexed { i, sn ->
                 actionRow(sn.key, sn.text.preview(60), "✕") { editSnippet(list, i) }.also { row ->
@@ -330,17 +330,17 @@ class SettingsActivity : Activity() {
                     }
                 }
             }
-            actionRow(L.t(a, "ضيف اختصار"), null, "+") { editSnippet(list, -1) }
-            header(L.t(a, "إيميلاتك"))
-            textField(L.t(a, "إيميل أو أكتر، كل واحد في سطر"), Prefs.MY_EMAILS, multi = true)
-            note(L.t(a, "في خانات الإيميل بتظهر إيميلاتك الأول، وبعد @ بيكمّل gmail.com وغيره."))
-            header(L.t(a, "الأوامر السريعة"))
-            switchRow(L.t(a, "الأوامر السريعة"), L.t(a, "اكتب في آخر السطر ودوس مسافة: ‎/en‎ بيترجم السطر للإنجليزي (و ‎/ar /fr /es /de‎)، و ‎/fix‎ بيصلّح إملاه"), Prefs.COMMANDS, true)
+            actionRow(a.getString(R.string.add_shortcut), null, "+") { editSnippet(list, -1) }
+            header(a.getString(R.string.your_emails))
+            textField(a.getString(R.string.one_or_more_emails_one_per), Prefs.MY_EMAILS, multi = true)
+            note(a.getString(R.string.in_email_fields_your_emails_come))
+            header(a.getString(R.string.quick_commands))
+            switchRow(a.getString(R.string.quick_commands), a.getString(R.string.type_at_the_end_of_a), Prefs.COMMANDS, true)
         }
 
         section(SettingsPage.EMOJI) {
             val active = Glass.activeEmojiFont(this@SettingsActivity)
-            emojiRow(L.t(this@SettingsActivity, "إيموجي الموبايل"), null, active == null, null) { prefs.edit().putString("emoji_font", "").apply(); build() }
+            emojiRow(this@SettingsActivity.getString(R.string.phone_emoji), null, active == null, null) { prefs.edit().putString("emoji_font", "").apply(); build() }
             Glass.emojiFonts(this@SettingsActivity).forEach { f ->
                 val face = runCatching { Typeface.createFromFile(f) }.getOrNull()
                 emojiRow(f.nameWithoutExtension, face, active?.name == f.name, f.name) { prefs.edit().putString("emoji_font", f.name).apply(); build() }
@@ -349,81 +349,81 @@ class SettingsActivity : Activity() {
             RemoteFont.ALL.forEach { f ->
                 val file = java.io.File(Glass.emojiDir(this@SettingsActivity), f.fileName)
                 if (file.exists()) return@forEach
-                val row = actionRow(L.f(a, L.t(a, "نزّل {0}"), f.name), L.f(a, L.t(a, "الحجم {0} ميجا · محتاج نت"), f.sizeMb), "↓") {}
+                val row = actionRow(a.getString(R.string.download, f.name), a.getString(R.string.mb_needs_internet, f.sizeMb), "↓") {}
                 row.setOnClickListener { confirmData(f.sizeMb.toString()) { downloadFont(f, row) } }
-                actionRow(L.t(a, "اتفحص على VirusTotal ✓"), L.f(a, L.t(a, "تقرير الفحص لملف {0}"), f.name), "›") {
+                actionRow(a.getString(R.string.scanned_on_virustotal), a.getString(R.string.scan_report_for, f.name), "›") {
                     runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(f.scan))) }
                 }
             }
-            actionRow(L.t(this@SettingsActivity, "ضيف خط إيموجي من الموبايل"), L.t(this@SettingsActivity, "أي خط إيموجي ‎.ttf‎ على الموبايل"), "+") {
+            actionRow(this@SettingsActivity.getString(R.string.add_an_emoji_font_from_your), this@SettingsActivity.getString(R.string.any_ttf_emoji_font_on_the), "+") {
                 startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), PICK_FONT)
             }
-            note(L.t(this@SettingsActivity, "الخط ده بيغيّر شكل الإيموجي جوه الكيبورد بس. اللي بيستقبل الرسالة بيشوفها بخط موبايله."))
+            note(this@SettingsActivity.getString(R.string.this_font_only_changes_how_emoji))
             // V only: the GIF key is typed once and kept encrypted on this phone (Build has it built in)
             if (BuildConfig.USER_GIPHY_KEY && BuildConfig.GIPHY_KEY.isEmpty()) {
                 header("GIF")
                 val stored = GifKey.isStored(a)
-                actionRow(L.t(a, "مفتاح GIPHY"), L.t(a, if (stored) "متسجّل ومتشفّر على الموبايل ✓" else "اكتبه مرة واحدة علشان بحث الـGIF يشتغل"), if (stored) "✕" else "+") {
+                actionRow(a.getString(R.string.giphy_key), a.getString(if (stored) R.string.saved_and_encrypted_on_this_phone else R.string.enter_it_once_to_turn_on), if (stored) "✕" else "+") {
                     if (stored) { GifKey.clear(a); build(); return@actionRow }
-                    askText(L.t(a, "مفتاح GIPHY"), "", secret = true) { k -> runCatching { GifKey.save(a, k) }; build() }
+                    askText(a.getString(R.string.giphy_key), "", secret = true) { k -> runCatching { GifKey.save(a, k) }; build() }
                 }
             }
         }
 
         section(SettingsPage.TRANSLATION) {
-            switchRow(L.t(this@SettingsActivity, "ترجمة أونلاين (جوجل)"), L.t(this@SettingsActivity, "أدق بكتير في العامية. الكلام بيتبعت لجوجل. من غير نت أو في وضع التخفي بيترجم على الموبايل"), Prefs.TR_ONLINE, true)
-            val status = actionRow(L.t(this@SettingsActivity, "نزّل لغات الترجمة"), L.t(this@SettingsActivity, "مرة واحدة، حوالي ٣٠ ميجا لكل لغة، وبعدها بتشتغل من غير نت"), "↓") {}
+            switchRow(this@SettingsActivity.getString(R.string.online_translation_google), this@SettingsActivity.getString(R.string.much_better_with_dialects_the_text), Prefs.TR_ONLINE, true)
+            val status = actionRow(this@SettingsActivity.getString(R.string.download_translation_languages), this@SettingsActivity.getString(R.string.once_about_30_mb_per_language), "↓") {}
             status.setOnClickListener { confirmData((Prefs.enabledLangs(prefs).count { it != "en" } * 30).toString()) {
                 val sub = status.findViewWithTag<TextView>("sub")
-                sub.text = L.t(this@SettingsActivity, "بينزّل…")
+                sub.text = this@SettingsActivity.getString(R.string.downloading_2)
                 Translate.downloadAll(Prefs.enabledLangs(prefs)) { ok, fail ->
-                    sub.text = if (fail == 0) L.t(this@SettingsActivity, "اللغات نزلت ✓ الترجمة جاهزة من غير نت") else L.f(this@SettingsActivity, L.t(this@SettingsActivity, "نزل {0} ومنزلش {1}. اتأكد من النت وجرّب تاني."), ok, fail)
+                    sub.text = if (fail == 0) this@SettingsActivity.getString(R.string.languages_downloaded_translation_works_offline) else this@SettingsActivity.getString(R.string.downloaded_failed_check_your_connection_and, ok, fail)
                 }
             } }
         }
 
         section(SettingsPage.PRIVACY) {
-            header(L.t(a, "بيفضل على الموبايل"))
-            note(L.t(a, "كل اللي بتكتبه بيفضل على الموبايل. الكلمات اللي اتعلمها والإعدادات بتدخل في نسخة جوجل الاحتياطية بتاعة الحساب اللي على الموبايل (متشفّرة بقفل الشاشة)، علشان ترجع لو نقلت لموبايل جديد. الحافظة والأرقام اللي اتعلمها وخطوط الإيموجي ما بتدخلش فيها."))
-            header(L.t(a, "بيتبعت برّه"))
-            note(L.t(a, "الترجمة الأونلاين (لو شغّالة): النص اللي بتترجمه بيروح لجوجل. بحث الـGIF: كلمة البحث بتروح لـGIPHY. وتنزيل لغات الترجمة والخطوط. غير كده مفيش حاجة بتطلع."))
-            header(L.t(a, "التعلّم"))
-            switchRow(L.t(a, "اتعلّم من كتابتي"), L.t(a, "الكلمات الجديدة والأرقام والكلمات اللي بتيجي ورا بعض. لو قفلته الكيبورد بيفضل يقترح من اللي اتعلمه قبل كده"), Prefs.LEARN, true)
-            actionRow(L.t(a, "امسح الكلمات اللي اتعلمها"), L.t(a, "الكيبورد بيتعلم الكلمات والأرقام والرموز وإنت بتكتب، إلا في وضع التخفي وخانات الباسورد والأرقام. أرقام الكروت ما بتتحفظش أبداً"), null) {
+            header(a.getString(R.string.stays_on_the_phone))
+            note(a.getString(R.string.what_you_type_stays_on_the))
+            header(a.getString(R.string.sent_outside))
+            note(a.getString(R.string.online_translation_if_on_the_text))
+            header(a.getString(R.string.learning))
+            switchRow(a.getString(R.string.learn_from_my_typing), a.getString(R.string.new_words_numbers_and_words_that), Prefs.LEARN, true)
+            actionRow(a.getString(R.string.clear_learned_words), a.getString(R.string.the_keyboard_learns_words_numbers_and), null) {
                 Prefs.ALL_LANGS.forEach { Dictionary(a, it).clearLearned() }
                 TokenStore.clearAll(filesDir)
-                Toast.makeText(a, L.t(a, "اتمسحت"), Toast.LENGTH_SHORT).show()
+                Toast.makeText(a, a.getString(R.string.cleared), Toast.LENGTH_SHORT).show()
             }
-            infoRow(L.t(a, "وضع التخفي"), L.t(a, "من زرار التخفي في الشريط: مفيش تعلّم، ولا حفظ في الحافظة، ولا ترجمة أونلاين. بيشتغل لوحده في خانات الباسورد والخانات الخاصة"))
-            actionRow(L.t(a, "الحافظة"), L.t(a, "مدة الحفظ والأقسام من صفحة الحافظة"), "›") { page = SettingsPage.CLIPBOARD; build() }
-            header(L.t(a, "بياناتك"))
-            actionRow(L.t(a, "صدّر الكلمات والأرقام اللي اتعلمها"), L.t(a, "ملف واحد تحفظه وترجّعه بعد كده أو على موبايل تاني"), null) {
+            infoRow(a.getString(R.string.incognito_3), a.getString(R.string.from_the_incognito_button_on_the))
+            actionRow(a.getString(R.string.clipboard), a.getString(R.string.keep_time_and_sections_are_on), "›") { page = SettingsPage.CLIPBOARD; build() }
+            header(a.getString(R.string.your_data))
+            actionRow(a.getString(R.string.export_learned_words_and_numbers), a.getString(R.string.one_file_you_can_keep_and), null) {
                 startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("text/plain")
                     .putExtra(Intent.EXTRA_TITLE, Backup.FILE_NAME), EXPORT_LEARNED)
             }
-            actionRow(L.t(a, "استورد من ملف"), L.t(a, "بيضيف على اللي عندك من غير ما يمسح حاجة"), null) {
+            actionRow(a.getString(R.string.import_from_a_file), a.getString(R.string.adds_to_what_you_have_without), null) {
                 startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), IMPORT_LEARNED)
             }
             var armed = false
-            val wipe = actionRow(L.t(a, "امسح كل بياناتي"), L.t(a, "الكلمات المتعلمة والحافظة (والمثبّت) وتاريخ الإيموجي. الإعدادات والاختصارات بتفضل"), null) {}
+            val wipe = actionRow(a.getString(R.string.delete_all_my_data), a.getString(R.string.learned_words_the_clipboard_pinned_too), null) {}
             (wipe.findViewWithTag<TextView>("title")).setTextColor(Color.rgb(226, 72, 72))
             wipe.setOnClickListener {
-                if (!armed) { armed = true; wipe.findViewWithTag<TextView>("sub").text = L.t(a, "اضغط تاني للتأكيد"); return@setOnClickListener }
+                if (!armed) { armed = true; wipe.findViewWithTag<TextView>("sub").text = a.getString(R.string.tap_again_to_confirm); return@setOnClickListener }
                 Prefs.ALL_LANGS.forEach { Dictionary(a, it).clearLearned() }
                 TokenStore.clearAll(filesDir)
                 ClipStore.wipeAll(a)
                 EmojiHistory.clear(prefs)
                 learnedCache = 0; learnedAt = System.currentTimeMillis()   // the numbers on the main page show the wipe at once
-                Toast.makeText(a, L.t(a, "اتمسحت"), Toast.LENGTH_SHORT).show()
+                Toast.makeText(a, a.getString(R.string.cleared), Toast.LENGTH_SHORT).show()
                 build()
             }
         }
 
         section(SettingsPage.ABOUT) {
             val ver = runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull() ?: "1.0"
-            infoRow(L.t(this@SettingsActivity, "الإصدار"), ver)
-            infoRow(L.t(this@SettingsActivity, "الترجمة"), L.t(this@SettingsActivity, "Google ML Kit على الجهاز، أو جوجل أونلاين لو شغّلتها"))
-            infoRow(L.t(this@SettingsActivity, "بيانات الإيموجي"), "Unicode · unicode-emoji-json (MIT)")
+            infoRow(this@SettingsActivity.getString(R.string.version), ver)
+            infoRow(this@SettingsActivity.getString(R.string.translation), this@SettingsActivity.getString(R.string.google_ml_kit_on_the_device))
+            infoRow(this@SettingsActivity.getString(R.string.emoji_data), "Unicode · unicode-emoji-json (MIT)")
             // the project page: just the mark and a line. Hidden while the repository is private (the link would open a 404)
             if (PROJECT_PUBLIC) add(LinearLayout(this@SettingsActivity).apply {
                 orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER; layoutDirection = View.LAYOUT_DIRECTION_LTR
@@ -466,7 +466,7 @@ class SettingsActivity : Activity() {
         val store = ClipStore.shared(this)
         store.purge()
         val search = EditText(this).apply {
-            hint = "🔍  " + L.t(a, "دوّر في الحافظة"); setText(clipQuery); setSingleLine()
+            hint = "🔍  " + a.getString(R.string.search_the_clipboard); setText(clipQuery); setSingleLine()
             setTextColor(fg); setHintTextColor(muted); textSize = 15f
             background = cardBg(dp(16).toFloat()); setPadding(dp(16), dp(13), dp(16), dp(13))
         }
@@ -486,8 +486,8 @@ class SettingsActivity : Activity() {
         fun renderTabs() {
             tabsRow.removeAllViews()
             val tabs = ArrayList<Pair<String, String>>()
-            tabs += "all" to L.t(a, "الكل")
-            tabs += "pinned" to "📌 " + L.t(a, "المثبّت")
+            tabs += "all" to a.getString(R.string.all)
+            tabs += "pinned" to "📌 " + a.getString(R.string.pinned_2)
             tabs += ClipTabs.kinds(this)
             store.cats().forEach { tabs += "cat:$it" to "📁 $it" }
             if (tabs.none { it.first == clipTab }) clipTab = "all"
@@ -495,13 +495,13 @@ class SettingsActivity : Activity() {
                 tabsRow.addView(chip("$label  ${store.filtered(id).size}", id == clipTab) { clipTab = id; render() },
                     LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = dp(6) })
             }
-            tabsRow.addView(chip("+ " + L.t(a, "قسم جديد"), false) { askText(L.t(a, "اسم القسم"), "") { n -> store.addCat(n); clipTab = "cat:${n.trim().take(24)}"; render() } })
+            tabsRow.addView(chip("+ " + a.getString(R.string.new_section), false) { askText(a.getString(R.string.section_name), "") { n -> store.addCat(n); clipTab = "cat:${n.trim().take(24)}"; render() } })
         }
         fun renderList() {
             listBox.removeAllViews()
             val items = store.filtered(clipTab, clipQuery)
             if (items.isEmpty()) listBox.addView(TextView(this).apply {
-                text = L.t(a, if (clipQuery.isBlank()) "مفيش حاجة هنا لسه" else "مفيش نتايج"); textSize = 15f; setTextColor(muted); gravity = Gravity.CENTER
+                text = a.getString(if (clipQuery.isBlank()) R.string.nothing_here_yet else R.string.no_results); textSize = 15f; setTextColor(muted); gravity = Gravity.CENTER
                 setPadding(0, dp(36), 0, dp(36))
             }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             items.forEach { c -> listBox.addView(clipCard(store, c, render), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) }) }
@@ -515,30 +515,30 @@ class SettingsActivity : Activity() {
         render()
 
         card {
-            actionRow(L.t(a, "نص جديد"), L.t(a, "اكتب نص تحفظه وتلصقه من الكيبورد بعد كده"), "+") {
-                askText(L.t(a, "نص جديد"), "", multi = true) { txt -> store.addNote(txt, clipTab.removePrefix("cat:").takeIf { clipTab.startsWith("cat:") } ?: ""); render() }
+            actionRow(a.getString(R.string.new_text), a.getString(R.string.write_a_text_to_keep_and), "+") {
+                askText(a.getString(R.string.new_text), "", multi = true) { txt -> store.addNote(txt, clipTab.removePrefix("cat:").takeIf { clipTab.startsWith("cat:") } ?: ""); render() }
             }
             if (clipTab.startsWith("cat:")) {
                 val name = clipTab.substring(4)
-                actionRow(L.t(a, "غيّر اسم القسم"), name, null) {
-                    askText(L.t(a, "اسم القسم"), name) { n ->
+                actionRow(a.getString(R.string.rename_section), name, null) {
+                    askText(a.getString(R.string.section_name), name) { n ->
                         val nn = n.trim().take(24)
                         if (nn.isEmpty() || nn == name || nn in store.cats()) return@askText
                         val moved = store.filtered(clipTab)
                         store.addCat(nn); moved.forEach { store.setCat(it, nn) }; store.removeCat(name); clipTab = "cat:$nn"; render()
                     }
                 }
-                actionRow(L.t(a, "امسح القسم"), L.t(a, "اللي فيه بيرجع للحافظة العادية"), null) { store.removeCat(name); clipTab = "all"; render(); build() }
+                actionRow(a.getString(R.string.delete_section), a.getString(R.string.its_items_go_back_to_the), null) { store.removeCat(name); clipTab = "all"; render(); build() }
             }
         }
         card {
-            segmentRow(L.t(a, "مدة حفظ الحافظة"), listOf("1" to L.t(a, "ساعة"), "24" to L.t(a, "يوم"), "168" to L.t(a, "أسبوع"), "0" to L.t(a, "دايمًا")),
+            segmentRow(a.getString(R.string.keep_clipboard_items_for), listOf("1" to a.getString(R.string.n_1_hour), "24" to a.getString(R.string.n_1_day), "168" to a.getString(R.string.n_1_week), "0" to a.getString(R.string.always)),
                 prefs.getInt(Prefs.CLIP_KEEP, 168).toString()) { prefs.edit().putInt(Prefs.CLIP_KEEP, it.toInt()).apply() }
-            note(L.t(a, "المثبّت واللي في أقسامك بيفضلوا لحد ما تمسحهم."))
+            note(a.getString(R.string.pinned_items_and_those_in_your))
             var armed = false
-            val clr = actionRow(L.t(a, "مسح الكل (ما عدا المثبّت)"), null, null) {}
+            val clr = actionRow(a.getString(R.string.clear_all_except_pinned), null, null) {}
             clr.setOnClickListener {
-                if (!armed) { armed = true; clr.findViewWithTag<TextView>("title").text = L.t(a, "اضغط تاني للتأكيد"); return@setOnClickListener }
+                if (!armed) { armed = true; clr.findViewWithTag<TextView>("title").text = a.getString(R.string.tap_again_to_confirm); return@setOnClickListener }
                 store.clearUnpinned(); build()
             }
         }
@@ -552,10 +552,10 @@ class SettingsActivity : Activity() {
             textDirection = View.TEXT_DIRECTION_FIRST_STRONG; setPadding(0, 0, dp(6), 0)
         })
         val meta = LinearLayout(this@SettingsActivity).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(8), 0, 0) }
-        val kind = mapOf("link" to "🔗 " + L.t(a, "رابط"), "email" to "✉️ " + L.t(a, "إيميل"), "phone" to "🔢 " + L.t(a, "رقم"), "text" to "📝 " + L.t(a, "نص"))[c.kind]
+        val kind = mapOf("link" to "🔗 " + a.getString(R.string.link), "email" to "✉️ " + a.getString(R.string.email), "phone" to "🔢 " + a.getString(R.string.number), "text" to "📝 " + a.getString(R.string.text))[c.kind]
         val age = ClipStore.shared(a).let { if (c.pinned || c.cat.isNotEmpty()) "" else "  ·  " + it.ageLabel(a, c) }
         meta.addView(TextView(this@SettingsActivity).apply {
-            text = kind + age + (if (c.cat.isNotEmpty()) "  ·  📁 ${c.cat}" else "") + (if (c.text.length > 400) "  ·  " + L.f(a, L.t(a, "{0} حرف"), c.text.length) else "")
+            text = kind + age + (if (c.cat.isNotEmpty()) "  ·  📁 ${c.cat}" else "") + (if (c.text.length > 400) "  ·  " + a.resources.getQuantityString(R.plurals.characters_count, c.text.length, c.text.length) else "")
             textSize = 12f; setTextColor(muted)
         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         fun act(sym: String, on: Boolean = true, click: () -> Unit) = meta.addView(TextView(this@SettingsActivity).apply {
@@ -564,12 +564,12 @@ class SettingsActivity : Activity() {
         act("📌", c.pinned) { store.togglePin(c); render() }
         act("📁") {
             val cats = store.cats()
-            val names = (listOf(L.t(a, "بدون قسم")) + cats + ("+ " + L.t(a, "قسم جديد"))).toTypedArray()
-            android.app.AlertDialog.Builder(a, dialogTheme).setTitle(L.t(a, "حطه في قسم")).setItems(names) { _, i ->
+            val names = (listOf(a.getString(R.string.no_section)) + cats + ("+ " + a.getString(R.string.new_section))).toTypedArray()
+            android.app.AlertDialog.Builder(a, dialogTheme).setTitle(a.getString(R.string.put_in_a_section)).setItems(names) { _, i ->
                 when {
                     i == 0 -> { store.setCat(c, ""); render() }
                     i <= cats.size -> { store.setCat(c, cats[i - 1]); render() }
-                    else -> askText(L.t(a, "اسم القسم"), "") { n -> store.addCat(n); store.setCat(c, n.trim().take(24)); render() }
+                    else -> askText(a.getString(R.string.section_name), "") { n -> store.addCat(n); store.setCat(c, n.trim().take(24)); render() }
                 }
             }.show()
         }
@@ -577,7 +577,7 @@ class SettingsActivity : Activity() {
         addView(meta)
         setOnClickListener {
             getSystemService(android.content.ClipboardManager::class.java)?.setPrimaryClip(android.content.ClipData.newPlainText("clip", c.text))
-            Toast.makeText(a, L.t(a, "اتنسخ"), Toast.LENGTH_SHORT).show()
+            Toast.makeText(a, a.getString(R.string.copied), Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -591,15 +591,15 @@ class SettingsActivity : Activity() {
         }
         box.addView(e)
         android.app.AlertDialog.Builder(this, dialogTheme).setTitle(title).setView(box)
-            .setPositiveButton(L.t(a, "حفظ")) { _, _ -> e.text.toString().takeIf { it.isNotBlank() }?.let(done) }
-            .setNegativeButton(L.t(a, "إلغاء"), null).show()
+            .setPositiveButton(a.getString(R.string.save)) { _, _ -> e.text.toString().takeIf { it.isNotBlank() }?.let(done) }
+            .setNegativeButton(a.getString(R.string.cancel), null).show()
     }
 
     /** "Arabic · Egyptian + standard · 120,000 words" style line under a language. */
     private fun langInfo(l: String): String {
-        val kind = when (l) { "ar" -> L.t(a, "فصحى وعامية مصرية"); else -> Prefs.layout(prefs, l).uppercase() }
+        val kind = when (l) { "ar" -> a.getString(R.string.standard_and_egyptian); else -> Prefs.layout(prefs, l).uppercase() }
         val n = dictSize[l] ?: return kind
-        return kind + " · " + L.f(a, L.t(a, "{0} كلمة"), String.format(java.util.Locale.US, "%,d", n))
+        return kind + " · " + a.resources.getQuantityString(R.plurals.words_count, n, String.format(java.util.Locale.US, "%,d", n))
     }
 
     /** Counts the words of [l]'s dictionary once, in the background, and puts the number under its row. */
@@ -617,22 +617,22 @@ class SettingsActivity : Activity() {
     private fun editSnippet(list: MutableList<Snippets.Snippet>, index: Int) {
         val cur = list.getOrNull(index)
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(8), dp(20), 0) }
-        val key = EditText(this).apply { hint = L.t(a, "الاختصار، مثلاً ;sig"); setText(cur?.key ?: ";"); textDirection = View.TEXT_DIRECTION_LTR; setSingleLine() }
-        val text = EditText(this).apply { hint = L.t(a, "النص اللي هيتكتب"); setText(cur?.text ?: ""); minLines = 2 }
+        val key = EditText(this).apply { hint = a.getString(R.string.shortcut_e_g_sig); setText(cur?.key ?: ";"); textDirection = View.TEXT_DIRECTION_LTR; setSingleLine() }
+        val text = EditText(this).apply { hint = a.getString(R.string.text_to_write); setText(cur?.text ?: ""); minLines = 2 }
         box.addView(key); box.addView(text)
         android.app.AlertDialog.Builder(this, dialogTheme)
-            .setTitle(if (cur == null) L.t(a, "ضيف اختصار") else cur.key)
+            .setTitle(if (cur == null) a.getString(R.string.add_shortcut) else cur.key)
             .setView(box)
-            .setPositiveButton(L.t(a, "حفظ")) { _, _ ->
+            .setPositiveButton(a.getString(R.string.save)) { _, _ ->
                 val k = key.text.toString().trim(); val v = text.text.toString()
-                if (!Snippets.validKey(k) || v.isBlank()) { Toast.makeText(a, L.t(a, "الاختصار لازم يكون حرفين أو أكتر من غير مسافات، والنص مش فاضي"), Toast.LENGTH_LONG).show(); return@setPositiveButton }
+                if (!Snippets.validKey(k) || v.isBlank()) { Toast.makeText(a, a.getString(R.string.the_shortcut_must_be_2_characters), Toast.LENGTH_LONG).show(); return@setPositiveButton }
                 val sn = Snippets.Snippet(k, v)
                 list.removeAll { it.key == k && it !== cur }
                 val at = list.indexOf(cur)
                 if (at >= 0) list[at] = sn else list.add(sn)
                 prefs.edit().putString(Prefs.SNIPPETS, Snippets.encode(list)).apply(); build()
             }
-            .setNegativeButton(L.t(a, "إلغاء"), null)
+            .setNegativeButton(a.getString(R.string.cancel), null)
             .show()
     }
 
@@ -641,7 +641,7 @@ class SettingsActivity : Activity() {
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(4), dp(12), dp(4), dp(10)) }
         val texts = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         texts.addView(TextView(this).apply {
-            text = L.t(a, "تجربة الكتابة بتاعتك"); textSize = 12f; setTextColor(muted); typeface = bold; letterSpacing = 0.12f
+            text = a.getString(R.string.your_typing_experience); textSize = 12f; setTextColor(muted); typeface = bold; letterSpacing = 0.12f
         })
         texts.addView(TextView(this).apply {
             val name = getString(R.string.app_name)
@@ -651,7 +651,7 @@ class SettingsActivity : Activity() {
             textSize = 32f; setTextColor(fg); typeface = Fonts.w(800); textDirection = View.TEXT_DIRECTION_LTR; textAlignment = View.TEXT_ALIGNMENT_VIEW_START
             setPadding(0, dp(2), 0, dp(2))
         })
-        texts.addView(TextView(this).apply { text = L.t(a, "ذكي. شخصي. خاص."); textSize = 14f; setTextColor(muted); typeface = semi })
+        texts.addView(TextView(this).apply { text = a.getString(R.string.intelligent_personal_private); textSize = 14f; setTextColor(muted); typeface = semi })
         row.addView(texts, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         // the app's own icon (its gradient and keyboard drawing, cropped the way the launcher crops it), not a generic keyboard glyph
         row.addView(FrameLayout(this).apply {
@@ -675,10 +675,10 @@ class SettingsActivity : Activity() {
             orientation = LinearLayout.VERTICAL; background = cardBg(dp(22).toFloat()); setPadding(dp(16), dp(16), dp(16), dp(16))
         }
         val top = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        top.addView(TextView(this).apply { text = L.t(a, "معاينة الكيبورد"); textSize = 18f; setTextColor(fg); typeface = bold },
+        top.addView(TextView(this).apply { text = a.getString(R.string.live_keyboard_preview); textSize = 18f; setTextColor(fg); typeface = bold },
             LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         top.addView(TextView(this).apply {
-            text = L.t(a, if (active) "شغّال" else "مش مفعّل"); textSize = 13f; typeface = bold
+            text = a.getString(if (active) R.string.active else R.string.not_enabled); textSize = 13f; typeface = bold
             setTextColor(if (active) good else if (dark) 0xFFFBBF24.toInt() else 0xFFB45309.toInt())
             background = round(if (active) (if (dark) 0xFF14342A.toInt() else 0xFFDCFCE7.toInt()) else (if (dark) 0xFF3A2E12.toInt() else 0xFFFEF3C7.toInt()), dp(14).toFloat()); setPadding(dp(12), dp(5), dp(12), dp(5))
             if (!active) setOnClickListener { startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)) }
@@ -704,13 +704,13 @@ class SettingsActivity : Activity() {
         box.addView(keys, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(14) })
 
         // theme and size; the arrow opens the look page
-        val themeName = mapOf("auto" to "تلقائي", "light" to "فاتح", "dark" to "غامق", "glass" to "زجاجي")[prefs.getString(Prefs.THEME, "auto")]
+        val themeName = mapOf("auto" to R.string.auto, "light" to R.string.light, "dark" to R.string.dark, "glass" to R.string.glass)[prefs.getString(Prefs.THEME, "auto")]
         val info = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(10), 0, 0)
             setOnClickListener { page = SettingsPage.LOOK; build() }
         }
         info.addView(TextView(this).apply {
-            text = L.t(a, "كيبورد على مقاسك") + "  ·  " + (themeName?.let { L.t(a, it) } ?: "Liquid") + "  ·  " + prefs.getInt(Prefs.HEIGHT, 100) + "%"
+            text = a.getString(R.string.personalized_keyboard) + "  ·  " + (themeName?.let { a.getString(it) } ?: "Liquid") + "  ·  " + prefs.getInt(Prefs.HEIGHT, 100) + "%"
             textSize = 13f; setTextColor(muted); typeface = semi
         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         info.addView(TextView(this).apply { text = if (L.isRtl(a)) "↖" else "↗"; textSize = 18f; setTextColor(link); typeface = bold })
@@ -720,14 +720,14 @@ class SettingsActivity : Activity() {
         // the number comes from reading the learned-words files: the last known one is shown, and it is refreshed away from the screen's thread
         val learned = learnedCache
         val stats = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(12), 0, 0) }
-        listOf(Prefs.enabledLangs(prefs).size to "لغات", learned to "كلمة اتعلمها", ClipStore.shared(this).count() to "في الحافظة").forEach { (n, label) ->
+        listOf(Prefs.enabledLangs(prefs).size to R.plurals.stat_languages, learned to R.plurals.stat_words_learned, ClipStore.shared(this).count() to R.plurals.stat_in_clipboard).forEach { (n, label) ->
             stats.addView(LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; background = round(chip, dp(12).toFloat()); setPadding(dp(6), dp(10), dp(6), dp(10))
                 addView(TextView(this@SettingsActivity).apply {
                     text = if (n < 0) "…" else String.format(java.util.Locale.US, "%,d", n); textSize = 18f; setTextColor(fg); typeface = bold; gravity = Gravity.CENTER
-                    tag = label
+                    tag = "n$label"
                 })
-                addView(TextView(this@SettingsActivity).apply { text = L.t(a, label); textSize = 11f; setTextColor(muted); gravity = Gravity.CENTER })
+                addView(TextView(this@SettingsActivity).apply { text = resources.getQuantityString(label, maxOf(n, 0)); textSize = 11f; setTextColor(muted); gravity = Gravity.CENTER; tag = "l$label" })
             }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { setMargins(dp(3), 0, dp(3), 0) })
         }
         box.addView(stats)
@@ -738,12 +738,16 @@ class SettingsActivity : Activity() {
                     runCatching { java.io.File(filesDir, "learned_$l.tsv").takeIf { it.exists() }?.useLines { it.count { x -> x.isNotBlank() } } ?: 0 }.getOrDefault(0)
                 }
                 learnedCache = n
-                withContext(Dispatchers.Main) { if (!isDestroyed) stats.findViewWithTag<TextView>("كلمة اتعلمها")?.text = String.format(java.util.Locale.US, "%,d", n) }
+                withContext(Dispatchers.Main) {
+                    if (isDestroyed) return@withContext
+                    stats.findViewWithTag<TextView>("n${R.plurals.stat_words_learned}")?.text = String.format(java.util.Locale.US, "%,d", n)
+                    stats.findViewWithTag<TextView>("l${R.plurals.stat_words_learned}")?.text = resources.getQuantityString(R.plurals.stat_words_learned, n)
+                }
             }
         }
 
         box.addView(EditText(this).apply {
-            hint = L.t(a, "جرّب الكتابة هنا"); setTextColor(fg); setHintTextColor(muted); textSize = 16f
+            hint = a.getString(R.string.try_typing_here); setTextColor(fg); setHintTextColor(muted); textSize = 16f
             background = round(chip, dp(12).toFloat()); setPadding(dp(14), dp(12), dp(14), dp(12))
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(12) })
         col.addView(box, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) })
@@ -767,9 +771,10 @@ class SettingsActivity : Activity() {
 
     /** A tile's second line; the clipboard's says how much is in it. */
     private fun tileSub(p: SettingsPage): String {
-        if (p != SettingsPage.CLIPBOARD) return L.t(a, p.sub)
+        if (p != SettingsPage.CLIPBOARD) return a.getString(p.sub)
         val st = ClipStore.shared(this)
-        return L.f(a, L.t(a, "{0} عنصر · {1} قسم"), st.count(), st.cats().size)
+        return a.resources.getQuantityString(R.plurals.items_count, st.count(), st.count()) + " · " +
+            a.resources.getQuantityString(R.plurals.sections_count, st.cats().size, st.cats().size)
     }
 
     private fun tile(p: SettingsPage, sub: String) = LinearLayout(this).apply {
@@ -782,7 +787,7 @@ class SettingsActivity : Activity() {
             addView(ImageView(this@SettingsActivity).apply { setImageDrawable(getDrawable(p.icon)!!.mutate().apply { setTint(acc) }) },
                 FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER))
         }, LinearLayout.LayoutParams(dp(40), dp(40)))
-        addView(TextView(this@SettingsActivity).apply { text = L.t(a, p.title); textSize = 16f; setTextColor(fg); typeface = bold; setPadding(0, dp(12), 0, dp(2)) })
+        addView(TextView(this@SettingsActivity).apply { text = a.getString(p.title); textSize = 16f; setTextColor(fg); typeface = bold; setPadding(0, dp(12), 0, dp(2)) })
         addView(TextView(this@SettingsActivity).apply { text = sub; textSize = 12f; setTextColor(muted); maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END })
     }
 
@@ -898,7 +903,7 @@ class SettingsActivity : Activity() {
             val value = TextView(this@SettingsActivity).apply { text = "${prefs.getInt(key, def)}$suffix"; textSize = 14f; setTextColor(muted); textDirection = View.TEXT_DIRECTION_LTR }
             val seek = SeekBar(this@SettingsActivity)
             if (resetTo != null) head.addView(TextView(this@SettingsActivity).apply {
-                text = L.f(this@SettingsActivity, L.t(this@SettingsActivity, "رجّع {0}"), "$resetTo$suffix"); textSize = 13f; setTextColor(link); typeface = semi
+                text = this@SettingsActivity.getString(R.string.reset_to, "$resetTo$suffix"); textSize = 13f; setTextColor(link); typeface = semi
                 setPadding(dp(12), dp(2), dp(12), dp(2))
                 setOnClickListener { seek.progress = resetTo.coerceIn(lo, hi) - lo }
             })
@@ -953,8 +958,8 @@ class SettingsActivity : Activity() {
             setOnClickListener { page = null; build() }
         }, LinearLayout.LayoutParams(dp(44), dp(44)))
         val texts = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(14), 0, dp(14), 0) }
-        texts.addView(TextView(this).apply { text = L.t(this@SettingsActivity, p.title); textSize = 24f; setTextColor(fg); typeface = bold })
-        texts.addView(TextView(this).apply { text = L.t(a, p.sub); textSize = 13f; setTextColor(muted) })
+        texts.addView(TextView(this).apply { text = getString(p.title); textSize = 24f; setTextColor(fg); typeface = bold })
+        texts.addView(TextView(this).apply { text = a.getString(p.sub); textSize = 13f; setTextColor(muted) })
         row.addView(texts, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         col.addView(row)
     }
@@ -995,7 +1000,7 @@ class SettingsActivity : Activity() {
 
     /** "التشغيل" on the main page: what is still needed for the keyboard to work, shown in full above the tiles. */
     private fun setupSection(fill: Section.() -> Unit) {
-        col.addView(TextView(this).apply { text = L.t(this@SettingsActivity, "التشغيل"); textSize = 13f; setTextColor(muted); typeface = semi; setPadding(dp(8), dp(22), dp(8), dp(8)) })
+        col.addView(TextView(this).apply { text = this@SettingsActivity.getString(R.string.setup); textSize = 13f; setTextColor(muted); typeface = semi; setPadding(dp(8), dp(22), dp(8), dp(8)) })
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; background = cardBg(dp(20).toFloat()); clipToOutline = true }
         Section(box).fill()
         col.addView(box)
@@ -1021,11 +1026,11 @@ class SettingsActivity : Activity() {
         when (requestCode) {
             EXPORT_LEARNED -> scope.launch(Dispatchers.IO) {
                 val ok = runCatching { contentResolver.openOutputStream(uri)!!.use { it.write(Backup.export(filesDir).toByteArray()) } }.isSuccess
-                withContext(Dispatchers.Main) { Toast.makeText(this@SettingsActivity, if (ok) L.t(this@SettingsActivity, "اتصدّرت ✓") else L.t(this@SettingsActivity, "مقدرتش أكتب الملف"), Toast.LENGTH_SHORT).show() }
+                withContext(Dispatchers.Main) { Toast.makeText(this@SettingsActivity, if (ok) this@SettingsActivity.getString(R.string.exported) else this@SettingsActivity.getString(R.string.couldn_t_write_the_file), Toast.LENGTH_SHORT).show() }
             }
             IMPORT_LEARNED -> scope.launch(Dispatchers.IO) {
                 val n = runCatching { Backup.import(filesDir, contentResolver.openInputStream(uri)!!.bufferedReader().use { it.readText() }) }.getOrDefault(-1)
-                withContext(Dispatchers.Main) { Toast.makeText(this@SettingsActivity, if (n >= 0) L.t(this@SettingsActivity, "اتضاف ✓") else L.t(this@SettingsActivity, "الملف ده مش نسخة من الكيبورد"), Toast.LENGTH_SHORT).show() }
+                withContext(Dispatchers.Main) { Toast.makeText(this@SettingsActivity, if (n >= 0) this@SettingsActivity.getString(R.string.added) else this@SettingsActivity.getString(R.string.this_file_is_not_a_keyboard), Toast.LENGTH_SHORT).show() }
             }
             PICK_BG -> scope.launch(Dispatchers.IO) {
                 val ok = runCatching {
@@ -1035,7 +1040,7 @@ class SettingsActivity : Activity() {
                     Glass.bgFile(this@SettingsActivity).outputStream().use { blurred.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
                     prefs.edit().putString(Prefs.THEME, "glass").apply()
                 }.isSuccess
-                withContext(Dispatchers.Main) { Toast.makeText(this@SettingsActivity, if (ok) L.t(this@SettingsActivity, "الخلفية اتغيّرت") else L.t(this@SettingsActivity, "مقدرتش أفتح الصورة"), Toast.LENGTH_SHORT).show(); build() }
+                withContext(Dispatchers.Main) { Toast.makeText(this@SettingsActivity, if (ok) this@SettingsActivity.getString(R.string.background_changed) else this@SettingsActivity.getString(R.string.couldn_t_open_the_picture), Toast.LENGTH_SHORT).show(); build() }
             }
             PICK_FONT -> scope.launch(Dispatchers.IO) {
                 // fonts are tens of megabytes: copied and checked away from the screen's thread
@@ -1049,7 +1054,7 @@ class SettingsActivity : Activity() {
                 withContext(Dispatchers.Main) {
                     if (isDestroyed) return@withContext
                     if (ok) prefs.edit().putString("emoji_font", f.name).apply()
-                    Toast.makeText(this@SettingsActivity, if (ok) L.t(this@SettingsActivity, "الخط اتضاف واتختار") else L.t(this@SettingsActivity, "الملف ده مش خط صالح"), Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this@SettingsActivity, if (ok) this@SettingsActivity.getString(R.string.font_added_and_selected) else this@SettingsActivity.getString(R.string.this_file_is_not_a_valid), Toast.LENGTH_SHORT).show()
                     build()
                 }
             }

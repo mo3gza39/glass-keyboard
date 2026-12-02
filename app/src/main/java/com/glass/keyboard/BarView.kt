@@ -102,7 +102,7 @@ class BarView(ctx: Context, private val cb: Callback) : View(ctx) {
         labelShown = true
         performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
         val tv = android.widget.TextView(context).apply {
-            text = L.t(context, tool.label); textSize = 13f; setTextColor(theme.fg); typeface = bold
+            text = context.getString(tool.label); textSize = 13f; setTextColor(theme.fg); typeface = bold
             val px = (12 * resources.displayMetrics.density).toInt(); setPadding(px, px / 2, px, px / 2)
             background = android.graphics.drawable.GradientDrawable().apply {
                 setColor(theme.pop or 0xFF000000.toInt()); cornerRadius = 14 * resources.displayMetrics.density
@@ -224,7 +224,7 @@ class BarView(ctx: Context, private val cb: Callback) : View(ctx) {
     /** "Drag finger to move cursor" with a four-way arrows sign, centred in the strip. */
     private fun drawCursorHint(c: Canvas, cy: Float, hu: Float) {
         tp.clearShadowLayer(); tp.typeface = bold; tp.textSize = 40f * hu; tp.color = theme.fg; tp.textAlign = Paint.Align.LEFT
-        val label = L.t(context, "اسحب صباعك علشان تحرّك المؤشر")
+        val label = context.getString(R.string.drag_finger_to_move_cursor)
         val tw = tp.measureText(label)
         val isz = 50f * hu; val gap = 22f * hu
         val x0 = (width - (isz + gap + tw)) / 2
@@ -299,7 +299,7 @@ class BarView(ctx: Context, private val cb: Callback) : View(ctx) {
         // reserved last slot: glasses + "تخفي"
         val rcx = area0 + sw * 2 + sw / 2
         tp.typeface = bold; tp.textSize = 38f * u; tp.color = theme.incogAccent()
-        val label = L.t(context, "تخفي")
+        val label = context.getString(R.string.incognito_2)
         val tw = tp.measureText(label)
         val isz = 40f * u; val gap = 8f * u
         val totalW = isz + gap + tw

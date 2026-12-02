@@ -213,17 +213,17 @@ class ClipStore(ctx: Context) {
     private fun checkWiped() { if (seenEpoch != epoch) { seenEpoch = epoch; items.clear() } }
 
     fun ageLabel(ctx: Context, c: Clip): String {
-        if (c.pinned) return L.t(ctx, "مثبّت")
+        if (c.pinned) return ctx.getString(R.string.pinned)
         if (c.cat.isNotEmpty()) return c.cat
         val m = (System.currentTimeMillis() - c.time) / 60000
         val keep = Prefs.of(ctx).getInt(Prefs.CLIP_KEEP, 168)
         val left = if (keep >= 48) keep / 24 - (m / 1440) else 99
         return when {
-            m < 1 -> L.t(ctx, "دلوقتي")
-            m < 60 -> L.f(ctx, "من {0} دقيقة", m)
-            m < 1440 -> L.f(ctx, "من {0} ساعة", m / 60)
-            left <= 1 -> L.t(ctx, "بيتمسح بكرة")
-            else -> L.f(ctx, "من {0} يوم", m / 1440)
+            m < 1 -> ctx.getString(R.string.now)
+            m < 60 -> ctx.resources.getQuantityString(R.plurals.minutes_ago, m.toInt(), m)
+            m < 1440 -> ctx.resources.getQuantityString(R.plurals.hours_ago, (m / 60).toInt(), m / 60)
+            left <= 1 -> ctx.getString(R.string.deleted_tomorrow)
+            else -> ctx.resources.getQuantityString(R.plurals.days_ago, (m / 1440).toInt(), m / 1440)
         }
     }
 }

@@ -35,7 +35,7 @@ internal fun GlassIME.runTool(id: String, fromPanel: Boolean) {
             kv.incognitoTint = incognito || autoIncognito
             bar.incognito = incognito || autoIncognito
             clip.refresh()
-            Toast.makeText(this, if (incognito) L.t(this, "وضع التخفي شغال: مفيش تعلّم ولا حفظ في الحافظة") else L.t(this, "وضع التخفي اتقفل"), Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, if (incognito) this.getString(R.string.incognito_is_on_no_learning_nothing) else this.getString(R.string.incognito_is_off), Toast.LENGTH_SHORT).show()
         }
         "toggle_sugg" -> onToggleSuggestions()
         "switch" -> getSystemService(InputMethodManager::class.java)?.showInputMethodPicker()
@@ -58,8 +58,8 @@ internal fun GlassIME.runTool(id: String, fromPanel: Boolean) {
             val next = order[(order.indexOf(cur).coerceAtLeast(0) + 1) % order.size]
             prefs.edit().putString(Prefs.THEME, next).apply()
             applyTheme(); rebuildLayout(); showMode(mode)
-            val name = mapOf("auto" to "حسب الجهاز", "light" to "فاتح", "dark" to "غامق", "glass" to "زجاجي", "liquid" to "Liquid").getValue(next)
-            Toast.makeText(this, L.t(this, name), Toast.LENGTH_SHORT).show()
+            val name = mapOf("auto" to R.string.follow_device, "light" to R.string.light, "dark" to R.string.dark, "glass" to R.string.glass)[next]
+            Toast.makeText(this, name?.let { getString(it) } ?: "Liquid", Toast.LENGTH_SHORT).show()
         }
         "app_settings" -> openSettings()
         "hide" -> requestHideSelf(0)
@@ -77,10 +77,10 @@ internal fun GlassIME.openSettings(page: SettingsPage? = null) {
 
 /** Downloads the GIF, then hands it to the app as an image; apps that can't take one get the link, which chats unfold. */
 internal fun GlassIME.sendGif(item: GifItem) {
-    Toast.makeText(this, L.t(this, "بيحمّل الـGIF…"), Toast.LENGTH_SHORT).show()
+    Toast.makeText(this, this.getString(R.string.loading_the_gif), Toast.LENGTH_SHORT).show()
     scope.launch {
         val f = withContext(Dispatchers.IO) { runCatching { GifApi.download(this@sendGif, item) }.getOrNull() }
-        if (f == null) { Toast.makeText(this@sendGif, L.t(this@sendGif, "مقدرتش أحمّل الـGIF"), Toast.LENGTH_SHORT).show(); return@launch }
+        if (f == null) { Toast.makeText(this@sendGif, this@sendGif.getString(R.string.couldn_t_load_the_gif), Toast.LENGTH_SHORT).show(); return@launch }
         if (!commitGif(f, item)) { commit(item.page + " "); updateSuggestions() }
     }
 }

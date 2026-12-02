@@ -180,32 +180,6 @@ class GifRealResponseTest {
     }
 }
 
-class TranslationTest {
-    private val src = File("src/main/java/com/glass/keyboard").listFiles { f -> f.extension == "kt" }!!
-
-    @Test fun everyTextOnScreenIsTranslated() {
-        val missing = ArrayList<String>()
-        val call = Regex("L\\.[tf]\\([^,]+, \"((?:[^\"\\\\]|\\\\.)*)\"")
-        for (f in src) for (m in call.findAll(f.readText())) {
-            val key = m.groupValues[1]
-            if (L.entry(key) == null) missing += "${f.name}: $key"
-        }
-        assertTrue("not in the table: $missing", missing.isEmpty())
-    }
-
-    @Test fun placeholdersMatchInEveryLanguage() {
-        val bad = ArrayList<String>()
-        val table = Regex("\"((?:[^\"\\\\]|\\\\.)*)\" to arrayOf").findAll(File("src/main/java/com/glass/keyboard/Strings.kt").readText())
-        for (m in table) {
-            val key = m.groupValues[1].replace("\\\"", "\"")
-            val e = L.entry(key) ?: continue
-            val ph = Regex("\\{\\d}").findAll(key).map { it.value }.toSet()
-            if (e.size != 4 || e.any { t -> t.isBlank() || Regex("\\{\\d}").findAll(t).map { it.value }.toSet() != ph }) bad += key
-        }
-        assertTrue("bad entries: $bad", bad.isEmpty())
-    }
-}
-
 class SpaceSplitTest {
     private fun dict(lang: String) = Dictionary(lang, Files.createTempDirectory("kb").toFile(),
         { File("src/main/assets/seed_$lang.tsv").inputStream() }) { File("src/main/assets/dict_$lang.txt").inputStream() }.also { it.load() }

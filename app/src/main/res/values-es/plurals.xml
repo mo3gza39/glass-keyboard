@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Texts with a count: each language picks the right form for the number. -->
+<resources>
+    <plurals name="words_count">
+        <item quantity="one">%1$s palabra</item>
+        <item quantity="many">%1$s palabras</item>
+        <item quantity="other">%1$s palabras</item>
+    </plurals>
+    <plurals name="characters_count">
+        <item quantity="one">%1$s carácter</item>
+        <item quantity="many">%1$s caracteres</item>
+        <item quantity="other">%1$s caracteres</item>
+    </plurals>
+    <plurals name="items_count">
+        <item quantity="one">%1$s elemento</item>
+        <item quantity="many">%1$s elementos</item>
+        <item quantity="other">%1$s elementos</item>
+    </plurals>
+    <plurals name="sections_count">
+        <item quantity="one">%1$s sección</item>
+        <item quantity="many">%1$s secciones</item>
+        <item quantity="other">%1$s secciones</item>
+    </plurals>
+    <plurals name="minutes_ago">
+        <item quantity="one">hace %1$s min</item>
+        <item quantity="many">hace %1$s min</item>
+        <item quantity="other">hace %1$s min</item>
+    </plurals>
+    <plurals name="hours_ago">
+        <item quantity="one">hace %1$s h</item>
+        <item quantity="many">hace %1$s h</item>
+        <item quantity="other">hace %1$s h</item>
+    </plurals>
+    <plurals name="days_ago">
+        <item quantity="one">hace %1$s día</item>
+        <item quantity="many">hace %1$s días</item>
+        <item quantity="other">hace %1$s días</item>
+    </plurals>
+    <plurals name="stat_languages">
+        <item quantity="one">idioma</item>
+        <item quantity="many">idiomas</item>
+        <item quantity="other">idiomas</item>
+    </plurals>
+    <plurals name="stat_words_learned">
+        <item quantity="one">palabra aprendida</item>
+        <item quantity="many">palabras aprendidas</item>
+        <item quantity="other">palabras aprendidas</item>
+    </plurals>
+    <plurals name="stat_in_clipboard">
+        <item quantity="one">en el portapapeles</item>
+        <item quantity="many">en el portapapeles</item>
+        <item quantity="other">en el portapapeles</item>
+    </plurals>
+</resources>

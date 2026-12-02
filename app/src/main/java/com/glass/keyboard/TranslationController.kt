@@ -65,7 +65,7 @@ internal class TranslationController(private val ime: GlassIME) {
         last = text
         val my = ++seq
         if (text.isEmpty()) { b.dst.text = ""; b.status.text = ""; b.status.visibility = View.GONE; return }
-        b.status.text = L.t(ime, "بيترجم…"); b.status.visibility = View.VISIBLE
+        b.status.text = ime.getString(R.string.translating); b.status.visibility = View.VISIBLE
         ime.main.postDelayed({
             if (my != seq) return@postDelayed
             // online only when learning is allowed: incognito never sends what you type anywhere
@@ -75,8 +75,8 @@ internal class TranslationController(private val ime: GlassIME) {
                 b.dst.text = res ?: ""
                 b.status.text = when {
                     res != null -> ""
-                    needsModel -> L.t(ime, "اللغة لسه مش متنزلة: بتنزل لوحدها على الواي فاي، أو من الإعدادات ← الترجمة")
-                    else -> L.t(ime, "الترجمة مش شغالة دلوقتي")
+                    needsModel -> ime.getString(R.string.language_not_downloaded_yet_it_downloads)
+                    else -> ime.getString(R.string.translation_isn_t_working_right_now)
                 }
                 b.status.visibility = if (b.status.text.isNullOrEmpty()) View.GONE else View.VISIBLE
             }

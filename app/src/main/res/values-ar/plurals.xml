@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Texts with a count: each language picks the right form for the number. -->
+<resources>
+    <plurals name="words_count">
+        <item quantity="zero">%1$s كلمة</item>
+        <item quantity="one">كلمة واحدة</item>
+        <item quantity="two">كلمتين</item>
+        <item quantity="few">%1$s كلمات</item>
+        <item quantity="many">%1$s كلمة</item>
+        <item quantity="other">%1$s كلمة</item>
+    </plurals>
+    <plurals name="characters_count">
+        <item quantity="zero">%1$s حرف</item>
+        <item quantity="one">حرف واحد</item>
+        <item quantity="two">حرفين</item>
+        <item quantity="few">%1$s حروف</item>
+        <item quantity="many">%1$s حرف</item>
+        <item quantity="other">%1$s حرف</item>
+    </plurals>
+    <plurals name="items_count">
+        <item quantity="zero">%1$s عنصر</item>
+        <item quantity="one">عنصر واحد</item>
+        <item quantity="two">عنصرين</item>
+        <item quantity="few">%1$s عناصر</item>
+        <item quantity="many">%1$s عنصر</item>
+        <item quantity="other">%1$s عنصر</item>
+    </plurals>
+    <plurals name="sections_count">
+        <item quantity="zero">%1$s قسم</item>
+        <item quantity="one">قسم واحد</item>
+        <item quantity="two">قسمين</item>
+        <item quantity="few">%1$s أقسام</item>
+        <item quantity="many">%1$s قسم</item>
+        <item quantity="other">%1$s قسم</item>
+    </plurals>
+    <plurals name="minutes_ago">
+        <item quantity="zero">من %1$s دقيقة</item>
+        <item quantity="one">من دقيقة</item>
+        <item quantity="two">من دقيقتين</item>
+        <item quantity="few">من %1$s دقايق</item>
+        <item quantity="many">من %1$s دقيقة</item>
+        <item quantity="other">من %1$s دقيقة</item>
+    </plurals>
+    <plurals name="hours_ago">
+        <item quantity="zero">من %1$s ساعة</item>
+        <item quantity="one">من ساعة</item>
+        <item quantity="two">من ساعتين</item>
+        <item quantity="few">من %1$s ساعات</item>
+        <item quantity="many">من %1$s ساعة</item>
+        <item quantity="other">من %1$s ساعة</item>
+    </plurals>
+    <plurals name="days_ago">
+        <item quantity="zero">من %1$s يوم</item>
+        <item quantity="one">من يوم</item>
+        <item quantity="two">من يومين</item>
+        <item quantity="few">من %1$s أيام</item>
+        <item quantity="many">من %1$s يوم</item>
+        <item quantity="other">من %1$s يوم</item>
+    </plurals>
+    <plurals name="stat_languages">
+        <item quantity="zero">لغات</item>
+        <item quantity="one">لغة</item>
+        <item quantity="two">لغتين</item>
+        <item quantity="few">لغات</item>
+        <item quantity="many">لغة</item>
+        <item quantity="other">لغة</item>
+    </plurals>
+    <plurals name="stat_words_learned">
+        <item quantity="zero">كلمة اتعلمها</item>
+        <item quantity="one">كلمة اتعلمها</item>
+        <item quantity="two">كلمتين اتعلمهم</item>
+        <item quantity="few">كلمات اتعلمها</item>
+        <item quantity="many">كلمة اتعلمها</item>
+        <item quantity="other">كلمة اتعلمها</item>
+    </plurals>
+    <plurals name="stat_in_clipboard">
+        <item quantity="zero">في الحافظة</item>
+        <item quantity="one">في الحافظة</item>
+        <item quantity="two">في الحافظة</item>
+        <item quantity="few">في الحافظة</item>
+        <item quantity="many">في الحافظة</item>
+        <item quantity="other">في الحافظة</item>
+    </plurals>
+</resources>

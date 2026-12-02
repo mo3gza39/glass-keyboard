@@ -13,7 +13,7 @@ internal fun GlassIME.computeSuggestionsNow() {
     tokenSugg = emptySet(); restoreAround = false
     val d = dict(lang)
     val corr = lastCorrection
-    bar.undoWord = if (lastDeleted != null) L.t(this, "تراجع")
+    bar.undoWord = if (lastDeleted != null) this.getString(R.string.undo)
         else if (corr != null && textBefore(corr.second.length + 1) == corr.second + " ") corr.first else null
     val cw = currentWord()
     if (taps.size > cw.length) while (taps.size > cw.length) taps.removeAt(taps.size - 1)
@@ -293,12 +293,12 @@ internal fun GlassIME.runShortcut(): Boolean {
         }
         is QuickCommands.Cmd.To -> {
             if (cmd.lang == src) { replaceBefore(seg.length, "$target "); return true }
-            Toast.makeText(this, L.t(this, "بيترجم…"), Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, this.getString(R.string.translating), Toast.LENGTH_SHORT).show()
             // the space waits for the translation; if the text changed meanwhile, nothing is touched
             Translate.translate(src, cmd.lang, target, prefs.getBoolean(Prefs.TR_ONLINE, true) && !privateMode()) { res, needsModel ->
                 val now = currentInputConnection?.getTextBeforeCursor(seg.length, 0)?.toString()
                 if (res.isNullOrBlank() || now != seg) {
-                    if (res.isNullOrBlank()) Toast.makeText(this, L.t(this, if (needsModel) "اللغة لسه مش متنزلة: بتنزل لوحدها على الواي فاي، أو من الإعدادات ← الترجمة" else "الترجمة مش شغالة دلوقتي"), Toast.LENGTH_SHORT).show()
+                    if (res.isNullOrBlank()) Toast.makeText(this, this.getString(if (needsModel) R.string.language_not_downloaded_yet_it_downloads else R.string.translation_isn_t_working_right_now), Toast.LENGTH_SHORT).show()
                     return@translate
                 }
                 replaceBefore(seg.length, "$res ")

@@ -1,18 +1,18 @@
 package com.glass.keyboard
 
-/** The settings pages, in the order of the tiles: title, tile icon, and the line under the title (Arabic, looked up for the phone's language). */
-enum class SettingsPage(val title: String, val icon: Int, val sub: String) {
-    LOOK("الشكل", R.drawable.ic_theme, "الثيم، الخلفية الزجاجية، معاينة الحروف"),
-    LANGUAGES("اللغات", R.drawable.ic_globe, "اللغات المفعّلة، شكل الحروف، القواميس"),
-    TYPING("التصحيح والتوقع", R.drawable.ic_edit, "التصحيح التلقائي، الاقتراحات، الملء التلقائي"),
-    CLIPBOARD("الحافظة", R.drawable.ic_clipboard, "أقسام، بحث، تثبيت، مدة الحفظ"),
-    SHORTCUTS("الاختصارات", R.drawable.ic_sliders, "اختصارات النص، إيميلاتك، الأوامر السريعة"),
-    GESTURES("السحب والإيماءات", R.drawable.ic_keyboard, "السحب على المسافة، التراك باد، سحب المسح"),
-    SOUND("الصوت والاهتزاز", R.drawable.ic_sound, "صوت Modern أو كلاسيك، العلو، الاهتزاز"),
-    EMOJI("الإيموجي", R.drawable.ic_emoji, "خطوط الإيموجي"),
-    TRANSLATION("الترجمة", R.drawable.ic_translate, "تنزيل اللغات للترجمة من غير نت"),
-    PRIVACY("الخصوصية", R.drawable.ic_shield, "التعلّم، تصدير ومسح بياناتك"),
-    ABOUT("عن التطبيق", R.drawable.ic_info, "الإصدار والمصادر");
+/** The settings pages, in the order of the tiles: title, tile icon, and the line under the title (string resources). */
+enum class SettingsPage(val title: Int, val icon: Int, val sub: Int) {
+    LOOK(R.string.look, R.drawable.ic_theme, R.string.theme_glass_background_key_preview),
+    LANGUAGES(R.string.languages, R.drawable.ic_globe, R.string.active_languages_letter_layout_dictionaries),
+    TYPING(R.string.correction_prediction, R.drawable.ic_edit, R.string.auto_correct_suggestions_autofill),
+    CLIPBOARD(R.string.clipboard, R.drawable.ic_clipboard, R.string.sections_search_pinning_keep_time),
+    SHORTCUTS(R.string.shortcuts, R.drawable.ic_sliders, R.string.text_shortcuts_your_emails_quick_commands),
+    GESTURES(R.string.swipes_gestures, R.drawable.ic_keyboard, R.string.space_swipe_trackpad_backspace_swipe),
+    SOUND(R.string.sound_vibration, R.drawable.ic_sound, R.string.modern_or_classic_sound_volume_vibration),
+    EMOJI(R.string.emoji, R.drawable.ic_emoji, R.string.emoji_fonts),
+    TRANSLATION(R.string.translation, R.drawable.ic_translate, R.string.download_languages_to_translate_offline),
+    PRIVACY(R.string.privacy, R.drawable.ic_shield, R.string.learning_export_and_delete_your_data),
+    ABOUT(R.string.about, R.drawable.ic_info, R.string.version_and_sources);
 
     companion object {
         /** The page saved by its name (rotation, or the keyboard opening a page); null for the main page or an unknown name. */

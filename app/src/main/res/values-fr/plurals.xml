@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Texts with a count: each language picks the right form for the number. -->
+<!-- stat_*: labels under a number shown next to them; in French "one" (0 and 1) is the right singular for both. -->
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <plurals name="words_count">
+        <item quantity="one">%1$s mot</item>
+        <item quantity="many">%1$s mots</item>
+        <item quantity="other">%1$s mots</item>
+    </plurals>
+    <plurals name="characters_count">
+        <item quantity="one">%1$s caractère</item>
+        <item quantity="many">%1$s caractères</item>
+        <item quantity="other">%1$s caractères</item>
+    </plurals>
+    <plurals name="items_count">
+        <item quantity="one">%1$s élément</item>
+        <item quantity="many">%1$s éléments</item>
+        <item quantity="other">%1$s éléments</item>
+    </plurals>
+    <plurals name="sections_count">
+        <item quantity="one">%1$s section</item>
+        <item quantity="many">%1$s sections</item>
+        <item quantity="other">%1$s sections</item>
+    </plurals>
+    <plurals name="minutes_ago">
+        <item quantity="one">il y a %1$s min</item>
+        <item quantity="many">il y a %1$s min</item>
+        <item quantity="other">il y a %1$s min</item>
+    </plurals>
+    <plurals name="hours_ago">
+        <item quantity="one">il y a %1$s h</item>
+        <item quantity="many">il y a %1$s h</item>
+        <item quantity="other">il y a %1$s h</item>
+    </plurals>
+    <plurals name="days_ago">
+        <item quantity="one">il y a %1$s jour</item>
+        <item quantity="many">il y a %1$s jours</item>
+        <item quantity="other">il y a %1$s jours</item>
+    </plurals>
+    <plurals name="stat_languages" tools:ignore="ImpliedQuantity">
+        <item quantity="one">langue</item>
+        <item quantity="many">langues</item>
+        <item quantity="other">langues</item>
+    </plurals>
+    <plurals name="stat_words_learned" tools:ignore="ImpliedQuantity">
+        <item quantity="one">mot appris</item>
+        <item quantity="many">mots appris</item>
+        <item quantity="other">mots appris</item>
+    </plurals>
+    <plurals name="stat_in_clipboard" tools:ignore="ImpliedQuantity">
+        <item quantity="one">dans le presse-papiers</item>
+        <item quantity="many">dans le presse-papiers</item>
+        <item quantity="other">dans le presse-papiers</item>
+    </plurals>
+</resources>
