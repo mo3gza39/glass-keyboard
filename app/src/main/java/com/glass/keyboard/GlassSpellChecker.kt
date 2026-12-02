@@ -11,6 +11,11 @@ import android.view.textservice.TextInfo
  * right. A word is underlined only when it is not known and a word one letter away is: a likely typo, with suggestions.
  */
 class GlassSpellChecker : SpellCheckerService() {
+    companion object {
+        /** True for a word with any Arabic-script letter in it: such words are never marked. */
+        fun hasArabic(w: String) = w.any { Character.UnicodeScript.of(it.code) == Character.UnicodeScript.ARABIC }
+    }
+
     override fun createSession(): Session = object : Session() {
         private var dict: Dictionary? = null
 
@@ -22,7 +27,9 @@ class GlassSpellChecker : SpellCheckerService() {
         override fun onGetSuggestions(textInfo: TextInfo?, suggestionsLimit: Int): SuggestionsInfo {
             val w = textInfo?.text?.trim().orEmpty()
             val d = dict
-            val ok = d == null || d.looksRight(w)
+            // Arabic is never marked: the word list can't hold every dialect word and a red line under a correct word is worse
+            // than a missed typo. Only Latin-script languages (English, French, Spanish, German) get typo marks.
+            val ok = hasArabic(w) || d == null || d.looksRight(w)
             val sugg = if (ok) emptyList() else d!!.spellSuggestions(w, suggestionsLimit.coerceIn(1, 5))
             // no suggestion: a name or a word we don't know, not a typo we can fix, so no line under it
             val attrs = if (ok || sugg.isEmpty()) SuggestionsInfo.RESULT_ATTR_IN_THE_DICTIONARY else SuggestionsInfo.RESULT_ATTR_LOOKS_LIKE_TYPO

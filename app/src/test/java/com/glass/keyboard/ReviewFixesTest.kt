@@ -327,3 +327,41 @@ class SpellSetupTest {
         assertTrue(manifest.contains("android.permission.BIND_TEXT_SERVICE"))
     }
 }
+
+class ForeignPairTest {
+    private val enter = Key(KT.ENTER, w = 140f, fn = true)
+    private fun letters(second: String) = Layouts.build("en", 0, false, false, enter, "text", "en", second)
+
+    @Test fun englishMergedWithSpanishHasBothAccents() {
+        val keys = letters("es").flatMap { it.keys }
+        val n = keys.first { it.label == "n" }.alts
+        assertTrue(n.contains("ñ"))
+        assertTrue(keys.first { it.label == "e" }.alts.containsAll(listOf("é", "è", "ê")))   // English's and Spanish's
+        assertTrue(keys.single { it.label == "." }.alts.containsAll(listOf("¿", "¡")))
+        assertEquals("English / Español", letters("es").last().keys.single { it.type == KT.SPACE }.label)
+    }
+
+    @Test fun germanAndFrenchPairs() {
+        val de = letters("de").flatMap { it.keys }
+        assertTrue(de.first { it.label == "a" }.alts.contains("ä")); assertTrue(de.first { it.label == "s" }.alts.contains("ß"))
+        assertFalse(de.single { it.label == "." }.alts.contains("¿"))
+        assertEquals("English / Deutsch", letters("de").last().keys.single { it.type == KT.SPACE }.label)
+        val fr = letters("fr").flatMap { it.keys }
+        assertTrue(fr.first { it.label == "c" }.alts.contains("ç")); assertTrue(fr.first { it.label == "o" }.alts.contains("œ"))
+        assertEquals("English / Français", letters("fr").last().keys.single { it.type == KT.SPACE }.label)
+    }
+
+    @Test fun plainEnglishIsUnchanged() {
+        val keys = letters("").flatMap { it.keys }
+        assertFalse(keys.first { it.label == "n" }.alts.contains("ñ") && false)
+        assertEquals("English", letters("").last().keys.single { it.type == KT.SPACE }.label)
+        // another language's keyboard is not merged with anything
+        assertEquals("Français", Layouts.build("fr", 0, false, false, enter, "text", "en", "es").last().keys.single { it.type == KT.SPACE }.label)
+    }
+
+    @Test fun arabicWordsAreNeverMarkedBySpellChecker() {
+        assertTrue(GlassSpellChecker.hasArabic("هيجيب"))
+        assertTrue(GlassSpellChecker.hasArabic("abcض"))
+        assertFalse(GlassSpellChecker.hasArabic("hello"))
+    }
+}

@@ -113,6 +113,10 @@ object Layouts {
         "." to listOf("…", "·"), "~" to listOf("≈"), "#" to listOf("№"), "&" to listOf("§"), "@" to listOf("©", "®")
     )
 
+    /** The name on the space bar: "English / Español" when English is merged with a second language. */
+    private fun spaceLabel(lang: String, merged: Boolean, second: String): String =
+        if (merged) "English / ${Prefs.LANG_NAMES[second] ?: second}" else Prefs.LANG_NAMES[lang] ?: lang
+
     /** Letters the language's keyboard can produce, used for spelling-correction edits. */
     fun alphabet(lang: String): String = if (lang == "ar") "ضصثقفغعهخحجشسيبلاتنمكطذءؤرىةوزظدأإآئ"
     else "abcdefghijklmnopqrstuvwxyz" + (ACC[lang]?.values?.flatten()?.joinToString("") ?: "")
@@ -155,7 +159,9 @@ object Layouts {
     }
 
     /** [digits]: "ar" for ١٢٣ on the number row and the number pad, "en" for 123. Either way a long press gives the other script and the fractions. */
-    fun build(lang: String, page: Int, shifted: Boolean, globe: Boolean, enter: Key, field: String = "text", digits: String = "en"): List<Row> {
+    fun build(lang: String, page: Int, shifted: Boolean, globe: Boolean, enter: Key, field: String = "text", digits: String = "en", second: String = ""): List<Row> {
+        // English merged with a second language: the accents of both on one keyboard
+        val merged = lang == "en" && second.isNotEmpty()
         val ar = lang == "ar"
         val arDigits = digits == "ar"
         if (page == PAGE_NUMPAD) return numpad(ar, arDigits)
@@ -178,7 +184,10 @@ object Layouts {
                 }
             }
             page == 0 -> {
-                val acc = ACC[lang] ?: emptyMap()
+                val acc: Map<String, List<String>> = if (merged) {
+                    val a = ACC["en"].orEmpty(); val b = ACC[second].orEmpty()
+                    (a.keys + b.keys).associateWith { ((a[it] ?: emptyList()) + (b[it] ?: emptyList())).distinct() }
+                } else ACC[lang] ?: emptyMap()
                 LAT.forEachIndexed { i, r ->
                     val keys = r.map { (m, h) ->
                         val out = if (shifted) m.uppercase() else m
@@ -216,7 +225,7 @@ object Layouts {
         if (web) {
             // Email / web address fields: @ or / next to space, and a .com key (long-press for .net, .org, .eg …).
             bottom += if (field == "email") Key(KT.CHAR, "@", alts = listOf("_", "-", "."), fn = true) else Key(KT.CHAR, "/", alts = listOf(":", "-", "_"), fn = true)
-            bottom += Key(KT.SPACE, Prefs.LANG_NAMES[lang] ?: lang, out = " ", w = if (globe) 248f else 356f)
+            bottom += Key(KT.SPACE, spaceLabel(lang, merged, second), out = " ", w = if (globe) 248f else 356f)
             bottom += Key(KT.CHAR, ".", alts = listOf("-", "_", ":", "/"), fn = true)
             bottom += Key(KT.CHAR, ".com", alts = listOf(".com", ".net", ".org", ".eg", ".com.eg", ".io"), fn = true)
         } else {
@@ -226,9 +235,10 @@ object Layouts {
             if (globe) bottom += Key(KT.GLOBE, fn = true)
             bottom += Key(KT.EMOJI, fn = true)
             if (padKey) bottom += Key(KT.NUMPAD, "0-9", fn = true)
-            bottom += Key(KT.SPACE, Prefs.LANG_NAMES[lang] ?: lang, out = " ", w = (if (globe) 356f else 464f) - (if (padKey) 108f else 0f))
+            bottom += Key(KT.SPACE, spaceLabel(lang, merged, second), out = " ", w = (if (globe) 356f else 464f) - (if (padKey) 108f else 0f))
             bottom += Key(KT.CHAR, ".", hint = if (ar) "؟!" else ",!?",
-                alts = if (ar) listOf("؟", "!", "،", ":", "ّ", "ْ", "َ", "ُ", "ِ", "ً", "ٌ", "ٍ") else listOf("?", "!", ",", "'", ":"),
+                alts = if (ar) listOf("؟", "!", "،", ":", "ّ", "ْ", "َ", "ُ", "ِ", "ً", "ٌ", "ٍ")
+                    else listOf("?", "!", ",", "'", ":") + (if (merged && second == "es") listOf("¿", "¡") else emptyList()),
                 altCols = if (ar) 6 else 0, fn = true)
         }
         bottom += enter

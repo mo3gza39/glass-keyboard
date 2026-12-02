@@ -23,7 +23,7 @@ object Prefs {
     const val DIGITS = "digits_style"  // ar | en: the digits on the number row and the number pad (default Arabic ١٢٣; long press gives the other)
     const val EMOJI_ROW = "emoji_row"  // a row with your 8 most used emoji above the letters (off by default)
     const val TR_ONLINE = "tr_online"  // translate with Google online (falls back to the on-device model)
-    const val MERGE = "merge_langs"    // suggestions and auto-correct know the other enabled languages written in the same script
+    const val SECOND = "second_lang"   // "" | es | de | fr: the keyboard is Arabic, and switching gives English merged with this language
     const val OTP = "otp_read"         // show verification codes from incoming SMS in the suggestion strip (off by default)
 
     val ALL_LANGS = listOf("ar", "en", "fr", "es", "de")
@@ -37,7 +37,12 @@ object Prefs {
         return x?.ifEmpty { null } ?: s.locale.substringBefore('_').substringBefore('-').ifEmpty { null }
     }
 
+    /** The language merged with English ("es", "de", "fr"), or "" when English stands alone. */
+    fun second(p: SharedPreferences): String = (p.getString(SECOND, "") ?: "").takeIf { it in listOf("es", "de", "fr") } ?: ""
+
     fun enabledLangs(p: SharedPreferences): List<String> {
+        // with a merged pair the keyboard has two layouts: Arabic, and English together with the second language
+        if (second(p).isNotEmpty()) return listOf("ar", "en")
         val l = (p.getString(LANGS, null) ?: ALL_LANGS.joinToString(",")).split(",").filter { it in ALL_LANGS }
         return l.ifEmpty { listOf("ar", "en") }
     }

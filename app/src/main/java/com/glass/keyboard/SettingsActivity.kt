@@ -206,12 +206,19 @@ class SettingsActivity : Activity() {
 
         section("اللغات") {
             switchRow(L.t(this@SettingsActivity, "السحب على المسافة لتغيير اللغة"), L.t(this@SettingsActivity, "لو شغال زرار 🌐 بيختفي"), Prefs.SWIPE, true)
-            val on = Prefs.enabledLangs(prefs).toMutableList()
-            Prefs.ALL_LANGS.forEach { l ->
-                switchRowRaw(Prefs.LANG_NAMES[l]!!, null, l in on) { c ->
-                    if (c) on.add(l) else on.remove(l)
-                    if (on.isEmpty()) { on.add(l); build(); return@switchRowRaw }
-                    prefs.edit().putString(Prefs.LANGS, Prefs.ALL_LANGS.filter { it in on }.joinToString(",")).apply()
+            // the keyboard as a whole is Arabic; switching gives English merged with one more language (or English alone)
+            segmentRow(L.t(this@SettingsActivity, "اللغة الأجنبية"), listOf("" to L.t(this@SettingsActivity, "حسب اللغات المفعّلة"), "es" to "Eng / Esp", "de" to "Eng / Deu", "fr" to "Eng / Fra"), Prefs.second(prefs)) {
+                prefs.edit().putString(Prefs.SECOND, it).apply(); build()
+            }
+            if (Prefs.second(prefs).isNotEmpty()) note(L.t(this@SettingsActivity, "الكيبورد عربي، ولما تبدّل اللغة بيفتح الإنجليزي مدموج مع اللغة التانية: حروفها وتشكيلاتها والاقتراحات بتاعتها كلها على نفس اللوحة"))
+            else {
+                val on = Prefs.enabledLangs(prefs).toMutableList()
+                Prefs.ALL_LANGS.forEach { l ->
+                    switchRowRaw(Prefs.LANG_NAMES[l]!!, null, l in on) { c ->
+                        if (c) on.add(l) else on.remove(l)
+                        if (on.isEmpty()) { on.add(l); build(); return@switchRowRaw }
+                        prefs.edit().putString(Prefs.LANGS, Prefs.ALL_LANGS.filter { it in on }.joinToString(",")).apply()
+                    }
                 }
             }
         }
@@ -250,7 +257,6 @@ class SettingsActivity : Activity() {
 
         section("الكتابة") {
             switchRow(L.t(this@SettingsActivity, "التصحيح التلقائي"), L.t(this@SettingsActivity, "بيصلّح الكلمة لما تدوس مسافة، وتقدر ترجّعها بزرار المسح"), Prefs.AUTOCORRECT, true)
-            switchRow(L.t(this@SettingsActivity, "دمج اللغات في الاقتراحات"), L.t(this@SettingsActivity, "لو بتكتب بأكتر من لغة بنفس الحروف (إنجليزي وفرنسي مثلًا): كلمات اللغات التانية بتظهر في الاقتراحات وما بتتصحّحش"), Prefs.MERGE, false)
             actionRow(L.t(this@SettingsActivity, "امسح الكلمات اللي اتعلمها"), L.t(this@SettingsActivity, "الكيبورد بيتعلم الكلمات والأرقام والرموز وإنت بتكتب، إلا في وضع التخفي وخانات الباسورد"), null) {
                 Prefs.ALL_LANGS.forEach { Dictionary(this@SettingsActivity, it).clearLearned() }
                 TokenStore.clearAll(this@SettingsActivity.filesDir)

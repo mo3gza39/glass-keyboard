@@ -511,7 +511,7 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
 
     private fun rebuildLayout() {
         if (root == null) return
-        kv.rows = Layouts.build(layoutLang, page, shift > 0 && isLatin, !prefs.getBoolean(Prefs.SWIPE, true), enterKey, field, prefs.getString(Prefs.DIGITS, "ar") ?: "ar")
+        kv.rows = Layouts.build(layoutLang, page, shift > 0 && isLatin, !prefs.getBoolean(Prefs.SWIPE, true), enterKey, field, prefs.getString(Prefs.DIGITS, "ar") ?: "ar", Prefs.second(prefs))
         kv.shiftState = if (isLatin) shift else 0
         kv.mirrorBack = !isLatin
         bar.rtlText = !isLatin
@@ -700,13 +700,12 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
     private fun autoCorrectOn() = !(page != 0 || noCorrect || !prefs.getBoolean(Prefs.AUTOCORRECT, true))
 
     /**
-     * The other enabled languages written in the same script as the current one (French, Spanish and German with English), when
-     * the user chose to merge languages: their words are suggested too and are never "corrected". Empty otherwise.
+     * The second language merged with English (settings: Eng/Español, Eng/Deutsch, Eng/Français), while typing English: its words
+     * are suggested too and are never "corrected". Empty otherwise.
      */
     private fun mergedDicts(): List<Dictionary> {
-        if (!prefs.getBoolean(Prefs.MERGE, false)) return emptyList()
-        val arabic = lang == "ar"
-        return langs.filter { it != lang && (it == "ar") == arabic }.map { dict(it) }
+        val second = Prefs.second(prefs)
+        return if (lang == "en" && second.isNotEmpty()) listOf(dict(second)) else emptyList()
     }
 
     /** True when [w] is a real word of one of the merged languages. */
