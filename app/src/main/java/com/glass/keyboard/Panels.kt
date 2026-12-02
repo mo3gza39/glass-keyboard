@@ -263,9 +263,9 @@ class QuickSettingsPanel(ctx: Context, t: KbTheme, onChanged: () -> Unit, openAl
         val swipe = p.getBoolean(Prefs.SWIPE, true)
         section(L.t(context, "السحب على المسافة لتغيير اللغة"), L.t(context, "لو شغال، زرار 🌐 بيختفي. لو مقفول، الزرار بيظهر."),
             listOf(L.t(context, "شغال") to swipe, L.t(context, "مقفول") to !swipe)) { p.edit().putBoolean(Prefs.SWIPE, it == 0).apply(); onChanged() }
-        val snd = p.getString(Prefs.SOUND, "ios")
-        section(L.t(context, "صوت الضغط"), null, listOf("iOS" to (snd == "ios"), "Modern" to (snd == "modern"), L.t(context, "بدون") to (snd == "off"))) {
-            p.edit().putString(Prefs.SOUND, listOf("ios", "modern", "off")[it]).apply(); onChanged()
+        val snd = p.getString(Prefs.SOUND, "modern")
+        section(L.t(context, "صوت الضغط"), null, listOf("Modern" to (snd == "modern"), L.t(context, "كلاسيك") to (snd == "classic"), L.t(context, "بدون") to (snd == "off"))) {
+            p.edit().putString(Prefs.SOUND, listOf("modern", "classic", "off")[it]).apply(); onChanged()
         }
         val dg = p.getString(Prefs.DIGITS, "ar")
         section(L.t(context, "شكل الأرقام"), L.t(context, "الضغط المطوّل على الرقم بيفتح الشكل التاني والكسور (½ ¼ ¾)"),
@@ -342,7 +342,7 @@ class MorePanel(ctx: Context, private val t: KbTheme, barIds: List<String>, priv
         grid.removeAllViews(); grid.setPadding(pad / 2, 0, pad / 2, pad)
         if (!editing) {
             // what is already on the bar is one tap away there, so it is not repeated here
-            val rest = Tools.ALL.filter { it.id !in bar }
+            val rest = Tools.ALL.filter { it.id !in bar && Tools.usable(context, it.id) }
             if (rest.isEmpty()) label(L.t(context, "كل الأدوات في الشريط")) else addTiles(rest)
             return
         }
@@ -351,7 +351,7 @@ class MorePanel(ctx: Context, private val t: KbTheme, barIds: List<String>, priv
         label(L.f(context, L.t(context, "في الشريط ({0}/{1})"), chosen.size, Tools.MAX))
         if (chosen.isEmpty()) label(L.t(context, "فاضي، اختار من اللي تحت"))
         addTiles(chosen, reorder = true)
-        val rest = Tools.ALL.filter { it.id !in bar }
+        val rest = Tools.ALL.filter { it.id !in bar && Tools.usable(context, it.id) }
         if (rest.isNotEmpty()) { label(L.t(context, "أدوات تانية")); addTiles(rest) }
     }
 
@@ -559,7 +559,7 @@ class SizePanel(ctx: Context, private val t: KbTheme, private val prefs: android
  * the GIF itself is downloaded only when you tap it. The search word is the word you were typing.
  */
 @SuppressLint("ViewConstructor", "NotifyDataSetChanged")
-class GifPanel(ctx: Context, private val t: KbTheme, private val key: String, startQuery: String?,
+class GifPanel(ctx: Context, private val t: KbTheme, private val key: String, private val lang: String, startQuery: String?,
                private val onPick: (GifItem) -> Unit, private val onBack: () -> Unit) : LinearLayout(ctx) {
     private val main = android.os.Handler(android.os.Looper.getMainLooper())
     private val items = ArrayList<GifItem>()
@@ -603,7 +603,7 @@ class GifPanel(ctx: Context, private val t: KbTheme, private val key: String, st
         cache[q]?.let { show(it); return }
         status.text = L.t(context, "بيحمّل…"); status.visibility = VISIBLE
         Thread {
-            val res = runCatching { GifApi.fetch(key, q, "ar") }
+            val res = runCatching { GifApi.fetch(key, q, lang) }
             main.post {
                 if (my != seq) return@post
                 res.onSuccess { if (it.isNotEmpty()) cache[q] = it; show(it) }

@@ -39,6 +39,9 @@ object Tools {
 
     fun get(id: String) = byId[id]
 
+    /** Tools that can't work in this build are not offered at all: GIF needs a GIPHY key. */
+    fun usable(ctx: android.content.Context, id: String) = id != "gif" || GifKey.get(ctx).isNotEmpty()
+
     fun bar(p: SharedPreferences): List<String> =
         p.getString("toolbar", null)?.split(",")?.filter { it in byId }?.take(MAX) ?: DEFAULT
 

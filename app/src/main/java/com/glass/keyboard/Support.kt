@@ -20,25 +20,25 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 
-/** Key sounds: standard, delete and space for the iOS and Modern sets. */
+/** Key sounds: standard, delete and space for the Modern and Classic sets. */
 class Sounds(private val ctx: Context) {
     private val pool = SoundPool.Builder().setMaxStreams(6).setAudioAttributes(
         AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
             .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
     ).build()
     private val ids = mapOf(
-        "ios_k" to pool.load(ctx, R.raw.ios_k, 1), "ios_d" to pool.load(ctx, R.raw.ios_d, 1), "ios_s" to pool.load(ctx, R.raw.ios_s, 1),
-        "mod_k" to pool.load(ctx, R.raw.mod_k, 1), "mod_d" to pool.load(ctx, R.raw.mod_d, 1), "mod_s" to pool.load(ctx, R.raw.mod_s, 1)
+        "modern_k" to pool.load(ctx, R.raw.tone_modern_k, 1), "modern_d" to pool.load(ctx, R.raw.tone_modern_d, 1), "modern_s" to pool.load(ctx, R.raw.tone_modern_s, 1),
+        "classic_k" to pool.load(ctx, R.raw.tone_classic_k, 1), "classic_d" to pool.load(ctx, R.raw.tone_classic_d, 1), "classic_s" to pool.load(ctx, R.raw.tone_classic_s, 1)
     )
     private val am = ctx.getSystemService(AudioManager::class.java)
 
     /** kind: 'k' key, 'd' delete, 's' space */
     fun play(kind: Char) {
         val p = Prefs.of(ctx)
-        val set = p.getString(Prefs.SOUND, "ios") ?: "ios"
+        val set = p.getString(Prefs.SOUND, "modern") ?: "modern"
         if (set == "off" || am?.ringerMode != AudioManager.RINGER_MODE_NORMAL) return
         val v = p.getInt(Prefs.VOLUME, 60) / 100f
-        ids["${if (set == "ios") "ios" else "mod"}_$kind"]?.let { pool.play(it, v, v, 1, 0, 1f) }
+        ids["${set}_$kind"]?.let { pool.play(it, v, v, 1, 0, 1f) }
     }
 
     fun release() = pool.release()
@@ -144,6 +144,9 @@ class ClipStore(ctx: Context) {
         if (text.isBlank() || text.length > MAX_CHARS) return
         add(text); items.firstOrNull { it.text == text }?.let { if (cat.isNotEmpty()) it.cat = cat }; save()
     }
+
+    /** How many items there are (after a wipe from the settings: none). */
+    fun count(): Int { checkWiped(); return items.size }
 
     fun sorted(): List<Clip> { checkWiped(); return items.filter { it.pinned } + items.filter { !it.pinned } }
 
@@ -257,7 +260,8 @@ object Translate {
         val t = get(from, to)
         // the translator only knows standard Arabic: Egyptian words are put into it first
         val src = if (from == "ar") Dialect.toMsa(text) else text
-        t.downloadModelIfNeeded(DownloadConditions.Builder().build())
+        // while typing, a missing language downloads by itself on Wi-Fi only; the settings button downloads on any connection
+        t.downloadModelIfNeeded(DownloadConditions.Builder().requireWifi().build())
             .addOnSuccessListener { t.translate(src).addOnSuccessListener { onReady(it, false) }.addOnFailureListener { onReady(null, false) } }
             .addOnFailureListener { onReady(null, true) }
     }
@@ -278,13 +282,25 @@ object Translate {
 
 object Glass {
     fun bgFile(c: Context) = File(c.filesDir, "glass_bg.png")
-    /** Imported emoji fonts (any style: iOS, Samsung, WhatsApp, …). The chosen one is stored in prefs; empty = the phone's own emoji. */
+    /** Imported emoji fonts (any .ttf emoji font). The chosen one is stored in prefs; empty = the phone's own emoji. */
     fun emojiDir(c: Context) = File(c.filesDir, "emoji_fonts").apply { mkdirs() }
     fun emojiFonts(c: Context): List<File> = emojiDir(c).listFiles()?.filter { it.isFile }?.sortedBy { it.name } ?: emptyList()
     fun activeEmojiFont(c: Context): File? =
         Prefs.of(c).getString("emoji_font", "")?.takeIf { it.isNotEmpty() }?.let { File(emojiDir(c), it) }?.takeIf { it.exists() }
 
-    fun emojiTypeface(c: Context): Typeface? = activeEmojiFont(c)?.let { runCatching { Typeface.createFromFile(it) }.getOrNull() }
+    /**
+     * The chosen emoji font, prepared once. Building it from the file (up to ~45 MB) on every show of the keyboard delayed
+     * the keyboard and left another copy for the memory to clean up each time; it is made again only when the font changes.
+     */
+    fun emojiTypeface(c: Context): Typeface? {
+        val f = activeEmojiFont(c) ?: return null
+        val stamp = f.path + ":" + f.lastModified() + ":" + f.length()
+        faceCache?.let { (k, tf) -> if (k == stamp) return tf }
+        val tf = runCatching { Typeface.createFromFile(f) }.getOrNull()?.takeIf { it !== Typeface.DEFAULT } ?: return null
+        faceCache = stamp to tf
+        return tf
+    }
+    @Volatile private var faceCache: Pair<String, Typeface>? = null
 
     private var bgCache: Bitmap? = null
     private var bgStamp = 0L

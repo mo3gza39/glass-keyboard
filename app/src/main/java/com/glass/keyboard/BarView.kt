@@ -11,7 +11,7 @@ import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.View
 
-/** Toolbar (110u) and suggestion strip (104u), measured from the SwiftKey screenshots. */
+/** Toolbar (110u) and suggestion strip (104u), in the keyboard's width units (see Layouts). */
 @SuppressLint("ViewConstructor")
 class BarView(ctx: Context, private val cb: Callback) : View(ctx) {
     interface Callback {
@@ -20,7 +20,6 @@ class BarView(ctx: Context, private val cb: Callback) : View(ctx) {
         fun onUndoCorrection()
         fun onToggleSuggestions()
         fun onClipOffer()
-        fun onOtpOffer()
     }
 
     companion object {
@@ -76,9 +75,6 @@ class BarView(ctx: Context, private val cb: Callback) : View(ctx) {
     /** Text copied a moment ago, offered in the suggestion strip until you type or paste it. */
     var clipOffer: String? = null
         set(v) { if (v != null && v != field) popIn(); field = v; invalidate() }
-    /** A verification code from an SMS, shown in place of the suggestions until you tap it or type. Held in memory only. */
-    var otpOffer: String? = null
-        set(v) { if (v != null && v != field) popIn(); field = v; invalidate() }
     /** Incognito: only 2 suggestions, and the last slot is always the "تخفي" reminder (tap to turn it off). */
     var incognito: Boolean = false; set(v) { field = v; invalidate() }
     private val glassesIcon by lazy { context.getDrawable(R.drawable.ic_incognito)!!.mutate() }
@@ -94,6 +90,41 @@ class BarView(ctx: Context, private val cb: Callback) : View(ctx) {
     private val icons = HashMap<Int, Drawable>()
     private val r = RectF()
     private var downX = 0f; private var downY = 0f
+
+    // Long press on a toolbar button: its name shows in a small bubble under it for a second, and the tap is not run.
+    private var labelShown = false
+    private var labelPopup: android.widget.PopupWindow? = null
+    private val slop = android.view.ViewConfiguration.get(ctx).scaledTouchSlop
+    private val showLabel = Runnable {
+        val u = u
+        val i = (downX / (width / tools.size.toFloat())).toInt()
+        val tool = tools.getOrNull(i) ?: return@Runnable
+        labelShown = true
+        performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+        val tv = android.widget.TextView(context).apply {
+            text = L.t(context, tool.label); textSize = 13f; setTextColor(theme.fg); typeface = bold
+            val px = (12 * resources.displayMetrics.density).toInt(); setPadding(px, px / 2, px, px / 2)
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(theme.pop or 0xFF000000.toInt()); cornerRadius = 14 * resources.displayMetrics.density
+                setStroke(1, theme.line)
+            }
+            elevation = 6 * resources.displayMetrics.density
+        }
+        tv.measure(MeasureSpec.UNSPECIFIED, MeasureSpec.UNSPECIFIED)
+        val slot = width / tools.size.toFloat()
+        val at = IntArray(2); getLocationInWindow(at)
+        val x = (at[0] + slot * i + slot / 2 - tv.measuredWidth / 2f).toInt().coerceIn(at[0] + 4, at[0] + width - tv.measuredWidth - 4)
+        val y = (at[1] + TOOL_H * u).toInt()
+        labelPopup?.dismiss()
+        labelPopup = android.widget.PopupWindow(tv, tv.measuredWidth, tv.measuredHeight).apply {
+            isTouchable = false; isClippingEnabled = false
+            runCatching { showAtLocation(this@BarView, android.view.Gravity.NO_GRAVITY, x, y) }
+        }
+        postDelayed(hideLabel, 1000)
+    }
+    private val hideLabel = Runnable { labelPopup?.dismiss(); labelPopup = null }
+
+    override fun onDetachedFromWindow() { removeCallbacks(showLabel); removeCallbacks(hideLabel); hideLabel.run(); super.onDetachedFromWindow() }
 
     override fun onMeasure(wSpec: Int, hSpec: Int) {
         val w = MeasureSpec.getSize(wSpec)
@@ -158,14 +189,13 @@ class BarView(ctx: Context, private val cb: Callback) : View(ctx) {
         }
         if (theme.glass && theme.dark) tp.setShadowLayer(4f * hu, 0f, 1.5f * hu, 0x55000000) else tp.clearShadowLayer()
         if (incognito) { drawIncognitoStrip(c, top, bandH, hu); return }
-        val otp = otpOffer
-        val offer = if (otp != null) L.f(context, "رمز التحقق: {0}", otp) else clipOffer
+        val offer = clipOffer
         if (offer != null) {
             val left = 24f * hu; val right = width - 24f * hu
             r.set(left, top + pad, right, top + bandH - pad)
             c.saveLayerAlpha(null, (255 * pop.coerceIn(0f, 1f)).toInt())
             p.color = theme.pill(); c.drawRoundRect(r, r.height() / 2, r.height() / 2, p)
-            val ic = icon(if (otp != null) R.drawable.ic_key else R.drawable.ic_clipboard); ic.setTint(theme.fg)
+            val ic = icon(R.drawable.ic_clipboard); ic.setTint(theme.fg)
             val isz = 44f * hu; val ix = r.right - 30f * hu - isz
             ic.setBounds(ix.toInt(), (r.centerY() - isz / 2).toInt(), (ix + isz).toInt(), (r.centerY() + isz / 2).toInt()); ic.draw(c)
             tp.typeface = bold; tp.textSize = 38f * hu; tp.color = theme.fg; tp.textAlign = Paint.Align.RIGHT
@@ -285,9 +315,16 @@ class BarView(ctx: Context, private val cb: Callback) : View(ctx) {
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(e: MotionEvent): Boolean {
         when (e.action) {
-            MotionEvent.ACTION_DOWN -> { downX = e.x; downY = e.y }
+            MotionEvent.ACTION_DOWN -> {
+                downX = e.x; downY = e.y; labelShown = false
+                if (downY < TOOL_H * u) postDelayed(showLabel, android.view.ViewConfiguration.getLongPressTimeout().toLong())
+            }
+            MotionEvent.ACTION_MOVE -> if (kotlin.math.abs(e.x - downX) > slop || kotlin.math.abs(e.y - downY) > slop) removeCallbacks(showLabel)
+            MotionEvent.ACTION_CANCEL -> removeCallbacks(showLabel)
             MotionEvent.ACTION_UP -> {
+                removeCallbacks(showLabel)
                 val u = u; val hu = hu
+                if (labelShown) return true   // it was a long press to read the name: the button is not run
                 if (downY < TOOL_H * u) { tools.getOrNull((downX / (width / tools.size.toFloat())).toInt())?.let { cb.onTool(it.id) }; return true }
                 if (!stripShown) return true
                 if (incognito) {
@@ -297,7 +334,6 @@ class BarView(ctx: Context, private val cb: Callback) : View(ctx) {
                     return true
                 }
                 if (undoWord != null) { cb.onUndoCorrection(); return true }
-                if (otpOffer != null) { cb.onOtpOffer(); return true }
                 if (clipOffer != null) { cb.onClipOffer(); return true }
                 val area0 = 24f * hu
                 val i = ((downX - area0) / ((width - area0 * 2) / 3f)).toInt()

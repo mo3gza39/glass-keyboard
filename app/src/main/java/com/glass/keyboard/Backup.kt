@@ -26,7 +26,7 @@ object Backup {
         }
     }
 
-    /** Merges the backup into [dir]; returns how many entries it contained, or -1 if it is not one of our backups. */
+    /** Merges the backup into [dir]; returns how many entries the backup brought, or -1 if it is not one of our backups. */
     fun import(dir: File, text: String): Int {
         val lines = text.lineSequence().toList()
         if (lines.firstOrNull()?.trim() != HEADER) return -1
@@ -43,17 +43,21 @@ object Backup {
         Dictionary.withFiles { TokenStore.withFiles {
         for ((name, rows) in sections) {
             val merged = LinkedHashMap<String, Int>()
-            fun read(l: String) {
+            fun read(l: String): Boolean {
                 val i = l.lastIndexOf('\t')
-                if (i <= 0) return
-                val c = l.substring(i + 1).trim().toIntOrNull() ?: return
+                if (i <= 0) return false
+                val c = l.substring(i + 1).trim().toIntOrNull() ?: return false
                 val k = l.substring(0, i)
-                merged[k] = maxOf(merged[k] ?: 0, c); count++
+                merged[k] = maxOf(merged[k] ?: 0, c)
+                return true
             }
             val f = File(dir, name)
             if (f.exists()) f.forEachLine { read(it) }
-            rows.forEach { read(it) }
-            f.writeText(merged.entries.joinToString("\n") { "${it.key}\t${it.value}" })
+            rows.forEach { if (read(it)) count++ }   // only what the backup brought counts, not what was already here
+            // next to the file, then renamed over it: an import cut in the middle never leaves half a file
+            val tmp = File(dir, "$name.tmp")
+            tmp.writeText(merged.entries.joinToString("\n") { "${it.key}\t${it.value}" })
+            if (!tmp.renameTo(f)) { f.delete(); tmp.renameTo(f) }
         }
         } }
         // keyboards that are already running pick the merged files up

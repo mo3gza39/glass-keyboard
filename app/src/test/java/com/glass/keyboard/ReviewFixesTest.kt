@@ -321,10 +321,18 @@ class DirectionalToolsTest {
 
 class SpellSetupTest {
     @Test fun theAdbCommandNamesThePermissionTheManifestDeclares() {
-        assertTrue(SpellSetup.ADB_COMMAND.endsWith("com.glass.keyboard android.permission.WRITE_SECURE_SETTINGS"))
+        assertEquals("adb shell pm grant com.glass.keyboard.build android.permission.WRITE_SECURE_SETTINGS", SpellSetup.adbCommand("com.glass.keyboard.build"))
         val manifest = File("src/main/AndroidManifest.xml").readText()
         assertTrue(manifest.contains("android.permission.WRITE_SECURE_SETTINGS"))
         assertTrue(manifest.contains("android.permission.BIND_TEXT_SERVICE"))
+    }
+
+    @Test fun theTwoEditionsAreNotMistakenForEachOther() {
+        // com.glass.keyboard is the start of com.glass.keyboard.build: a prefix check took one edition for the other
+        assertTrue(SpellSetup.isThisApp("com.glass.keyboard", "com.glass.keyboard/.GlassIME"))
+        assertFalse(SpellSetup.isThisApp("com.glass.keyboard", "com.glass.keyboard.build/com.glass.keyboard.GlassIME"))
+        assertTrue(SpellSetup.isThisApp("com.glass.keyboard.build", "com.glass.keyboard.build/com.glass.keyboard.GlassIME"))
+        assertFalse(SpellSetup.isThisApp("com.glass.keyboard", null))
     }
 }
 

@@ -12,7 +12,13 @@ import android.provider.Settings
  * setting when the user has granted it once with adb ([canWrite]).
  */
 object SpellSetup {
-    const val ADB_COMMAND = "adb shell pm grant com.glass.keyboard android.permission.WRITE_SECURE_SETTINGS"
+    /** The one-time grant, for this edition's own package (Build is com.glass.keyboard.build, V is com.glass.keyboard). */
+    fun adbCommand(ctx: Context) = adbCommand(ctx.packageName)
+    fun adbCommand(pkg: String) = "adb shell pm grant $pkg android.permission.WRITE_SECURE_SETTINGS"
+
+    /** True when a "package/class" setting names this edition. A prefix check is not enough: com.glass.keyboard is the start of com.glass.keyboard.build. */
+    fun isThisApp(ctx: Context, component: String?) = isThisApp(ctx.packageName, component)
+    fun isThisApp(pkg: String, component: String?) = component?.substringBefore('/') == pkg
 
     fun id(ctx: Context): String = ComponentName(ctx, GlassSpellChecker::class.java).flattenToString()
 
@@ -20,9 +26,11 @@ object SpellSetup {
 
     /** True when the phone's current spell checker is ours. */
     fun isOurs(ctx: Context): Boolean = runCatching {
-        val tsm = ctx.getSystemService(android.view.textservice.TextServicesManager::class.java)
-        @Suppress("DEPRECATION") tsm?.currentSpellCheckerInfo?.packageName == ctx.packageName
-    }.getOrElse { runCatching { Settings.Secure.getString(ctx.contentResolver, "selected_spell_checker")?.startsWith(ctx.packageName) == true }.getOrDefault(false) }
+        // Android 12+ answers directly; older versions only have the secure setting ("package/class")
+        if (android.os.Build.VERSION.SDK_INT >= 31)
+            ctx.getSystemService(android.view.textservice.TextServicesManager::class.java)?.currentSpellCheckerInfo?.packageName == ctx.packageName
+        else isThisApp(ctx, Settings.Secure.getString(ctx.contentResolver, "selected_spell_checker"))
+    }.getOrDefault(false)
 
     /** Picks our spell checker (and switches the system's spell checking on). Needs [canWrite]; false when it did not work. */
     fun select(ctx: Context): Boolean {

@@ -1,9 +1,8 @@
 package com.glass.keyboard
 
 /**
- * Key geometry is in "units": 1 unit = keyboard width / 1069 (the width of the SwiftKey
- * screenshots the layout was measured from). Keys are 86u wide with 22u gaps, letter rows are
- * 98u tall, the number row 79u, and rows are 30u apart.
+ * Key geometry is in "units": 1 unit = keyboard width / 1069. Keys are 86u wide with 22u gaps,
+ * letter rows are 98u tall, the number row 79u, and rows are 30u apart.
  */
 enum class KT { CHAR, SHIFT, BACK, SYM, PAGE, NUMPAD, EMOJI, GLOBE, SPACE, ENTER, SPACER }
 

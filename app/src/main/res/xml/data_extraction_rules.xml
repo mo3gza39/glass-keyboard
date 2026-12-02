@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 12+: what goes into the phone owner's Google backup and to a new phone.
+     Learned words and settings go; the clipboard history, learned numbers/codes, the emoji fonts (too big for the 25 MB
+     backup limit) and the encrypted GIF key (it can only be read on the phone that made it) stay on this phone. -->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="file" path="clips.json" />
+        <exclude domain="file" path="clips.json.tmp" />
+        <exclude domain="file" path="tokens.tsv" />
+        <exclude domain="file" path="tokens.tsv.tmp" />
+        <exclude domain="file" path="emoji_fonts" />
+        <exclude domain="sharedpref" path="secure.xml" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="file" path="clips.json" />
+        <exclude domain="file" path="clips.json.tmp" />
+        <exclude domain="file" path="tokens.tsv" />
+        <exclude domain="file" path="tokens.tsv.tmp" />
+        <exclude domain="file" path="emoji_fonts" />
+        <exclude domain="sharedpref" path="secure.xml" />
+    </device-transfer>
+</data-extraction-rules>

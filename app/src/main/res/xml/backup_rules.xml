@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 11 and older: the same rules as data_extraction_rules.xml. -->
+<full-backup-content>
+    <exclude domain="file" path="clips.json" />
+    <exclude domain="file" path="clips.json.tmp" />
+    <exclude domain="file" path="tokens.tsv" />
+    <exclude domain="file" path="tokens.tsv.tmp" />
+    <exclude domain="file" path="emoji_fonts" />
+    <exclude domain="sharedpref" path="secure.xml" />
+</full-backup-content>

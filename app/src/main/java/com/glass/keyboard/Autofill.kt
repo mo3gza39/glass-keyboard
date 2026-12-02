@@ -1,5 +1,6 @@
 package com.glass.keyboard
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.os.Build
 import android.util.Size
@@ -30,6 +31,9 @@ object Autofill {
         })
     }
 
+    // setPadding is declared on the library's internal base builder; the public ViewStyle.Builder inherits it and the
+    // library's own documentation uses it, so the restricted-API warning does not apply to this call.
+    @SuppressLint("RestrictedApi")
     @RequiresApi(30)
     fun request(ctx: Context, t: KbTheme): InlineSuggestionsRequest {
         val style = InlineSuggestionUi.newStyleBuilder()

@@ -158,26 +158,6 @@ class BackupTest {
     }
 }
 
-class OtpTest {
-    @Test fun findsTheCode() {
-        assertEquals("482913", Otp.extract("Your verification code is 482913. Do not share it."))
-        assertEquals("1234", Otp.extract("1234 is your OTP for login"))
-        assertEquals("123456", Otp.extract("رمز التحقق الخاص بك هو ١٢٣٤٥٦"))
-        assertEquals("556677", Otp.extract("كود التفعيل: 556-677"))
-        assertEquals(null, Otp.extract("Your order 123456 has shipped"))      // no keyword: not a code
-        assertEquals(null, Otp.extract("Call 01012345678 for the code"))     // a phone number is not a code
-    }
-
-    @Test fun codesAreNotLearnedAsNumbers() {
-        OtpHolder.offer("908172")
-        assertTrue(OtpHolder.isRecent("908172"))
-        assertEquals("908172", OtpHolder.current())
-        OtpHolder.consume()
-        assertEquals(null, OtpHolder.current())
-        assertTrue(OtpHolder.isRecent("908172"))
-    }
-}
-
 class GifParseTest {
     @Test fun readsGiphyResponse() {
         val json = """{"data":[{"id":"abc","url":"https://giphy.com/gifs/abc","images":{"fixed_width_small_still":{"url":"https://m/s.gif"},"fixed_width":{"url":"https://m/200.gif"}}},

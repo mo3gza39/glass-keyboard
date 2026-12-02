@@ -76,6 +76,14 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
     /** How long a long-press pop-up takes to open and settle (ms). */
     private val POP_MS = 360f
 
+    /**
+     * The little buzz of a long press (pop-up, trackpad, word selection), when vibration is on in the settings. It used
+     * to pass HAPTIC_FEEDBACK_ENABLED, a View flag rather than a kind of feedback, so it never buzzed as meant.
+     */
+    private fun longPressBuzz() {
+        if (Prefs.of(context).getBoolean(Prefs.HAPTIC, false)) performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+    }
+
     private fun icon(id: Int): Drawable = icons.getOrPut(id) { context.getDrawable(id)!!.mutate() }
 
     override fun onMeasure(wSpec: Int, hSpec: Int) {
@@ -85,7 +93,11 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
 
     override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) = layoutKeys()
 
-    override fun onDetachedFromWindow() { keysBmp?.recycle(); keysBmp = null; keysDirty = true; super.onDetachedFromWindow() }
+    override fun onDetachedFromWindow() {
+        fade?.cancel(); ghost = null; ghostBuf?.recycle(); ghostBuf = null
+        keysBmp?.recycle(); keysBmp = null; keysDirty = true
+        super.onDetachedFromWindow()
+    }
 
     private fun layoutKeys() {
         if (width == 0) return
@@ -111,6 +123,8 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
     // Crossfade: a language or page change (letters, symbols, number pad) dissolves from a snapshot of the old
     // keyboard into the new one, instead of cutting. The keys themselves never jump.
     private var ghost: Bitmap? = null
+    /** The snapshot bitmap, kept and reused: a full-keyboard bitmap was allocated on every switch between pages. */
+    private var ghostBuf: Bitmap? = null
     private var ghostAlpha = 0
     private val ghostPaint = Paint()
     private var fade: android.animation.ValueAnimator? = null
@@ -118,8 +132,10 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
     fun transition(change: () -> Unit) {
         if (width == 0 || height == 0 || !isAttachedToWindow) { change(); return }
         fade?.cancel(); endGhost()
-        val snap = runCatching { Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888) }.getOrNull()
+        val snap = ghostBuf?.takeIf { it.width == width && it.height == height && !it.isRecycled }
+            ?: runCatching { Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888) }.getOrNull()?.also { ghostBuf?.recycle(); ghostBuf = it }
         if (snap == null) { change(); return }
+        snap.eraseColor(0)
         draw(Canvas(snap))
         ghost = snap; ghostAlpha = 255
         change()
@@ -134,7 +150,7 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
         }
     }
 
-    private fun endGhost() { ghost?.recycle(); ghost = null }
+    private fun endGhost() { ghost = null }
 
     fun animateChange(@Suppress("UNUSED_PARAMETER") dir: Int, change: () -> Unit) = transition(change)
 
@@ -381,8 +397,8 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
     }
 
     /**
-     * iPhone-style key preview: one shape, a wide rounded bubble above the key joined to it by a smooth neck,
-     * so the pressed key itself looks lifted up. It appears at once (like iOS) and covers the key.
+     * Key preview: one shape, a wide rounded bubble above the key joined to it by a smooth neck, so the pressed key
+     * itself looks lifted up. It appears at once and covers the key.
      */
     private val bubble = android.graphics.Path()
     private fun drawPreview(c: Canvas, t: Touch): Boolean {
@@ -524,11 +540,11 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
                 if (k.alts.isNotEmpty()) { t.long = Runnable { openPopup(t) }; h.postDelayed(t.long!!, 330) }
                 if (k.type == KT.SPACE) {
                     // Long press on space, then slide: move the cursor between letters.
-                    t.long = Runnable { if (t.swipeDir == 0) { t.cursor = true; t.lastX = t.x0; t.lastY = t.y0; listener.onCursorMode(true); performHapticFeedback(HAPTIC_FEEDBACK_ENABLED); invalidate() } }
+                    t.long = Runnable { if (t.swipeDir == 0) { t.cursor = true; t.lastX = t.x0; t.lastY = t.y0; listener.onCursorMode(true); longPressBuzz(); invalidate() } }
                     h.postDelayed(t.long!!, 350)
                 }
                 if (k.type == KT.BACK) {
-                    // Hold: delete letters, speeding up to whole words (SwiftKey-style).
+                    // Hold: delete letters, speeding up to whole words.
                     val rep = object : Runnable { override fun run() {
                         t.repeating = true; t.reps++; listener.onBackRepeat(t.reps)
                         h.postDelayed(this, if (t.reps > 14) 160L else 55L)
@@ -548,7 +564,7 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
                     // Backspace: slide left to select words (released → deleted).
                     if (t.key.type == KT.BACK && !t.selecting && t.x0 - x > 40f * u) {
                         t.selecting = true; t.long?.let { h.removeCallbacks(it) }
-                        performHapticFeedback(HAPTIC_FEEDBACK_ENABLED)
+                        longPressBuzz()
                     }
                     if (t.selecting) {
                         val n = ((t.x0 - x - 20f * u) / (55f * u)).toInt().coerceAtLeast(0) + if (t.x0 - x > 40f * u) 1 else 0
@@ -645,7 +661,7 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
         t.popup = cells.toList()
         t.sel = cellAt(t, t.x0, t.y0).let { if (cells[it].isEmpty()) cells.indexOfFirst { s -> s.isNotEmpty() } else it }
         t.popT0 = SystemClock.uptimeMillis()
-        performHapticFeedback(HAPTIC_FEEDBACK_ENABLED)
+        longPressBuzz()
         invalidate()
     }
 }

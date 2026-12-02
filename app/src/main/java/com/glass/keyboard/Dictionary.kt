@@ -24,7 +24,11 @@ class Dictionary(
     private var sortedIdx = IntArray(0)
     private val byNorm = HashMap<String, IntArray>()
     private val exact = HashMap<String, Int>()
-    private val learned = HashMap<String, Int>()
+    /**
+     * Words the user typed, with counts. Read by the spell checker on its own threads while the keyboard writes it, so it
+     * is a concurrent map (a plain HashMap there could be read in the middle of a change). Capped at [MAX_LEARNED].
+     */
+    private val learned = java.util.concurrent.ConcurrentHashMap<String, Int>()
     private val bigram = HashMap<String, HashMap<String, Int>>()
     /** Two words of context: "see you" → soon. Key is "first second". */
     private val trigram = HashMap<String, HashMap<String, Int>>()
@@ -115,6 +119,7 @@ class Dictionary(
             if (learnedFile.exists()) learnedFile.forEachLine { l ->
                 val p = l.split('\t'); if (p.size == 2) learned[p[0]] = p[1].toIntOrNull() ?: 1
             }
+            if (learned.size > MAX_LEARNED) trimLearned()   // a file saved before the cap, or a big import
             if (bigramFile.exists()) bigramFile.forEachLine { l ->
                 val p = l.split('\t')
                 if (p.size == 3) {
@@ -148,6 +153,8 @@ class Dictionary(
         /** Changed only under [fileLock]; read without it, so the keyboard never waits for a write in progress. */
         @Volatile private var fileGen = 0
         private const val SEP = '\u0001'
+        /** At most this many learned words: the least used ones go first. Without a cap every key press got slower with use. */
+        const val MAX_LEARNED = 20_000
         /** One writer for every language: saves are written in the order they were made, an older one never lands last. */
         private val io = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "lens-save").apply { isDaemon = true } }
         fun reloadAll() { synchronized(fileLock) { fileGen++ }; epoch++ }
@@ -366,7 +373,7 @@ class Dictionary(
     fun knows(word: String): Boolean {
         if (!ready || word.isEmpty()) return false
         if (exact.containsKey(word.lowercase()) || byNorm.containsKey(norm(word))) return true
-        return runCatching { (learned[word] ?: 0) >= 2 }.getOrDefault(false)
+        return (learned[word] ?: 0) >= 2
     }
 
     fun looksRight(word: String): Boolean {
@@ -378,7 +385,7 @@ class Dictionary(
         if (p.length < 2 || byNorm.containsKey(p)) return true          // spelling variants (ة/ه, ى/ي, hamza) count as right
         if (lang == "ar" && arabicParts(p)) return true                  // known word + prefixes/suffixes: هيجيب, كتيرة
         if (word.length > 1 && word.all { !it.isLetter() || it.isUpperCase() }) return true   // NASA
-        return runCatching { (learned[word] ?: 0) > 0 }.getOrDefault(true)
+        return (learned[word] ?: 0) > 0
     }
 
     /** Up to [n] list words one letter away from [word], most common first (for the spell checker; read-only). */
@@ -562,6 +569,7 @@ class Dictionary(
         if (word.isBlank() || word.length > 40 || word.any { it.isDigit() } || !safe(word)) return
         if ((prev != null && !safe(prev)) || (prev2 != null && !safe(prev2))) return
         learned[word] = (learned[word] ?: 0) + weight
+        if (learned.size > MAX_LEARNED + 2_000) trimLearned()
         val bk = if (prev == null) START else nk(prev)
         val m = bigram.getOrPut(bk) { HashMap() }
         m[word] = (m[word] ?: 0) + 1
@@ -574,6 +582,12 @@ class Dictionary(
             touch(uti, tk + SEP + word, 20000)
         }
         if (++dirty >= 25) save()
+    }
+
+    /** Drops the least used learned words down to [MAX_LEARNED] (in batches, so this sort runs rarely). */
+    private fun trimLearned() {
+        val drop = learned.entries.sortedBy { it.value }.take(learned.size - MAX_LEARNED).map { it.key }
+        for (w in drop) { learned.remove(w); lnorm.remove(w) }
     }
 
     /** Tabs and line breaks split the lines of the files, [SEP] splits the pair keys: a word with one of them is never stored. */
@@ -601,22 +615,27 @@ class Dictionary(
         sync()
         if (dirty == 0) return
         dirty = 0
-        val l = learned.entries.joinToString("\n") { "${it.key}\t${it.value}" }
-        val b = ubi.mapNotNull { e -> val i = e.indexOf(SEP); val c = bigram[e.substring(0, i)]?.get(e.substring(i + 1)); if (c == null) null else e.substring(0, i) + "\t" + e.substring(i + 1) + "\t" + c }
-            .joinToString("\n")
-        val t3 = uti.mapNotNull { e -> val i = e.indexOf(SEP); val c = trigram[e.substring(0, i)]?.get(e.substring(i + 1)); if (c == null) null else e.substring(0, i) + "\t" + e.substring(i + 1) + "\t" + c }
-            .joinToString("\n")
+        // copied here (the maps belong to the keyboard's thread); the text is built and written on the save thread
+        val l = learned.entries.map { it.key to it.value }
+        val b = ubi.mapNotNull { e -> val i = e.indexOf(SEP); bigram[e.substring(0, i)]?.get(e.substring(i + 1))?.let { c -> Triple(e.substring(0, i), e.substring(i + 1), c) } }
+        val t3 = uti.mapNotNull { e -> val i = e.indexOf(SEP); trigram[e.substring(0, i)]?.get(e.substring(i + 1))?.let { c -> Triple(e.substring(0, i), e.substring(i + 1), c) } }
+        // saves that pile up while the writer is busy merge into the latest one: only one copy waits at a time
+        if (pendingSave.getAndSet(SaveSnap(gen, l, b, t3)) != null) return
         io.execute {
+            val snap = pendingSave.getAndSet(null) ?: return@execute
             synchronized(fileLock) {
-                if (gen != fileGen) return@synchronized
+                if (snap.gen != fileGen) return@synchronized
                 runCatching {
-                    writeAtomic(learnedFile, l)
-                    writeAtomic(bigramFile, b)
-                    writeAtomic(trigramFile, t3)
+                    writeAtomic(learnedFile, snap.learned.joinToString("\n") { "${it.first}\t${it.second}" })
+                    writeAtomic(bigramFile, snap.bigrams.joinToString("\n") { "${it.first}\t${it.second}\t${it.third}" })
+                    writeAtomic(trigramFile, snap.trigrams.joinToString("\n") { "${it.first}\t${it.second}\t${it.third}" })
                 }
             }
         }
     }
+
+    private class SaveSnap(val gen: Int, val learned: List<Pair<String, Int>>, val bigrams: List<Triple<String, String, Int>>, val trigrams: List<Triple<String, String, Int>>)
+    private val pendingSave = java.util.concurrent.atomic.AtomicReference<SaveSnap?>(null)
 
     /** Written next to the file and renamed over it, so a crash in the middle never leaves a half-written file. */
     private fun writeAtomic(f: File, text: String) {

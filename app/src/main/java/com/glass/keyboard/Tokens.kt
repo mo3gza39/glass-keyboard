@@ -26,6 +26,7 @@ class TokenStore(private val dir: File) {
 
     private fun readFile() {
         runCatching {
+            // what an older version learned is filtered again by today's rules: card numbers learned before are dropped
             if (file.exists()) file.forEachLine { l ->
                 val p = l.split('\t')
                 if (p.size == 2 && learnable(p[0])) counts[p[0]] = p[1].toIntOrNull() ?: 1
@@ -111,6 +112,30 @@ class TokenStore(private val dir: File) {
 
         fun clearAll(dir: File) { synchronized(fileLock) { fileGen++; runCatching { File(dir, FILE).delete() } }; epoch++ }
 
+        /** Arabic-Indic and Persian digits as 0-9, so a number is checked the same whichever digits it was typed in. */
+        fun normalizeDigits(s: String): String = buildString(s.length) {
+            for (c in s) append(when (c) { in '٠'..'٩' -> '0' + (c - '٠'); in '۰'..'۹' -> '0' + (c - '۰'); else -> c })
+        }
+
+        /**
+         * Once, on the first start of Build 1: older versions learned numbers typed in number fields too (PINs, CVVs, card
+         * numbers), which cannot be told apart from other numbers afterwards. Only the email addresses are kept.
+         */
+        fun purgeNumbersOnce(dir: File) {
+            synchronized(fileLock) {
+                fileGen++
+                runCatching {
+                    val f = File(dir, FILE)
+                    if (!f.exists()) return@runCatching
+                    val kept = f.readLines().filter { l -> EmailSuggest.isEmail(l.substringBefore('\t')) }
+                    val tmp = File(dir, "$FILE.tmp")
+                    tmp.writeText(kept.joinToString("\n"))
+                    if (!tmp.renameTo(f)) { f.delete(); tmp.renameTo(f) }
+                }
+            }
+            epoch++
+        }
+
         /** The tokens file was replaced (import): running keyboards read it again. */
         fun reloadAll() { synchronized(fileLock) { fileGen++ }; epoch++ }
 
@@ -144,8 +169,24 @@ class TokenStore(private val dir: File) {
         /** True for a word the dictionary handles (letters only), false for anything with a digit or symbol in it. */
         fun isPlainWord(t: String) = t.all { letterish(it) }
 
-        /** Worth remembering: 2–64 characters, has a letter or digit, and is not just a word. */
+        /** Worth remembering: 2–64 characters, has a letter or digit, is not just a word, and is not a card number. */
         fun learnable(t: String): Boolean =
-            t.length in 2..64 && t.none { it.isWhitespace() } && t.any { it.isLetterOrDigit() } && !isPlainWord(t)
+            t.length in 2..64 && t.none { it.isWhitespace() } && t.any { it.isLetterOrDigit() } && !isPlainWord(t) && !looksLikeCard(t)
+
+        /**
+         * 13 to 19 digits (with or without - or . between groups) that pass the Luhn check a card number has: such a number
+         * is never stored, whatever field it was typed in.
+         */
+        fun looksLikeCard(t: String): Boolean {
+            val digits = normalizeDigits(t).filter { it != '-' && it != '.' }
+            if (digits.length !in 13..19 || !digits.all { it in '0'..'9' }) return false
+            var sum = 0
+            for ((i, c) in digits.reversed().withIndex()) {
+                var d = c - '0'
+                if (i % 2 == 1) { d *= 2; if (d > 9) d -= 9 }
+                sum += d
+            }
+            return sum % 10 == 0
+        }
     }
 }

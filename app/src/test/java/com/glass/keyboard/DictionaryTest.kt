@@ -15,8 +15,9 @@ class DictionaryTest {
 
     @Test fun english() {
         val d = dict("en")
-        println("en th -> " + d.candidates("th", null))
-        println("en helo -> " + d.correction("helo", null) + " im -> " + d.correction("im", null) + "  teh -> " + d.correction("teh", null) + "  dont -> " + d.correction("dont", null))
+        assertEquals("the", d.candidates("th", null).first())
+        assertEquals("help", d.correction("helo", null))
+        assertEquals("I'm", d.correction("im", null))
         assertEquals("I", d.correction("i", null))
         assertEquals("the", d.correction("teh", null))
         assertEquals("don't", d.correction("dont", null))
@@ -26,10 +27,15 @@ class DictionaryTest {
 
     @Test fun arabic() {
         val d = dict("ar")
-        println("ar ان -> " + d.candidates("ان", null))
-        println("ar عام -> " + d.candidates("عام", null))
-        println("ar correction انا -> " + d.correction("انا", null) + "  ازيك -> " + d.correction("ازيك", null) + "  مكتبه -> " + d.correction("مكتبه", null))
-        println("ar typo كيفك->" + d.correction("كيفك", null) + "  ممكم -> " + d.correction("ممكم", null) + "  عاوزه -> " + d.correction("عاوزه", null) + "  الحمدلله -> " + d.correction("الحمدلله", null) + "  شكرل -> " + d.correction("شكرل", null) + "  مستشفي -> " + d.correction("مستشفي", null) + "  الى -> " + d.correction("الى", null) + "  هقولك -> " + d.correction("هقولك", null) + "  بيكتبوا -> " + d.correction("بيكتبوا", null) + "  الكتب -> " + d.correction("الكتب", null) + "  مدرسى -> " + d.correction("مرسة", null))
+        // completions: the hamza forms of "ان" come first, and the word itself
+        val an = d.candidates("ان", null)
+        assertTrue("ان -> $an", an.containsAll(listOf("أن", "ان", "إن")))
+        assertEquals("عام", d.candidates("عام", null).first())
+        // Egyptian words and words with attached pronouns are left as typed, not "corrected"
+        for (w in listOf("انا", "ازيك", "كيفك", "عاوزه", "هقولك", "بيكتبوا", "الكتب", "الحمدلله", "الى", "مستشفي"))
+            assertNull("$w was corrected", d.correction(w, null))
+        // a real typo is fixed
+        assertEquals("شكرا", d.correction("شكرل", null))
     }
 
     @Test fun learning() {
@@ -38,7 +44,9 @@ class DictionaryTest {
         assertNull(d.correction("glassy", null))
         d.learn("morning", "good"); d.learn("morning", "good")
         assertEquals("morning", d.predictions("good").first())
-        println("fr ca -> " + dict("fr").candidates("ca", null) + "  es ma -> " + dict("es").candidates("man", null) + "  de schon -> " + dict("de").correction("schon", null) + "/" + dict("de").correction("fur", null))
+        assertTrue(dict("fr").candidates("ca", null).contains("ça"))
+        assertTrue(dict("es").candidates("man", null).contains("mañana"))
+        assertNull(dict("de").correction("schon", null))
     }
 }
 

@@ -10,7 +10,6 @@
  */
 package com.glass.keyboard
 
-import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Intent
 import android.inputmethodservice.InputMethodService
@@ -60,6 +59,8 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
     private var shift = 0
     private var incognito = false
     private var autoIncognito = false
+    /** Number, phone and date fields: card numbers, PINs, CVVs and IDs are typed there. Nothing in them is learned. */
+    private var noLearnField = false
     private var mode = "keys"
     private var trOn = false
     /** What you type in the translation box, with its own cursor. */
@@ -99,16 +100,6 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
         clipOffer = if (c != null && c.text != clipDone && System.currentTimeMillis() - c.time < 120_000 && !password() && !incognito && !autoIncognito) c.text else null
     }
 
-    /** Tap on the verification code in the strip: typed into the field, then forgotten. Never touches the clipboard or a file. */
-    override fun onOtpOffer() {
-        val c = OtpHolder.current() ?: return
-        sounds.play('k')
-        commit(c)
-        OtpHolder.consume()
-        taps.clear()
-        updateShiftAuto(); updateSuggestions()
-    }
-
     override fun onClipOffer() {
         val t = clipOffer ?: return
         sounds.play('k')
@@ -138,7 +129,8 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
         val cm = getSystemService(ClipboardManager::class.java) ?: return false
         val clip = runCatching { cm.primaryClip }.getOrNull() ?: return false
         if (clip.itemCount == 0) return false
-        if (Build.VERSION.SDK_INT >= 33 && clip.description?.extras?.getBoolean(ClipDescription.EXTRA_IS_SENSITIVE) == true) return false
+        // password managers mark what they copy as sensitive with this extra on every Android version, not only 13+
+        if (clip.description?.extras?.getBoolean("android.content.extra.IS_SENSITIVE") == true) return false
         // a copied link to content can throw when read (no permission): then there is just nothing to keep
         val text = runCatching { clip.getItemAt(0)?.coerceToText(this)?.toString() }.getOrNull() ?: return false
         val now = System.currentTimeMillis()
@@ -154,11 +146,15 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
 
     override fun onCreate() {
         super.onCreate()
+        Prefs.migrate(prefs)
         sounds = Sounds(this)
         clips = ClipStore.shared(this)
-        tokens = TokenStore(filesDir).also { t -> worker.execute { t.load(); main.post { updateSuggestions() } } }
+        val purge = !prefs.getBoolean("tokens_purged_b1", false)
+        tokens = TokenStore(filesDir).also { t -> worker.execute {
+            if (purge) { TokenStore.purgeNumbersOnce(filesDir); prefs.edit().putBoolean("tokens_purged_b1", true).apply() }
+            t.load(); main.post { updateSuggestions() }
+        } }
         getSystemService(ClipboardManager::class.java)?.addPrimaryClipChangedListener(clipListener)
-        OtpHolder.onChange = { main.post { updateSuggestions() } }
         langs = Prefs.enabledLangs(prefs)
         lang = prefs.getString(Prefs.LANG, langs.first())?.takeIf { it in langs } ?: langs.first()
         trTo = prefs.getString(Prefs.TR_TO, if (lang == "en") "ar" else "en") ?: "en"
@@ -170,7 +166,6 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
         getSystemService(ClipboardManager::class.java)?.removePrimaryClipChangedListener(clipListener)
         dicts.values.forEach { it.save() }
         tokens.save()
-        OtpHolder.onChange = null
         sounds.release(); Translate.close(); worker.shutdown()
         super.onDestroy()
     }
@@ -321,7 +316,7 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
             "qs" -> content.addView(QuickSettingsPanel(this, theme, {
                 applyTheme(); rebuildLayout(); showMode("qs"); sounds.play('k')
             }, { openSettings() }), lp)
-            "gif" -> content.addView(GifPanel(this, theme, BuildConfig.GIPHY_KEY, if (!privateMode()) currentWord().ifEmpty { previousWord() } else null,
+            "gif" -> content.addView(GifPanel(this, theme, GifKey.get(this), layoutLang, if (!privateMode()) currentWord().ifEmpty { previousWord() } else null,
                 { sendGif(it) }, { showMode("keys") }), lp)
             "size" -> content.addView(SizePanel(this, theme, prefs, { bar.requestLayout() }, { showMode("keys") }), lp)
             "more" -> content.addView(MorePanel(this, theme, Tools.bar(prefs), { runTool(it, fromPanel = true) }, { ids ->
@@ -360,7 +355,7 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
 
     private fun refreshToolbar() {
         if (root == null) return
-        bar.tools = Tools.bar(prefs).mapNotNull { Tools.get(it) } + Tools.MORE
+        bar.tools = Tools.bar(prefs).filter { Tools.usable(this, it) }.mapNotNull { Tools.get(it) } + Tools.MORE
         bar.activeIds = buildSet {
             if (mode == "qs") add("settings"); if (mode == "clip") add("clip"); if (mode == "emoji") add("emoji"); if (mode == "more") add("more")
             if (mode == "gif") add("gif"); if (mode == "size") add("size")
@@ -379,6 +374,7 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
         val variation = info.inputType and InputType.TYPE_MASK_VARIATION
         val password = isPasswordType(info.inputType)
         autoIncognito = password || (info.imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING) != 0
+        noLearnField = cls == InputType.TYPE_CLASS_NUMBER || cls == InputType.TYPE_CLASS_PHONE || cls == InputType.TYPE_CLASS_DATETIME
         field = when {
             cls == InputType.TYPE_CLASS_TEXT && (variation == InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS || variation == InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS) -> "email"
             cls == InputType.TYPE_CLASS_TEXT && variation == InputType.TYPE_TEXT_VARIATION_URI -> "url"
@@ -486,7 +482,7 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
     /** Incognito (by hand, or a private field): nothing learned, nothing sent anywhere. */
     private fun privateMode() = incognito || autoIncognito
     /** Words, numbers and emoji habits are learned unless private, or learning is switched off in the privacy settings. */
-    private fun learning() = !privateMode() && prefs.getBoolean(Prefs.LEARN, true)
+    private fun learning() = !privateMode() && !noLearnField && prefs.getBoolean(Prefs.LEARN, true)
 
     private fun textBefore(n: Int): String =
         if (trOn) trEd.before().takeLast(n) else ctxCache?.takeLast(n) ?: currentInputConnection?.getTextBeforeCursor(n, 0)?.toString() ?: ""
@@ -512,7 +508,6 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
     private fun learnTokenNow() {
         if (!learning() || password()) return
         val t = TokenStore.clean(textBefore(64).takeLastWhile { !it.isWhitespace() })
-        if (OtpHolder.isRecent(t)) return   // a verification code is never remembered
         if (TokenStore.learnable(t)) tokens.learn(t)
     }
 
@@ -549,10 +544,20 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
 
     private fun rebuildLayout() {
         if (root == null) return
-        kv.rows = Layouts.build(layoutLang, page, shift > 0 && isLatin, !prefs.getBoolean(Prefs.SWIPE, true), enterKey, field, prefs.getString(Prefs.DIGITS, "ar") ?: "ar", Prefs.second(prefs), Prefs.layout(prefs, layoutLang))
+        kv.rows = Layouts.build(layoutLang, page, shift > 0 && isLatin, !prefs.getBoolean(Prefs.SWIPE, true), enterKey, field, digitsStyle(), Prefs.second(prefs), Prefs.layout(prefs, layoutLang))
         kv.shiftState = if (isLatin) shift else 0
         kv.mirrorBack = !isLatin
         bar.rtlText = !isLatin
+    }
+
+    /**
+     * Arabic ١٢٣ or English 123 on the number row and pad, as chosen. Number, phone and date fields always get 0-9: many
+     * apps and their servers refuse Arabic-Indic digits in a phone number, a code or an amount.
+     */
+    private fun digitsStyle(): String {
+        val cls = (currentInputEditorInfo?.inputType ?: 0) and InputType.TYPE_MASK_CLASS
+        if (cls == InputType.TYPE_CLASS_NUMBER || cls == InputType.TYPE_CLASS_PHONE || cls == InputType.TYPE_CLASS_DATETIME) return "en"
+        return prefs.getString(Prefs.DIGITS, "ar") ?: "ar"
     }
 
     private fun updateShiftAuto() {
@@ -580,7 +585,6 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
         val cw = currentWord()
         if (taps.size > cw.length) while (taps.size > cw.length) taps.removeAt(taps.size - 1)
         else if (taps.size < cw.length) taps.clear()
-        bar.otpOffer = if (!trOn && mode == "keys" && lastDeleted == null && currentWord().isEmpty()) OtpHolder.current() else null
         bar.clipOffer = if (clipOffer != null && !trOn && mode == "keys" && currentWord().isEmpty() && lastDeleted == null) clipOffer else null
         if (!bar.showSuggestions) return
         if (field == "email" && !trOn) {
@@ -919,7 +923,7 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
                 Translate.translate(src, cmd.lang, target, prefs.getBoolean(Prefs.TR_ONLINE, true) && !privateMode()) { res, needsModel ->
                     val now = currentInputConnection?.getTextBeforeCursor(seg.length, 0)?.toString()
                     if (res.isNullOrBlank() || now != seg) {
-                        if (res.isNullOrBlank()) Toast.makeText(this, L.t(this, if (needsModel) "محتاج نت أول مرة علشان ينزّل اللغة" else "الترجمة مش شغالة دلوقتي"), Toast.LENGTH_SHORT).show()
+                        if (res.isNullOrBlank()) Toast.makeText(this, L.t(this, if (needsModel) "اللغة لسه مش متنزلة: بتنزل لوحدها على الواي فاي، أو من الإعدادات ← الترجمة" else "الترجمة مش شغالة دلوقتي"), Toast.LENGTH_SHORT).show()
                         return@translate
                     }
                     replaceBefore(seg.length, "$res ")
@@ -1023,24 +1027,19 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
      * every Arabic word is "wrong".
      */
     private fun syncSubtype() {
-        var note = ""
         runCatching {
-            val imm = getSystemService(InputMethodManager::class.java) ?: run { note = "no IMM"; return@runCatching }
+            val imm = getSystemService(InputMethodManager::class.java) ?: return
             val id = android.content.ComponentName(this, GlassIME::class.java).flattenToShortString()
-            val imi = imm.enabledInputMethodList.firstOrNull { it.id == id } ?: run { note = "IME not in enabled list"; return@runCatching }
+            val imi = imm.enabledInputMethodList.firstOrNull { it.id == id } ?: return
             val want = layoutLang
             val enabled = imm.getEnabledInputMethodSubtypeList(imi, true)
             // enabled ones first; any of ours as a fallback (an older install may still have only the phone's language enabled)
             val target = enabled.firstOrNull { Prefs.subtypeLang(it) == want }
-                ?: (0 until imi.subtypeCount).map { imi.getSubtypeAt(it) }.firstOrNull { Prefs.subtypeLang(it) == want }
-            val cur = imm.currentInputMethodSubtype?.let { Prefs.subtypeLang(it) }
-            note = "want=$want current=$cur enabled=${enabled.joinToString("/") { Prefs.subtypeLang(it) ?: "?" }}"
-            if (target == null) { note += " -> no subtype for it"; return@runCatching }
-            if (cur == want) { note += " -> already right"; return@runCatching }
+                ?: (0 until imi.subtypeCount).map { imi.getSubtypeAt(it) }.firstOrNull { Prefs.subtypeLang(it) == want } ?: return
+            if (imm.currentInputMethodSubtype?.let { Prefs.subtypeLang(it) } == want) return
             if (Build.VERSION.SDK_INT >= 28) switchInputMethod(id, target)
             else window.window?.attributes?.token?.let { @Suppress("DEPRECATION") imm.setInputMethodAndSubtype(it, id, target) }
-            note += " -> switched; now=${imm.currentInputMethodSubtype?.locale}"
-        }.onFailure { note += " -> error ${it.javaClass.simpleName}: ${it.message}" }
+        }
     }
 
     private fun switchLang(dir: Int) {
@@ -1115,10 +1114,14 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
             "undo" -> key(KeyEvent.KEYCODE_Z, ctrl)
             "redo" -> key(KeyEvent.KEYCODE_Y, ctrl)
             "theme" -> {
-                val order = listOf("light", "dark", "glass", "liquid")
-                val cur = KbTheme.current(this).name
-                prefs.edit().putString(Prefs.THEME, order[(order.indexOf(cur) + 1) % order.size]).apply()
+                // "auto" (follow the phone's day / night) is part of the round: it used to be dropped for good after one tap
+                val order = listOf("auto", "light", "dark", "glass", "liquid")
+                val cur = prefs.getString(Prefs.THEME, "auto") ?: "auto"
+                val next = order[(order.indexOf(cur).coerceAtLeast(0) + 1) % order.size]
+                prefs.edit().putString(Prefs.THEME, next).apply()
                 applyTheme(); rebuildLayout(); showMode(mode)
+                val name = mapOf("auto" to "حسب الجهاز", "light" to "فاتح", "dark" to "غامق", "glass" to "زجاجي", "liquid" to "Liquid").getValue(next)
+                Toast.makeText(this, L.t(this, name), Toast.LENGTH_SHORT).show()
             }
             "app_settings" -> openSettings()
             "hide" -> requestHideSelf(0)
@@ -1136,8 +1139,17 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
         val ic = currentInputConnection ?: return
         lastCorrection = null
         val at = liveCursor(ic)
-        if (n > 0 && ic.getTextAfterCursor(1, 0).isNullOrEmpty()) return
-        val to = (at + n).coerceAtLeast(0)
+        // one character is one code point: an emoji is two UTF-16 units, and the cursor must never stop between them
+        val step = if (n > 0) {
+            val after = ic.getTextAfterCursor(2, 0)?.toString().orEmpty()
+            if (after.isEmpty()) return
+            Character.charCount(after.codePointAt(0))
+        } else {
+            val before = ic.getTextBeforeCursor(2, 0)?.toString().orEmpty()
+            if (before.isEmpty()) return
+            -Character.charCount(before.codePointBefore(before.length))
+        }
+        val to = (at + step).coerceAtLeast(0)
         ic.setSelection(to, to)
     }
 
@@ -1214,7 +1226,7 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
                 b.dst.text = res ?: ""
                 b.status.text = when {
                     res != null -> ""
-                    needsModel -> L.t(this, "محتاج نت أول مرة علشان ينزّل اللغة")
+                    needsModel -> L.t(this, "اللغة لسه مش متنزلة: بتنزل لوحدها على الواي فاي، أو من الإعدادات ← الترجمة")
                     else -> L.t(this, "الترجمة مش شغالة دلوقتي")
                 }
                 b.status.visibility = if (b.status.text.isNullOrEmpty()) android.view.View.GONE else android.view.View.VISIBLE
@@ -1250,6 +1262,7 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
             counts[e] = (counts[e] ?: 0) + 1
             prefs.edit().putString("emoji_counts", counts.entries.sortedByDescending { it.value }.take(60).joinToString("\u0001") { "${it.key}:${it.value}" }).apply()
         }
+        if (!learning()) return   // incognito: not even the recent list remembers it
         val l = (listOf(e) + recentEmoji().filter { it != e }).take(32)
         prefs.edit().putString("recent_emoji", l.joinToString("\u0001")).apply()
     }
