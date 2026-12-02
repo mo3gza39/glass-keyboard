@@ -64,6 +64,14 @@ class TokenStore(private val dir: File) {
         return out.asReversed().sortedByDescending { it.value }.take(n).map { it.key }
     }
 
+    /** Email addresses you typed before that start with [prefix] (any, when it is empty), most used first. */
+    @Synchronized fun emails(prefix: String, n: Int): List<String> {
+        sync()
+        val out = ArrayList<Map.Entry<String, Int>>()
+        for (e in counts.entries) if (EmailSuggest.isEmail(e.key) && e.key.startsWith(prefix, ignoreCase = true)) out += e
+        return out.asReversed().sortedByDescending { it.value }.take(n).map { it.key }
+    }
+
     @Synchronized fun contains(token: String): Boolean { sync(); return counts.containsKey(token) }
 
     @Synchronized fun save() {

@@ -40,11 +40,14 @@ class SettingsActivity : Activity() {
     private val pages = linkedMapOf(
         "الشكل" to (R.drawable.ic_theme to "الثيم، الخلفية الزجاجية، معاينة الحروف"),
         "الصوت والاهتزاز" to (R.drawable.ic_sound to "صوت iOS أو Modern، العلو، الاهتزاز"),
-        "اللغات" to (R.drawable.ic_globe to "اللغات المفعّلة، السحب على المسافة"),
-        "الكتابة" to (R.drawable.ic_edit to "التصحيح، الكلمات المتعلمة، نسخ احتياطي، أكواد التحقق"),
+        "اللغات" to (R.drawable.ic_globe to "اللغات المفعّلة، شكل الحروف، القواميس"),
+        "التصحيح والتوقع" to (R.drawable.ic_edit to "التصحيح التلقائي، الاقتراحات، أكواد التحقق"),
+        "السحب والإيماءات" to (R.drawable.ic_keyboard to "السحب على المسافة، التراك باد، سحب المسح"),
+        "الاختصارات" to (R.drawable.ic_sliders to "اختصارات النص، إيميلاتك، الأوامر السريعة"),
         "الإيموجي" to (R.drawable.ic_emoji to "خطوط الإيموجي"),
         "الترجمة" to (R.drawable.ic_translate to "تنزيل اللغات للترجمة من غير نت"),
-        "عن التطبيق" to (R.drawable.ic_info to "الإصدار والمصادر والخصوصية"),
+        "الخصوصية" to (R.drawable.ic_incognito to "التعلّم، الحافظة، تصدير ومسح بياناتك"),
+        "عن التطبيق" to (R.drawable.ic_info to "الإصدار والمصادر"),
     )
 
     private val bg get() = if (dark) Color.rgb(16, 17, 20) else Color.rgb(242, 243, 245)
@@ -60,6 +63,8 @@ class SettingsActivity : Activity() {
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
     companion object {
+        /** Words in each language's dictionary (read once, in the background). */
+        private val dictSize = java.util.concurrent.ConcurrentHashMap<String, Int>()
         const val PICK_BG = 1; const val PICK_FONT = 2; const val EXPORT_LEARNED = 3; const val IMPORT_LEARNED = 4; const val REQ_SMS = 5
         /** name, direct download link, size shown to the user */
         val REMOTE_FONTS = listOf(
@@ -69,6 +74,8 @@ class SettingsActivity : Activity() {
     }
 
     private var downloading = false
+    /** This activity, for the translated texts in the rows below. */
+    private val a: SettingsActivity get() = this
 
     private fun downloadFont(name: String, url: String, file: java.io.File, row: LinearLayout) {
         if (downloading) return
@@ -204,22 +211,77 @@ class SettingsActivity : Activity() {
         }
 
         section("اللغات") {
-            switchRow(L.t(this@SettingsActivity, "السحب على المسافة لتغيير اللغة"), L.t(this@SettingsActivity, "لو شغال زرار 🌐 بيختفي"), Prefs.SWIPE, true)
             // the keyboard as a whole is Arabic; switching gives English merged with one more language (or English alone)
-            segmentRow(L.t(this@SettingsActivity, "اللغة الأجنبية"), listOf("" to L.t(this@SettingsActivity, "حسب اللغات المفعّلة"), "es" to "Eng / Esp", "de" to "Eng / Deu", "fr" to "Eng / Fra"), Prefs.second(prefs)) {
+            segmentRow(L.t(a, "اللغة الأجنبية"), listOf("" to L.t(a, "حسب اللغات المفعّلة"), "es" to "Eng / Esp", "de" to "Eng / Deu", "fr" to "Eng / Fra"), Prefs.second(prefs)) {
                 prefs.edit().putString(Prefs.SECOND, it).apply(); build()
             }
-            if (Prefs.second(prefs).isNotEmpty()) note(L.t(this@SettingsActivity, "الكيبورد عربي، ولما تبدّل اللغة بيفتح الإنجليزي مدموج مع اللغة التانية: حروفها وتشكيلاتها والاقتراحات بتاعتها كلها على نفس اللوحة"))
-            else {
-                val on = Prefs.enabledLangs(prefs).toMutableList()
-                Prefs.ALL_LANGS.forEach { l ->
-                    switchRowRaw(Prefs.LANG_NAMES[l]!!, null, l in on) { c ->
-                        if (c) on.add(l) else on.remove(l)
-                        if (on.isEmpty()) { on.add(l); build(); return@switchRowRaw }
-                        prefs.edit().putString(Prefs.LANGS, Prefs.ALL_LANGS.filter { it in on }.joinToString(",")).apply()
+            val pair = Prefs.second(prefs)
+            if (pair.isNotEmpty()) note(L.t(a, "الكيبورد عربي، ولما تبدّل اللغة بيفتح الإنجليزي مدموج مع اللغة التانية: حروفها وتشكيلاتها والاقتراحات بتاعتها كلها على نفس اللوحة"))
+            header(L.t(a, "اللغات المفعّلة"))
+            val on = Prefs.enabledLangs(prefs).toMutableList()
+            val shown = if (pair.isNotEmpty()) listOf("ar", "en", pair) else Prefs.ALL_LANGS
+            shown.forEach { l ->
+                val sub = langInfo(l)
+                val row = if (pair.isNotEmpty()) infoRowRaw(Prefs.LANG_NAMES[l]!!, sub)
+                else switchRowRaw(Prefs.LANG_NAMES[l]!!, sub, l in on) { c ->
+                    if (c) on.add(l) else on.remove(l)
+                    if (on.isEmpty()) { on.add(l); build(); return@switchRowRaw }
+                    prefs.edit().putString(Prefs.LANGS, Prefs.ALL_LANGS.filter { it in on }.joinToString(",")).apply(); build()
+                }
+                fillDictSize(l, row)
+            }
+            // per language: the shape of the letters and its own auto-correct
+            val active = if (pair.isNotEmpty()) listOf("ar", "en") else on
+            active.forEach { l ->
+                val name = if (l == "en" && pair.isNotEmpty()) "English / ${Prefs.LANG_NAMES[pair]}" else Prefs.LANG_NAMES[l]!!
+                header(name)
+                if (l != "ar") segmentRow(L.t(a, "شكل الحروف"), listOf("qwerty" to "QWERTY", "azerty" to "AZERTY", "qwertz" to "QWERTZ"), Prefs.layout(prefs, l)) {
+                    prefs.edit().putString(Prefs.layoutKey(l), it).apply(); build()
+                }
+                switchRow(L.t(a, "التصحيح التلقائي"), null, Prefs.autocorrectKey(l), true)
+            }
+            note(L.t(a, "العربي فيه قاموس فصحى وعامية مصرية، والكلمات اللي بتكتبها بتتضاف عليه. اللغات الأجنبية بتتكتب بحروف QWERTY أو AZERTY أو QWERTZ."))
+        }
+
+        section("التصحيح والتوقع") {
+            switchRow(L.t(a, "التصحيح التلقائي"), L.t(a, "بيصلّح الكلمة لما تدوس مسافة، وتقدر ترجّعها بزرار المسح"), Prefs.AUTOCORRECT, true)
+            switchRow(L.t(a, "شريط الاقتراحات"), L.t(a, "الكلمة الجاية والتصحيحات والإيموجي فوق الحروف"), Prefs.SUGG, true)
+            note(L.t(a, "التصحيح لكل لغة لوحدها من صفحة اللغات."))
+            switchRowRaw(L.t(a, "أكواد التحقق (OTP) في الاقتراحات"),
+                L.t(a, "لما توصلك رسالة فيها كود، بيظهر مكان الاقتراحات لحد ما تدوس عليه، من غير ما يتحفظ في أي حته ولا في الحافظة. محتاج إذن استقبال الرسائل."),
+                prefs.getBoolean(Prefs.OTP, false) && checkSelfPermission(android.Manifest.permission.RECEIVE_SMS) == android.content.pm.PackageManager.PERMISSION_GRANTED) { on ->
+                if (!on) prefs.edit().putBoolean(Prefs.OTP, false).apply()
+                else if (checkSelfPermission(android.Manifest.permission.RECEIVE_SMS) == android.content.pm.PackageManager.PERMISSION_GRANTED) prefs.edit().putBoolean(Prefs.OTP, true).apply()
+                else requestPermissions(arrayOf(android.Manifest.permission.RECEIVE_SMS), REQ_SMS)
+            }
+            if (Build.VERSION.SDK_INT >= 30) switchRow(L.t(a, "اقتراحات الملء التلقائي"),
+                L.t(a, "الباسوردات والكروت والعناوين المحفوظة في مدير الباسوردات بتظهر فوق الحروف في خانات الدخول والدفع"), Prefs.INLINE_AUTOFILL, true)
+        }
+
+        section("السحب والإيماءات") {
+            switchRow(L.t(a, "السحب على المسافة لتغيير اللغة"), L.t(a, "لو شغال زرار 🌐 بيختفي"), Prefs.SWIPE, true)
+            infoRow(L.t(a, "التراك باد"), L.t(a, "اضغط مطوّل على المسافة وحرّك صباعك في أي اتجاه: المؤشر بيتحرك معاك"))
+            infoRow(L.t(a, "سحب المسح"), L.t(a, "اسحب من زرار المسح ناحية الحروف: بيحدد كلمة كلمة، وسيب عشان تمسحهم. ارجع لمكانك عشان تلغي"))
+            infoRow(L.t(a, "مسافتين"), L.t(a, "مسافتين ورا بعض بيكتبوا نقطة ومسافة"))
+        }
+
+        section("الاختصارات") {
+            header(L.t(a, "اختصارات النص"))
+            note(L.t(a, "اكتب الاختصار ودوس مسافة: بيتحوّل للنص كله. وانت بتكتب أوله بيظهر في الاقتراحات."))
+            val list = Snippets.parse(prefs.getString(Prefs.SNIPPETS, null)).toMutableList()
+            list.forEachIndexed { i, sn ->
+                actionRow(sn.key, sn.text.preview(60), "✕") { editSnippet(list, i) }.also { row ->
+                    (row.getChildAt(row.childCount - 1) as TextView).setOnClickListener {
+                        list.removeAt(i); prefs.edit().putString(Prefs.SNIPPETS, Snippets.encode(list)).apply(); build()
                     }
                 }
             }
+            actionRow(L.t(a, "ضيف اختصار"), null, "+") { editSnippet(list, -1) }
+            header(L.t(a, "إيميلاتك"))
+            textField(L.t(a, "إيميل أو أكتر، كل واحد في سطر"), Prefs.MY_EMAILS, multi = true)
+            note(L.t(a, "في خانات الإيميل بتظهر إيميلاتك الأول، وبعد @ بيكمّل gmail.com وغيره."))
+            header(L.t(a, "الأوامر السريعة"))
+            switchRow(L.t(a, "الأوامر السريعة"), L.t(a, "اكتب في آخر السطر ودوس مسافة: ‎/en‎ بيترجم السطر للإنجليزي (و ‎/ar /fr /es /de‎)، و ‎/fix‎ بيصلّح إملاه"), Prefs.COMMANDS, true)
         }
 
         section("الإيموجي") {
@@ -254,26 +316,42 @@ class SettingsActivity : Activity() {
             }
         }
 
-        section("الكتابة") {
-            switchRow(L.t(this@SettingsActivity, "التصحيح التلقائي"), L.t(this@SettingsActivity, "بيصلّح الكلمة لما تدوس مسافة، وتقدر ترجّعها بزرار المسح"), Prefs.AUTOCORRECT, true)
-            actionRow(L.t(this@SettingsActivity, "امسح الكلمات اللي اتعلمها"), L.t(this@SettingsActivity, "الكيبورد بيتعلم الكلمات والأرقام والرموز وإنت بتكتب، إلا في وضع التخفي وخانات الباسورد"), null) {
-                Prefs.ALL_LANGS.forEach { Dictionary(this@SettingsActivity, it).clearLearned() }
-                TokenStore.clearAll(this@SettingsActivity.filesDir)
-                Toast.makeText(this@SettingsActivity, L.t(this@SettingsActivity, "اتمسحت"), Toast.LENGTH_SHORT).show()
+        section("الخصوصية") {
+            header(L.t(a, "بيفضل على الموبايل"))
+            note(L.t(a, "كل اللي بتكتبه، والكلمات اللي الكيبورد اتعلمها، والحافظة، والإيموجي اللي بتستخدمها: كله على الموبايل بس، ومحدش بيشوفه."))
+            header(L.t(a, "بيتبعت برّه"))
+            note(L.t(a, "الترجمة الأونلاين (لو شغّالة): النص اللي بتترجمه بيروح لجوجل. بحث الـGIF: كلمة البحث بتروح لـGIPHY. وتنزيل لغات الترجمة والخطوط. غير كده مفيش حاجة بتطلع."))
+            header(L.t(a, "التعلّم"))
+            switchRow(L.t(a, "اتعلّم من كتابتي"), L.t(a, "الكلمات الجديدة والأرقام والكلمات اللي بتيجي ورا بعض. لو قفلته الكيبورد بيفضل يقترح من اللي اتعلمه قبل كده"), Prefs.LEARN, true)
+            actionRow(L.t(a, "امسح الكلمات اللي اتعلمها"), L.t(a, "الكيبورد بيتعلم الكلمات والأرقام والرموز وإنت بتكتب، إلا في وضع التخفي وخانات الباسورد"), null) {
+                Prefs.ALL_LANGS.forEach { Dictionary(a, it).clearLearned() }
+                TokenStore.clearAll(filesDir)
+                Toast.makeText(a, L.t(a, "اتمسحت"), Toast.LENGTH_SHORT).show()
             }
-            actionRow(L.t(this@SettingsActivity, "صدّر الكلمات والأرقام اللي اتعلمها"), L.t(this@SettingsActivity, "ملف واحد تحفظه وترجّعه بعد كده أو على موبايل تاني"), null) {
+            infoRow(L.t(a, "وضع التخفي"), L.t(a, "من زرار التخفي في الشريط: مفيش تعلّم، ولا حفظ في الحافظة، ولا ترجمة أونلاين. بيشتغل لوحده في خانات الباسورد والخانات الخاصة"))
+            header(L.t(a, "الحافظة"))
+            segmentRow(L.t(a, "مدة حفظ الحافظة"), listOf("1" to L.t(a, "ساعة"), "24" to L.t(a, "يوم"), "168" to L.t(a, "أسبوع"), "0" to L.t(a, "دايمًا")),
+                prefs.getInt(Prefs.CLIP_KEEP, 168).toString()) { prefs.edit().putInt(Prefs.CLIP_KEEP, it.toInt()).apply(); build() }
+            note(L.t(a, "المثبّت بيفضل دايمًا لحد ما تمسحه."))
+            header(L.t(a, "بياناتك"))
+            actionRow(L.t(a, "صدّر الكلمات والأرقام اللي اتعلمها"), L.t(a, "ملف واحد تحفظه وترجّعه بعد كده أو على موبايل تاني"), null) {
                 startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("text/plain")
                     .putExtra(Intent.EXTRA_TITLE, Backup.FILE_NAME), EXPORT_LEARNED)
             }
-            actionRow(L.t(this@SettingsActivity, "استورد من ملف"), L.t(this@SettingsActivity, "بيضيف على اللي عندك من غير ما يمسح حاجة"), null) {
+            actionRow(L.t(a, "استورد من ملف"), L.t(a, "بيضيف على اللي عندك من غير ما يمسح حاجة"), null) {
                 startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), IMPORT_LEARNED)
             }
-            switchRowRaw(L.t(this@SettingsActivity, "أكواد التحقق (OTP) في الاقتراحات"),
-                L.t(this@SettingsActivity, "لما توصلك رسالة فيها كود، بيظهر مكان الاقتراحات لحد ما تدوس عليه، من غير ما يتحفظ في أي حته ولا في الحافظة. محتاج إذن استقبال الرسائل."),
-                prefs.getBoolean(Prefs.OTP, false) && checkSelfPermission(android.Manifest.permission.RECEIVE_SMS) == android.content.pm.PackageManager.PERMISSION_GRANTED) { on ->
-                if (!on) prefs.edit().putBoolean(Prefs.OTP, false).apply()
-                else if (checkSelfPermission(android.Manifest.permission.RECEIVE_SMS) == android.content.pm.PackageManager.PERMISSION_GRANTED) prefs.edit().putBoolean(Prefs.OTP, true).apply()
-                else requestPermissions(arrayOf(android.Manifest.permission.RECEIVE_SMS), REQ_SMS)
+            var armed = false
+            val wipe = actionRow(L.t(a, "امسح كل بياناتي"), L.t(a, "الكلمات المتعلمة والحافظة (والمثبّت) وتاريخ الإيموجي. الإعدادات والاختصارات بتفضل"), null) {}
+            (wipe.findViewWithTag<TextView>("title")).setTextColor(Color.rgb(226, 72, 72))
+            wipe.setOnClickListener {
+                if (!armed) { armed = true; wipe.findViewWithTag<TextView>("sub").text = L.t(a, "اضغط تاني للتأكيد"); return@setOnClickListener }
+                Prefs.ALL_LANGS.forEach { Dictionary(a, it).clearLearned() }
+                TokenStore.clearAll(filesDir)
+                ClipStore.wipeAll(a)
+                prefs.edit().remove("recent_emoji").remove("emoji_counts").apply()
+                Toast.makeText(a, L.t(a, "اتمسحت"), Toast.LENGTH_SHORT).show()
+                build()
             }
         }
 
@@ -282,7 +360,6 @@ class SettingsActivity : Activity() {
             infoRow(L.t(this@SettingsActivity, "الإصدار"), ver)
             infoRow(L.t(this@SettingsActivity, "الترجمة"), L.t(this@SettingsActivity, "Google ML Kit على الجهاز، أو جوجل أونلاين لو شغّلتها"))
             infoRow(L.t(this@SettingsActivity, "بيانات الإيموجي"), "Unicode · unicode-emoji-json (MIT)")
-            infoRow(L.t(this@SettingsActivity, "الخصوصية"), L.t(this@SettingsActivity, "اللي بتكتبه مبيطلعش برّه الموبايل، إلا: ترجمة أونلاين من جوجل لو شغّلتها (النص اللي بتترجمه)، وبحث الـGIF (كلمة البحث بتروح لـGIPHY). وضع التخفي بيقفل الترجمة الأونلاين وما بيبعتش كلمتك للـGIF. النت بيستخدم كمان لتنزيل لغات الترجمة."))
             // the project page: just the mark and a line, the address itself is not shown
             add(LinearLayout(this@SettingsActivity).apply {
                 orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER; layoutDirection = View.LAYOUT_DIRECTION_LTR
@@ -313,6 +390,47 @@ class SettingsActivity : Activity() {
                 }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             })
         }
+    }
+
+    /** "Arabic · Egyptian + standard · 120,000 words" style line under a language. */
+    private fun langInfo(l: String): String {
+        val kind = when (l) { "ar" -> L.t(a, "فصحى وعامية مصرية"); else -> Prefs.layout(prefs, l).uppercase() }
+        val n = dictSize[l] ?: return kind
+        return kind + " · " + L.f(a, L.t(a, "{0} كلمة"), String.format(java.util.Locale.US, "%,d", n))
+    }
+
+    /** Counts the words of [l]'s dictionary once, in the background, and puts the number under its row. */
+    private fun fillDictSize(l: String, row: LinearLayout) {
+        if (dictSize.containsKey(l)) return
+        Thread {
+            val n = runCatching { assets.open("dict_$l.txt").bufferedReader().useLines { it.count { x -> x.isNotBlank() } } }.getOrNull()
+                ?: return@Thread
+            dictSize[l] = n
+            runOnUiThread { row.findViewWithTag<TextView>("sub")?.apply { text = langInfo(l); visibility = View.VISIBLE } }
+        }.start()
+    }
+
+    /** Adds ([index] -1) or edits a text shortcut. */
+    private fun editSnippet(list: MutableList<Snippets.Snippet>, index: Int) {
+        val cur = list.getOrNull(index)
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(8), dp(20), 0) }
+        val key = EditText(this).apply { hint = L.t(a, "الاختصار، مثلاً ;sig"); setText(cur?.key ?: ";"); textDirection = View.TEXT_DIRECTION_LTR; setSingleLine() }
+        val text = EditText(this).apply { hint = L.t(a, "النص اللي هيتكتب"); setText(cur?.text ?: ""); minLines = 2 }
+        box.addView(key); box.addView(text)
+        android.app.AlertDialog.Builder(this)
+            .setTitle(if (cur == null) L.t(a, "ضيف اختصار") else cur.key)
+            .setView(box)
+            .setPositiveButton(L.t(a, "حفظ")) { _, _ ->
+                val k = key.text.toString().trim(); val v = text.text.toString()
+                if (!Snippets.validKey(k) || v.isBlank()) { Toast.makeText(a, L.t(a, "الاختصار لازم يكون حرفين أو أكتر من غير مسافات، والنص مش فاضي"), Toast.LENGTH_LONG).show(); return@setPositiveButton }
+                val sn = Snippets.Snippet(k, v)
+                list.removeAll { it.key == k && it !== cur }
+                val at = list.indexOf(cur)
+                if (at >= 0) list[at] = sn else list.add(sn)
+                prefs.edit().putString(Prefs.SNIPPETS, Snippets.encode(list)).apply(); build()
+            }
+            .setNegativeButton(L.t(a, "إلغاء"), null)
+            .show()
     }
 
     private fun header() {
@@ -365,13 +483,35 @@ class SettingsActivity : Activity() {
             add(r); return r
         }
 
-        fun switchRowRaw(title: String, sub: String?, on: Boolean, change: (Boolean) -> Unit) {
+        fun switchRowRaw(title: String, sub: String?, on: Boolean, change: (Boolean) -> Unit): LinearLayout {
             val (r, _) = rowBase(title, sub)
             val sw = Switch(this@SettingsActivity).apply { isChecked = on; setOnCheckedChangeListener { _, c -> change(c) } }
             r.addView(sw)
             r.setOnClickListener { sw.toggle() }
-            add(r)
+            add(r); return r
         }
+
+        /** A plain row (title and a line under it) with nothing to tap. */
+        fun infoRowRaw(title: String, sub: String?): LinearLayout { val (r, _) = rowBase(title, sub); add(r); return r }
+
+        /** A small heading inside a page, splitting it into groups. */
+        fun header(title: String) = add(TextView(this@SettingsActivity).apply {
+            text = title; textSize = 13f; setTextColor(acc); typeface = semi; setPadding(dp(16), dp(16), dp(16), dp(4))
+        }, divider = false)
+
+        /** A text box saved to [key] as you type. */
+        fun textField(hint: String, key: String, multi: Boolean) = add(EditText(this@SettingsActivity).apply {
+            this.hint = hint; setText(prefs.getString(key, "")); setTextColor(fg); setHintTextColor(muted); textSize = 15f
+            textDirection = View.TEXT_DIRECTION_LTR
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS or
+                (if (multi) android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE else 0)
+            background = round(chip, dp(10).toFloat()); setPadding(dp(14), dp(12), dp(14), dp(12))
+            addTextChangedListener(object : android.text.TextWatcher {
+                override fun afterTextChanged(e: android.text.Editable?) { prefs.edit().putString(key, e?.toString() ?: "").apply() }
+                override fun beforeTextChanged(s: CharSequence?, st: Int, c: Int, af: Int) {}
+                override fun onTextChanged(s: CharSequence?, st: Int, b: Int, c: Int) {}
+            })
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { setMargins(dp(14), dp(6), dp(14), dp(10)) }, divider = false)
 
         fun switchRow(title: String, sub: String?, key: String, def: Boolean) =
             switchRowRaw(title, sub, prefs.getBoolean(key, def)) { prefs.edit().putBoolean(key, it).apply() }

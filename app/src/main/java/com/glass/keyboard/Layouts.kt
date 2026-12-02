@@ -60,11 +60,20 @@ object Layouts {
         listOf("ذ" to listOf("-", "ـ"), "ء" to listOf("ئ", "ؤ", "أ", "إ"), "ؤ" to listOf("ء"), "ر" to listOf("*"), "ى" to listOf("ئ", "ي"),
             "ة" to listOf("\"", "ه"), "و" to listOf("ؤ"), "ز" to listOf("ژ"), "ظ" to listOf("/"), "د" to listOf("+"))
     )
-    private val LAT = listOf(
-        listOf("q" to "%", "w" to "^", "e" to "~", "r" to "|", "t" to "[", "y" to "]", "u" to "<", "i" to ">", "o" to "{", "p" to "}"),
-        listOf("a" to "@", "s" to "#", "d" to "&", "f" to "*", "g" to "-", "h" to "+", "j" to "=", "k" to "(", "l" to ")"),
-        listOf("z" to "_", "x" to "$", "c" to "\"", "v" to "'", "b" to ":", "n" to ";", "m" to "/")
+    /** Letter rows of each Latin shape; the small symbols stay in the same places whatever the shape. */
+    val SHAPES = mapOf(
+        "qwerty" to listOf("qwertyuiop", "asdfghjkl", "zxcvbnm"),
+        "azerty" to listOf("azertyuiop", "qsdfghjklm", "wxcvbn'"),
+        "qwertz" to listOf("qwertzuiop", "asdfghjkl", "yxcvbnm")
     )
+    private val HINTS = listOf(
+        listOf("%", "^", "~", "|", "[", "]", "<", ">", "{", "}"),
+        listOf("@", "#", "&", "*", "-", "+", "=", "(", ")", "!"),
+        listOf("_", "$", "\"", "'", ":", ";", "/")
+    )
+    private fun latRows(shape: String) = (SHAPES[shape] ?: SHAPES.getValue("qwerty")).mapIndexed { i, r ->
+        r.mapIndexed { j, c -> c.toString() to HINTS[i][j] }
+    }
     private val ACC = mapOf(
         "en" to mapOf("e" to listOf("é", "è", "ê", "ë"), "a" to listOf("á", "à", "â", "ä"), "o" to listOf("ó", "ô", "ö"),
             "u" to listOf("ú", "ü"), "i" to listOf("í", "ï"), "c" to listOf("ç"), "n" to listOf("ñ")),
@@ -159,7 +168,8 @@ object Layouts {
     }
 
     /** [digits]: "ar" for ١٢٣ on the number row and the number pad, "en" for 123. Either way a long press gives the other script and the fractions. */
-    fun build(lang: String, page: Int, shifted: Boolean, globe: Boolean, enter: Key, field: String = "text", digits: String = "en", second: String = ""): List<Row> {
+    fun build(lang: String, page: Int, shifted: Boolean, globe: Boolean, enter: Key, field: String = "text", digits: String = "en", second: String = "",
+              shape: String = "qwerty"): List<Row> {
         // English merged with a second language: the accents of both on one keyboard
         val merged = lang == "en" && second.isNotEmpty()
         val ar = lang == "ar"
@@ -188,7 +198,7 @@ object Layouts {
                     val a = ACC["en"].orEmpty(); val b = ACC[second].orEmpty()
                     (a.keys + b.keys).associateWith { ((a[it] ?: emptyList()) + (b[it] ?: emptyList())).distinct() }
                 } else ACC[lang] ?: emptyMap()
-                LAT.forEachIndexed { i, r ->
+                latRows(shape).forEachIndexed { i, r ->
                     val keys = r.map { (m, h) ->
                         val out = if (shifted) m.uppercase() else m
                         val a = listOf(h) + (acc[m] ?: emptyList()).map { if (shifted) it.uppercase() else it }

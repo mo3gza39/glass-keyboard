@@ -25,6 +25,20 @@ object Prefs {
     const val TR_ONLINE = "tr_online"  // translate with Google online (falls back to the on-device model)
     const val SECOND = "second_lang"   // "" | es | de | fr: the keyboard is Arabic, and switching gives English merged with this language
     const val OTP = "otp_read"         // show verification codes from incoming SMS in the suggestion strip (off by default)
+    const val LEARN = "learn"          // learn new words, numbers and emoji habits while typing (on by default)
+    const val CLIP_KEEP = "clip_keep"  // hours an unpinned clipboard item is kept: 1, 24, 168 (a week, default), 0 = until deleted
+    const val MY_EMAILS = "my_emails"  // your own addresses, offered first in email fields
+    const val SNIPPETS = "snippets"    // text shortcuts: ";sig" → your signature (see Snippets)
+    const val COMMANDS = "commands"    // quick commands /ar /en /fix typed at the end of a sentence
+    const val INLINE_AUTOFILL = "inline_autofill"  // passwords / cards / addresses from the autofill service in the strip (Android 11+)
+
+    /** Shape of the Latin letters for [lang]: qwerty | azerty | qwertz. */
+    fun layoutKey(lang: String) = "layout_$lang"
+    fun layout(p: SharedPreferences, lang: String): String =
+        (p.getString(layoutKey(lang), "qwerty") ?: "qwerty").takeIf { it in listOf("qwerty", "azerty", "qwertz") } ?: "qwerty"
+
+    /** Auto-correct for one language (the general switch has to be on too). */
+    fun autocorrectKey(lang: String) = "autocorrect_$lang"
 
     val ALL_LANGS = listOf("ar", "en", "fr", "es", "de")
     val LANG_NAMES = mapOf("ar" to "العربية", "en" to "English", "fr" to "Français", "es" to "Español", "de" to "Deutsch")

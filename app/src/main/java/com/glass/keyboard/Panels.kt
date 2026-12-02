@@ -423,10 +423,11 @@ class MorePanel(ctx: Context, private val t: KbTheme, barIds: List<String>, priv
     }
 }
 
-/** Translation strip shown under the toolbar while translate mode is on. */
+/** Translation strip shown above the toolbar while translate mode is on. */
 @SuppressLint("ViewConstructor")
-class TranslateBar(ctx: Context, val t: KbTheme, onTarget: () -> Unit, onSend: () -> Unit) : LinearLayout(ctx) {
-    val langs: TextView; val status: TextView; val src: TextView; val dst: TextView
+class TranslateBar(ctx: Context, val t: KbTheme, onTarget: () -> Unit, onSend: () -> Unit,
+                   onSrcTap: (Int) -> Unit, onClear: () -> Unit) : LinearLayout(ctx) {
+    val langs: TextView; val status: TextView; val src: CaretText; val dst: TextView
     init {
         orientation = VERTICAL; layoutDirection = L.dir(context)
         background = roundBg(t.bar, 0f)
@@ -436,15 +437,26 @@ class TranslateBar(ctx: Context, val t: KbTheme, onTarget: () -> Unit, onSend: (
         top.addView(langs)
         status = TextView(ctx).apply { textSize = 11f; setTextColor(t.hint); setPadding(pad, 0, pad, 0) }
         top.addView(status, LayoutParams(0, WRAP, 1f))
+        // wipes what you typed in the box
+        top.addView(TextView(ctx).apply {
+            text = "✕"; textSize = 14f; setTextColor(t.hint); gravity = Gravity.CENTER
+            setPadding(pad * 3 / 2, pad / 3, pad * 3 / 2, pad / 3); setOnClickListener { onClear() }
+        })
         addView(top)
         val boxes = LinearLayout(ctx).apply { orientation = HORIZONTAL; setPadding(0, pad / 2, 0, 0) }
-        fun box() = TextView(ctx).apply {
+        fun TextView.boxStyle() = apply {
             textSize = 15f; setTextColor(t.fg); minHeight = ctx.dp(38f).toInt(); maxLines = 3; gravity = Gravity.CENTER_VERTICAL
             background = roundBg(t.key, ctx.dp(8f), t.line, if (t.glass) 2 else 0); setPadding(pad, pad / 2, pad, pad / 2)
             textDirection = TEXT_DIRECTION_FIRST_STRONG
         }
-        src = box().apply { hint = L.t(context, "اكتب هنا…"); setHintTextColor(t.hint) }
-        dst = box()
+        src = CaretText(ctx, t.acc).apply { boxStyle(); hint = L.t(context, "اكتب هنا…"); setHintTextColor(t.hint) }
+        // a tap puts the cursor where you touched, to fix a letter or a word in the middle
+        src.setOnTouchListener { v, e ->
+            if (e.action == android.view.MotionEvent.ACTION_UP && src.text.isNotEmpty()) onSrcTap(src.getOffsetForPosition(e.x, e.y))
+            if (e.action == android.view.MotionEvent.ACTION_UP) v.performClick()
+            true
+        }
+        dst = TextView(ctx).apply { boxStyle() }
         boxes.addView(src, LayoutParams(0, WRAP, 1f).apply { marginEnd = pad / 2 })
         boxes.addView(dst, LayoutParams(0, WRAP, 1f).apply { marginEnd = pad / 2 })
         boxes.addView(TextView(ctx).apply {
@@ -452,6 +464,29 @@ class TranslateBar(ctx: Context, val t: KbTheme, onTarget: () -> Unit, onSend: (
             background = roundBg(t.acc, ctx.dp(8f)); setOnClickListener { onSend() }
         }, LayoutParams(ctx.dp(46f).toInt(), MATCH))
         addView(boxes)
+    }
+}
+
+/** A text box with a blinking cursor drawn at [caret]: the keyboard's own field, which no system cursor reaches. */
+@SuppressLint("ViewConstructor", "AppCompatCustomView")
+class CaretText(ctx: Context, private val color: Int) : TextView(ctx) {
+    var caret = 0
+        set(v) { field = v; shown = true; invalidate(); post { runCatching { bringPointIntoView(field.coerceIn(0, text.length)) } } }
+    private var shown = true
+    private val paint = android.graphics.Paint().apply { this.color = this@CaretText.color; strokeWidth = ctx.dp(2f) }
+    private val blink = object : Runnable { override fun run() { shown = !shown; invalidate(); postDelayed(this, 530) } }
+    override fun onAttachedToWindow() { super.onAttachedToWindow(); postDelayed(blink, 530) }
+    override fun onDetachedFromWindow() { removeCallbacks(blink); super.onDetachedFromWindow() }
+    override fun onDraw(c: android.graphics.Canvas) {
+        super.onDraw(c)
+        val l = layout ?: return
+        if (!shown) return
+        val at = caret.coerceIn(0, text.length)
+        val line = l.getLineForOffset(at)
+        val x = l.getPrimaryHorizontal(at) + totalPaddingLeft
+        val top = l.getLineTop(line) + totalPaddingTop
+        val bottom = l.getLineBottom(line) + totalPaddingTop
+        c.drawLine(x, top.toFloat(), x, bottom.toFloat(), paint)
     }
 }
 

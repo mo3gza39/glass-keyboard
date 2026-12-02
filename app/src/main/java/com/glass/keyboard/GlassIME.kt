@@ -36,6 +36,8 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
     private lateinit var bar: BarView
     private lateinit var trHolder: FrameLayout
     private lateinit var emojiRow: EmojiRowView
+    /** The autofill service's suggestions (saved passwords, cards, addresses), shown only while it has some. */
+    private lateinit var autofillRow: android.widget.HorizontalScrollView
     private lateinit var content: FrameLayout
     private lateinit var kv: KeyboardView
     private var trBar: TranslateBar? = null
@@ -50,7 +52,11 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
     private var autoIncognito = false
     private var mode = "keys"
     private var trOn = false
-    private val trBuf = StringBuilder()
+    /** What you type in the translation box, with its own cursor. */
+    private val trEd = TextEdit()
+    private var snippets: List<Snippets.Snippet> = emptyList()
+    /** Shortcut / command suggestions on the strip right now: what is shown → what it writes. */
+    private var shortcutSugg: Map<String, String> = emptyMap()
     private var trTo = "en"
     private var trSeq = 0
     private val dicts = HashMap<String, Dictionary>()
@@ -175,10 +181,13 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
         bar = BarView(this, this)
         trHolder = FrameLayout(this)
         emojiRow = EmojiRowView(this) { e -> onRowEmoji(e) }.apply { visibility = View.GONE }
+        autofillRow = Autofill.row(this)
         content = FrameLayout(this).apply { clipChildren = false; clipToPadding = false }
         kv = KeyboardView(this, this)
-        column.addView(bar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        // the translation box sits above the toolbar, so the suggestions stay right on top of the letters
         column.addView(trHolder, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        column.addView(bar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        column.addView(autofillRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         column.addView(emojiRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         column.addView(content, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         r.addView(bgImage, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
@@ -302,7 +311,7 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
             "qs" -> content.addView(QuickSettingsPanel(this, theme, {
                 applyTheme(); rebuildLayout(); showMode("qs"); sounds.play('k')
             }, { openSettings() }), lp)
-            "gif" -> content.addView(GifPanel(this, theme, BuildConfig.GIPHY_KEY, if (learning()) currentWord().ifEmpty { previousWord() } else null,
+            "gif" -> content.addView(GifPanel(this, theme, BuildConfig.GIPHY_KEY, if (!privateMode()) currentWord().ifEmpty { previousWord() } else null,
                 { sendGif(it) }, { showMode("keys") }), lp)
             "size" -> content.addView(SizePanel(this, theme, prefs, { bar.requestLayout() }, { showMode("keys") }), lp)
             "more" -> content.addView(MorePanel(this, theme, Tools.bar(prefs), { runTool(it, fromPanel = true) }, { ids ->
@@ -355,6 +364,7 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
         if (root == null) return
         langs = Prefs.enabledLangs(prefs)
         if (lang !in langs) lang = langs.first()
+        snippets = Snippets.parse(prefs.getString(Prefs.SNIPPETS, null))
         val cls = info.inputType and InputType.TYPE_MASK_CLASS
         val variation = info.inputType and InputType.TYPE_MASK_VARIATION
         val password = isPasswordType(info.inputType)
@@ -378,7 +388,7 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
             action == EditorInfo.IME_ACTION_SEND || action == EditorInfo.IME_ACTION_GO -> R.drawable.ic_send
             else -> R.drawable.ic_enter
         }
-        if (!restarting) { trOn = false; trBuf.clear(); trHolder.removeAllViews(); trBar = null }
+        if (!restarting) { trOn = false; trEd.clear(); trHolder.removeAllViews(); trBar = null }
         lastCorrection = null; lastAutoSpace = false
         syncClipboard()
         refreshClipOffer()
@@ -396,7 +406,20 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
         root?.let { r -> r.requestApplyInsets(); r.rootWindowInsets?.let { applyNavInset(it) } }
     }
 
+    // ---------------------------------------------------------------- autofill (Android 11+)
+    @androidx.annotation.RequiresApi(30)
+    override fun onCreateInlineSuggestionsRequest(uiExtras: android.os.Bundle): android.view.inputmethod.InlineSuggestionsRequest? =
+        if (!prefs.getBoolean(Prefs.INLINE_AUTOFILL, true) || root == null) null else Autofill.request(this, theme)
+
+    @androidx.annotation.RequiresApi(30)
+    override fun onInlineSuggestionsResponse(response: android.view.inputmethod.InlineSuggestionsResponse): Boolean {
+        if (root == null) return false
+        Autofill.show(this, autofillRow, response.inlineSuggestions)
+        return true
+    }
+
     override fun onFinishInputView(finishingInput: Boolean) {
+        if (root != null) Autofill.clear(autofillRow)
         runCatching { learnToken() }   // a number typed last, with no space or enter after it
         super.onFinishInputView(finishingInput)
         dicts.values.forEach { it.save() }
@@ -450,10 +473,13 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
         }
     }
 
-    private fun learning() = !(incognito || autoIncognito)
+    /** Incognito (by hand, or a private field): nothing learned, nothing sent anywhere. */
+    private fun privateMode() = incognito || autoIncognito
+    /** Words, numbers and emoji habits are learned unless private, or learning is switched off in the privacy settings. */
+    private fun learning() = !privateMode() && prefs.getBoolean(Prefs.LEARN, true)
 
     private fun textBefore(n: Int): String =
-        if (trOn) trBuf.toString().takeLast(n) else ctxCache?.takeLast(n) ?: currentInputConnection?.getTextBeforeCursor(n, 0)?.toString() ?: ""
+        if (trOn) trEd.before().takeLast(n) else ctxCache?.takeLast(n) ?: currentInputConnection?.getTextBeforeCursor(n, 0)?.toString() ?: ""
 
     private fun isWordChar(c: Char) = c.isLetter() || c == '\'' || c == '’' || c in 'ً'..'ْ' || c in '\u0653'..'\u0655' || c == '\u0670'
 
@@ -495,18 +521,17 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
     }
 
     private fun commit(s: String) {
-        if (trOn) { trBuf.append(s); refreshTr() } else currentInputConnection?.commitText(s, 1)
+        if (trOn) { trEd.insert(s); refreshTr() } else currentInputConnection?.commitText(s, 1)
     }
 
     private fun replaceBefore(len: Int, s: String) {
-        if (trOn) { trBuf.setLength(maxOf(0, trBuf.length - len)); trBuf.append(s); refreshTr(); return }
+        if (trOn) { trEd.replaceBefore(len, s); refreshTr(); return }
         currentInputConnection?.let { it.beginBatchEdit(); it.deleteSurroundingText(len, 0); it.commitText(s, 1); it.endBatchEdit() }
     }
 
     private fun deleteBack() {
         if (trOn) {
-            if (trBuf.isNotEmpty()) { val cp = trBuf.codePointBefore(trBuf.length); trBuf.setLength(trBuf.length - Character.charCount(cp)) }
-            refreshTr(); return
+            trEd.deleteChar(); refreshTr(); return
         }
         val ic = currentInputConnection ?: return
         if (!ic.getSelectedText(0).isNullOrEmpty()) ic.commitText("", 1) else sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL)
@@ -514,7 +539,7 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
 
     private fun rebuildLayout() {
         if (root == null) return
-        kv.rows = Layouts.build(layoutLang, page, shift > 0 && isLatin, !prefs.getBoolean(Prefs.SWIPE, true), enterKey, field, prefs.getString(Prefs.DIGITS, "ar") ?: "ar", Prefs.second(prefs))
+        kv.rows = Layouts.build(layoutLang, page, shift > 0 && isLatin, !prefs.getBoolean(Prefs.SWIPE, true), enterKey, field, prefs.getString(Prefs.DIGITS, "ar") ?: "ar", Prefs.second(prefs), Prefs.layout(prefs, layoutLang))
         kv.shiftState = if (isLatin) shift else 0
         kv.mirrorBack = !isLatin
         bar.rtlText = !isLatin
@@ -522,7 +547,7 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
 
     private fun updateShiftAuto() {
         if (!isLatin || page != 0 || shift == 2 || root == null) return
-        val want = if (trOn) trBuf.isEmpty() || trBuf.trimEnd().lastOrNull()?.let { it in ".!?" } == true && trBuf.endsWith(" ")
+        val want = if (trOn) trEd.before().let { b -> b.isEmpty() || b.trimEnd().lastOrNull()?.let { it in ".!?" } == true && b.endsWith(" ") }
         else (currentInputConnection?.getCursorCapsMode(currentInputEditorInfo?.inputType ?: 0) ?: 0) != 0
         val ns = if (want) 1 else 0
         if (ns != shift) { shift = ns; rebuildLayout() }
@@ -549,15 +574,33 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
         bar.clipOffer = if (clipOffer != null && !trOn && mode == "keys" && currentWord().isEmpty() && lastDeleted == null) clipOffer else null
         if (!bar.showSuggestions) return
         if (field == "email" && !trOn) {
-            // username typed, no @ yet → offer the common mail domains
+            // your addresses first (saved in the settings, then typed before), then the mail domains
             val tail = textBefore(64).takeLastWhile { !it.isWhitespace() }
-            bar.suggestions = if (tail.isNotEmpty() && '@' !in tail) listOf("@yahoo.com", "@gmail.com", "@hotmail.com") else listOf("", "", "")
+            val own = EmailSuggest.saved(prefs.getString(Prefs.MY_EMAILS, "")) + (if (privateMode()) emptyList() else tokens.emails(tail, 3))
+            val l = EmailSuggest.build(tail, own)
+            tokenSugg = l.filter { !it.startsWith("@") }.toSet()
+            bar.suggestions = EmailSuggest.slots(l)
             return
         }
         // Fields marked "no suggestions" (browser/search bars) still get word suggestions; only auto-correct is off there.
         if (password() && !trOn) { bar.suggestions = listOf("", "", ""); return }
+        shortcutSugg = emptyMap()
+        if (!trOn && field == "text") {
+            // a shortcut being typed (";si" → your signature) or a quick command ("/e" → /en)
+            val raw = textBefore(64).takeLastWhile { !it.isWhitespace() }
+            val sm = Snippets.matching(snippets, raw).take(3).associate { "${it.key} → ${it.text.preview(18)}" to it.key }
+            val cm = if (raw.startsWith("/") && prefs.getBoolean(Prefs.COMMANDS, true))
+                (listOf("/fix") + Prefs.ALL_LANGS.map { "/$it" }).filter { it.startsWith(raw.lowercase()) && it != raw.lowercase() }.take(3).associateWith { it }
+            else emptyMap()
+            val all = (sm + cm).entries.take(3).toList()
+            if (all.isNotEmpty()) {
+                shortcutSugg = all.associate { it.key to it.value }
+                bar.suggestions = EmailSuggest.slots(all.map { it.key })
+                return
+            }
+        }
         // Something with digits or symbols in it (a number, a code, an email…): offer what was typed like it before.
-        val tok = if (trOn || !learning()) "" else currentToken()
+        val tok = if (trOn || privateMode()) "" else currentToken()
         if (tok.isNotEmpty() && !TokenStore.isPlainWord(tok)) {
             val m = tokens.matches(tok, 3)
             if (m.isNotEmpty()) {
@@ -636,6 +679,13 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
         val verbatim = word.length > 2 && word.startsWith("\"") && word.endsWith("\"")
         val w = if (verbatim) word.substring(1, word.length - 1) else word
         if (w in tokenSugg) { acceptToken(w); return }
+        shortcutSugg[word]?.let { k ->
+            // the trigger or command is completed, then run as if space was pressed
+            val raw = textBefore(64).takeLastWhile { !it.isWhitespace() }
+            replaceBefore(raw.length, k)
+            if (!runShortcut()) commit(" ")
+            updateShiftAuto(); updateSuggestions(); return
+        }
         val isEmoji = Character.isSurrogate(w[0]) || Character.getType(w.codePointAt(0)) == Character.OTHER_SYMBOL.toInt()
         if (isEmoji) {
             // no space typed yet: the emoji takes the word's place; after a space the word stays and the emoji follows it
@@ -644,7 +694,13 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
             else commit(w)
             pushRecent(w); updateShiftAuto(); updateSuggestions(); return
         }
-        if (field == "email" && w.startsWith("@")) { commit(w); updateSuggestions(); return }
+        if (field == "email" && w.startsWith("@")) {
+            // the domain replaces whatever was typed after the @ ("ali@gm" → "ali@gmail.com")
+            val tail = textBefore(64).takeLastWhile { !it.isWhitespace() }
+            val at = tail.lastIndexOf('@')
+            if (at >= 0) replaceBefore(tail.length - at, w) else commit(w)
+            updateSuggestions(); return
+        }
         val cur = currentWord(); val prev = previousWord(); val prev2 = previousWord2()
         if (restoreAround) {
             // on an earlier corrected word: replace all of it (letters after the cursor too), no extra space
@@ -677,7 +733,7 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
         // number and web fields: no trailing space after a number or address
         val space = field == "text" && !isNumberField()
         replaceBefore(cur.length, if (space) "$t " else t)
-        tokens.learn(t)
+        if (learning()) tokens.learn(t)
         taps.clear(); lastDeleted = null; lastCorrection = null; lastAutoSpace = space
         updateShiftAuto(); updateSuggestions()
     }
@@ -700,7 +756,7 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
     }
 
     /** A missing space inside [w] ("howare" -> "how are"), when the keyboard is allowed to correct here. */
-    private fun autoCorrectOn() = !(page != 0 || noCorrect || !prefs.getBoolean(Prefs.AUTOCORRECT, true))
+    private fun autoCorrectOn() = !(page != 0 || noCorrect || !prefs.getBoolean(Prefs.AUTOCORRECT, true) || !prefs.getBoolean(Prefs.autocorrectKey(lang), true))
 
     /**
      * The second language merged with English (settings: Eng/Español, Eng/Deutsch, Eng/Français), while typing English: its words
@@ -787,7 +843,7 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
                 }
                 if (shift == 1 && isLatin) { shift = 0; rebuildLayout() }
             }
-            KT.SPACE -> {
+            KT.SPACE -> if (!runShortcut()) {
                 learnToken()
                 val now = SystemClock.uptimeMillis()
                 val before = textBefore(2)
@@ -817,6 +873,53 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
         updateSuggestions()
     }
 
+    /**
+     * Space after a shortcut trigger writes its text; after a quick command (/en /ar /fix …) runs it on the line before it.
+     * Returns true when it handled the space.
+     */
+    private fun runShortcut(): Boolean {
+        if (password()) return false
+        val tok = textBefore(64).takeLastWhile { !it.isWhitespace() }
+        if (tok.length < 2) return false
+        Snippets.find(snippets, tok)?.let {
+            replaceBefore(tok.length, it.text + " ")
+            taps.clear(); lastCorrection = null; lastAutoSpace = true
+            return true
+        }
+        if (trOn || field != "text" || !prefs.getBoolean(Prefs.COMMANDS, true)) return false
+        val cmd = QuickCommands.parse(tok) ?: return false
+        val before = textBefore(4000).dropLast(tok.length)
+        val target = QuickCommands.target(before)
+        if (target.isBlank()) return false
+        // what gets replaced: the line, its trailing spaces and the command
+        val seg = before.substringAfterLast('\n') + tok
+        val latin = if (lang == "ar") langs.firstOrNull { it != "ar" } ?: "en" else lang
+        val src = if (QuickCommands.hasArabic(target)) "ar" else latin
+        taps.clear(); lastCorrection = null
+        when (cmd) {
+            is QuickCommands.Cmd.Fix -> {
+                val d = dict(src)
+                val fixed = QuickCommands.fixWords(target, ::isWordChar) { w, p -> if ('ـ' in w || d.knows(w)) null else d.correction(w, p) }
+                replaceBefore(seg.length, "$fixed ")
+            }
+            is QuickCommands.Cmd.To -> {
+                if (cmd.lang == src) { replaceBefore(seg.length, "$target "); return true }
+                Toast.makeText(this, L.t(this, "بيترجم…"), Toast.LENGTH_SHORT).show()
+                // the space waits for the translation; if the text changed meanwhile, nothing is touched
+                Translate.translate(src, cmd.lang, target, prefs.getBoolean(Prefs.TR_ONLINE, true) && !privateMode()) { res, needsModel ->
+                    val now = currentInputConnection?.getTextBeforeCursor(seg.length, 0)?.toString()
+                    if (res.isNullOrBlank() || now != seg) {
+                        if (res.isNullOrBlank()) Toast.makeText(this, L.t(this, if (needsModel) "محتاج نت أول مرة علشان ينزّل اللغة" else "الترجمة مش شغالة دلوقتي"), Toast.LENGTH_SHORT).show()
+                        return@translate
+                    }
+                    replaceBefore(seg.length, "$res ")
+                    updateShiftAuto(); updateSuggestions()
+                }
+            }
+        }
+        return true
+    }
+
     private fun isNumberField(): Boolean {
         val cls = (currentInputEditorInfo?.inputType ?: 0) and InputType.TYPE_MASK_CLASS
         return cls == InputType.TYPE_CLASS_NUMBER || cls == InputType.TYPE_CLASS_PHONE
@@ -842,7 +945,7 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
     private fun deleteWordBack() {
         val t = textBefore(64)
         val n = tailWords(t, 1).coerceAtLeast(1)
-        if (trOn) { trBuf.setLength(maxOf(0, trBuf.length - n)); refreshTr() } else currentInputConnection?.deleteSurroundingText(n, 0)
+        if (trOn) { trEd.deleteBefore(n); refreshTr() } else currentInputConnection?.deleteSurroundingText(n, 0)
     }
 
     private var selAnchor = -1
@@ -862,7 +965,7 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
 
     override fun onBackSelect(words: Int) {
         sounds.play('d')
-        if (trOn) { selText = trBuf.toString(); selAnchor = words; return }
+        if (trOn) { selText = trEd.before(); selAnchor = words; return }
         val ic = currentInputConnection ?: return
         if (selAnchor < 0) { selAnchor = liveCursor(ic); selText = ic.getTextBeforeCursor(3000, 0)?.toString() ?: "" }
         val len = tailWords(selText, words)
@@ -872,7 +975,7 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
 
     override fun onBackSelectDone(cancel: Boolean) {
         if (trOn) {
-            if (!cancel && selAnchor > 0) { val n = tailWords(trBuf.toString(), selAnchor); lastDeleted = trBuf.takeLast(n).toString(); trBuf.setLength(trBuf.length - n); refreshTr() }
+            if (!cancel && selAnchor > 0) { val b = trEd.before(); val n = tailWords(b, selAnchor); lastDeleted = b.takeLast(n); trEd.deleteBefore(n); refreshTr() }
             selAnchor = -1; return
         }
         val ic = currentInputConnection
@@ -888,7 +991,8 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
     override fun onSpaceSwipe(dir: Int) = switchLang(dir)
 
     override fun onCursorMove(dir: Int) {
-        if (trOn) return
+        // in the translation box: right-to-left text goes forward to the left on screen
+        if (trOn) { trEd.moveBy(if (isLatin) dir else -dir); refreshTrCaret(); return }
         lastCorrection = null
         sendDownUpKeyEvents(if (dir < 0) KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_RIGHT)
     }
@@ -973,7 +1077,7 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
             "gif" -> showMode(if (mode == "gif") "keys" else "gif")
             "size" -> showMode(if (mode == "size") "keys" else "size")
             "translate" -> {
-                trOn = !trOn; trBuf.clear()
+                trOn = !trOn; trEd.clear()
                 if (trOn) { if (trTo == lang) trTo = langs.firstOrNull { it != lang } ?: "en"; buildTrBar(); refreshTr() }
                 else { trHolder.removeAllViews(); trBar = null }
                 if (mode != "keys") showMode("keys")
@@ -994,8 +1098,8 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
             "paste" -> { ic?.performContextMenuAction(android.R.id.paste); if (fromPanel) showMode("keys") }
             // "back a character" / "start of the line" follow the writing direction: right to left in Arabic, so the same tool
             // presses the key on the other side (and its arrow is drawn the other way round)
-            "home" -> key(if (isLatin) KeyEvent.KEYCODE_MOVE_HOME else KeyEvent.KEYCODE_MOVE_END)
-            "end" -> key(if (isLatin) KeyEvent.KEYCODE_MOVE_END else KeyEvent.KEYCODE_MOVE_HOME)
+            "home" -> if (trOn) { trEd.setCursor(0); refreshTrCaret() } else key(if (isLatin) KeyEvent.KEYCODE_MOVE_HOME else KeyEvent.KEYCODE_MOVE_END)
+            "end" -> if (trOn) { trEd.setCursor(trEd.length); refreshTrCaret() } else key(if (isLatin) KeyEvent.KEYCODE_MOVE_END else KeyEvent.KEYCODE_MOVE_HOME)
             "left" -> moveCursorBy(-1)    // "حرف لورا": one character towards the start of the text
             "right" -> moveCursorBy(1)    // "حرف لقدام": one character towards the end
             "undo" -> key(KeyEvent.KEYCODE_Z, ctrl)
@@ -1018,6 +1122,7 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
      * position, not with the arrow keys, which move to the left or right on screen and so go the wrong way in Arabic.
      */
     private fun moveCursorBy(n: Int) {
+        if (trOn) { trEd.moveBy(n); refreshTrCaret(); return }
         val ic = currentInputConnection ?: return
         lastCorrection = null
         val at = liveCursor(ic)
@@ -1064,22 +1169,32 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
             trTo = opts[(opts.indexOf(trTo) + 1) % opts.size]
             prefs.edit().putString(Prefs.TR_TO, trTo).apply()
             buildTrBar(); refreshTr()
-        }, { sendTranslation() })
+        }, { sendTranslation() }, { at -> trEd.setCursor(at); refreshTrCaret() }, { trEd.clear(); refreshTr(); updateShiftAuto() })
         trBar!!.langs.text = "${Prefs.LANG_AR_NAMES[lang]}  ←  ${Prefs.LANG_AR_NAMES[trTo]} ▾"
         trHolder.addView(trBar)
     }
 
+    private var trLast = ""
+
+    /** The cursor moved inside the translation box: redraw it and refresh the suggestions for the word under it. */
+    private fun refreshTrCaret() {
+        trBar?.src?.caret = trEd.cursor
+        taps.clear(); updateShiftAuto(); updateSuggestions()
+    }
+
     private fun refreshTr() {
         val b = trBar ?: return
-        b.src.text = trBuf
-        val text = trBuf.toString().trim()
+        b.src.text = trEd.toString(); b.src.caret = trEd.cursor
+        val text = trEd.toString().trim()
+        if (text == trLast && b.dst.text.isNotEmpty()) return   // only the cursor moved: nothing new to translate
+        trLast = text
         val seq = ++trSeq
         if (text.isEmpty()) { b.dst.text = ""; b.status.text = ""; return }
         b.status.text = L.t(this, "بيترجم…")
         main.postDelayed({
             if (seq != trSeq) return@postDelayed
             // online only when learning is allowed: incognito never sends what you type anywhere
-            val online = prefs.getBoolean(Prefs.TR_ONLINE, true) && learning()
+            val online = prefs.getBoolean(Prefs.TR_ONLINE, true) && !privateMode()
             Translate.translate(lang, trTo, text, online) { res, needsModel ->
                 if (seq != trSeq) return@translate
                 b.dst.text = res ?: ""
@@ -1096,7 +1211,7 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
         val out = trBar?.dst?.text?.toString().orEmpty()
         if (out.isEmpty()) return
         currentInputConnection?.commitText(out, 1)
-        trBuf.clear(); refreshTr()
+        trEd.clear(); refreshTr()
         updateShiftAuto(); updateSuggestions()
     }
 

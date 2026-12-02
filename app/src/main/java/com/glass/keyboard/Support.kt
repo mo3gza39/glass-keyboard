@@ -60,7 +60,9 @@ class ClipStore(ctx: Context) {
     class Clip(val text: String, val time: Long, var pinned: Boolean)
     private val file = File(ctx.filesDir, "clips.json")
     val items = ArrayList<Clip>()
-    private val week = 7L * 24 * 3600 * 1000
+    private val prefs = Prefs.of(ctx)
+    /** Declared before init: the first purge() already compares against it. */
+    private var seenEpoch = epoch
 
     init {
         var tooBig = false
@@ -75,19 +77,27 @@ class ClipStore(ctx: Context) {
         purge()
     }
 
+    /** Drops unpinned items older than the time chosen in the settings (a week unless changed; 0 keeps them). */
     fun purge() {
+        checkWiped()
+        val hours = prefs.getInt(Prefs.CLIP_KEEP, 168)
+        if (hours <= 0) return
         val now = System.currentTimeMillis()
-        if (items.removeAll { !it.pinned && now - it.time > week }) save()
+        if (items.removeAll { !it.pinned && now - it.time > hours * 3600_000L }) save()
     }
+
+    /** Removes everything, pinned items too. */
+    fun clearAll() { if (items.isNotEmpty()) { items.clear(); save() } }
 
     /** [time]: when it was copied (the system's clip time when known). */
     fun add(text: String, time: Long = System.currentTimeMillis()) {
+        checkWiped()
         if (text.isBlank() || text.length > MAX_CHARS) return
         val old = items.firstOrNull { it.text == text }
         items.remove(old)
         items.add(0, Clip(text, time, old?.pinned ?: false))
         while (items.count { !it.pinned } > 60) items.remove(items.last { !it.pinned })
-        save()
+        save(); purge()
     }
 
     fun remove(c: Clip) { items.remove(c); save() }
@@ -100,7 +110,7 @@ class ClipStore(ctx: Context) {
     }
     fun togglePin(c: Clip) { c.pinned = !c.pinned; save() }
 
-    fun sorted(): List<Clip> = items.filter { it.pinned } + items.filter { !it.pinned }
+    fun sorted(): List<Clip> { checkWiped(); return items.filter { it.pinned } + items.filter { !it.pinned } }
 
     /** The list is copied here (cheap: the texts are shared); the JSON is built and written in the background. */
     private fun save() {
@@ -121,12 +131,24 @@ class ClipStore(ctx: Context) {
         const val MAX_CHARS = 50_000
         /** Writes happen one after the other on this thread, never on the keyboard's main thread. */
         private val writer = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "clip-save").apply { isDaemon = true } }
+        /** Bumped by [wipeAll]: a store already open in the keyboard drops its items the next time it is used. */
+        @Volatile private var epoch = 0
+
+        /** Deletes the whole history, pinned items too (from the privacy settings). */
+        fun wipeAll(ctx: Context) {
+            epoch++
+            writer.execute { runCatching { File(ctx.filesDir, "clips.json").delete() } }
+        }
     }
+
+    /** The history was wiped from the settings since this store was opened: forget what it holds. */
+    private fun checkWiped() { if (seenEpoch != epoch) { seenEpoch = epoch; items.clear() } }
 
     fun ageLabel(ctx: Context, c: Clip): String {
         if (c.pinned) return L.t(ctx, "مثبّت")
         val m = (System.currentTimeMillis() - c.time) / 60000
-        val left = 7 - (m / 1440)
+        val keep = Prefs.of(ctx).getInt(Prefs.CLIP_KEEP, 168)
+        val left = if (keep >= 48) keep / 24 - (m / 1440) else 99
         return when {
             m < 1 -> L.t(ctx, "دلوقتي")
             m < 60 -> L.f(ctx, "من {0} دقيقة", m)
