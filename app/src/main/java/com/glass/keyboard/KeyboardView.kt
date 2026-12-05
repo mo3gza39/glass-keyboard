@@ -53,8 +53,13 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
     private var keysBmp: android.graphics.Bitmap? = null
     private var keysDirty = true
 
+    /**
+     * One-handed mode: the width the rows take their height from (the whole screen), so the narrower keyboard keeps the
+     * height you chose instead of shrinking with its width. 0 = its own width.
+     */
+    var heightWidth = 0; set(x) { if (x != field) { field = x; keysDirty = true; requestLayout() } }
     private val u get() = width / Layouts.U_W
-    private val v get() = vScale(context, width)
+    private val v get() = vScale(context, if (heightWidth > 0) heightWidth else width)
     private val rect = RectF()
     private val keyPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
@@ -88,7 +93,7 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
 
     override fun onMeasure(wSpec: Int, hSpec: Int) {
         val w = MeasureSpec.getSize(wSpec)
-        setMeasuredDimension(w, (vScale(context, w) * Layouts.TOTAL_H).toInt())
+        setMeasuredDimension(w, (vScale(context, if (heightWidth > 0) heightWidth else w) * Layouts.TOTAL_H).toInt())
     }
 
     override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) = layoutKeys()

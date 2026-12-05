@@ -8,6 +8,8 @@ import android.os.Build
 import android.os.SystemClock
 import android.view.KeyEvent
 import android.view.inputmethod.InputMethodManager
+import android.widget.ImageView
+import android.widget.LinearLayout
 import android.widget.Toast
 
 /* The toolbar and ⋯ panel actions, opening the settings, and sending a GIF into the app. */
@@ -61,6 +63,13 @@ internal fun GlassIME.runTool(id: String, fromPanel: Boolean) {
             val name = mapOf("auto" to R.string.follow_device, "light" to R.string.light, "dark" to R.string.dark, "glass" to R.string.glass)[next]
             Toast.makeText(this, name?.let { getString(it) } ?: "Liquid", Toast.LENGTH_SHORT).show()
         }
+        "one_hand" -> {
+            // off → the side of the hand you used last (right by default) → off
+            val cur = prefs.getString(Prefs.ONE_HAND, "off") ?: "off"
+            val next = if (cur == "off") prefs.getString("one_hand_side", "right") ?: "right" else "off"
+            setOneHand(next)
+            if (mode != Mode.KEYS) showMode(Mode.KEYS)
+        }
         "app_settings" -> openSettings()
         "hide" -> requestHideSelf(0)
     }
@@ -96,4 +105,46 @@ internal fun GlassIME.commitGif(f: java.io.File, item: GifItem): Boolean {
         val content = android.view.inputmethod.InputContentInfo(uri, android.content.ClipDescription("gif", arrayOf("image/gif")), android.net.Uri.parse(item.page))
         ic.commitContent(content, android.view.inputmethod.InputConnection.INPUT_CONTENT_GRANT_READ_URI_PERMISSION, null)
     }.getOrDefault(false)
+}
+
+/** One-handed mode: "left", "right" or "off". The side is kept for the next time it is turned on. */
+internal fun GlassIME.setOneHand(side: String) {
+    prefs.edit().putString(Prefs.ONE_HAND, side).apply { if (side != "off") putString("one_hand_side", side) }.apply()
+    applyOneHand()
+    refreshToolbar()
+}
+
+/**
+ * Lays out the letters for one-handed mode: 82% of the width on the chosen side, and a narrow strip on the other side
+ * with two buttons (move to the other side, back to full width). Off: the letters fill the width as before.
+ */
+internal fun GlassIME.applyOneHand() {
+    if (root == null) return
+    val side = prefs.getString(Prefs.ONE_HAND, "off") ?: "off"
+    kvHolder.removeAllViews()
+    (kv.parent as? android.view.ViewGroup)?.removeView(kv)
+    val w = resources.displayMetrics.widthPixels
+    // only on a phone held upright: on a wide screen (landscape, tablet) the keys would be far too wide to need it
+    if (side == "off" || w > resources.displayMetrics.heightPixels) {
+        kv.heightWidth = 0
+        kvHolder.addView(kv, LinearLayout.LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT))
+        return
+    }
+    kv.heightWidth = w
+    val kw = (w * 0.82f).toInt()
+    val strip = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL; gravity = android.view.Gravity.CENTER
+        fun button(icon: Int, label: Int, click: () -> Unit) = addView(ImageView(this@applyOneHand).apply {
+            setImageDrawable(getDrawable(icon)!!.mutate().apply { setTint(theme.fg) })
+            contentDescription = getString(label)
+            val pad = (w * 0.025f).toInt(); setPadding(pad, pad, pad, pad)
+            setOnClickListener { sounds.play('k'); click() }
+        }, LinearLayout.LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT, (w * 0.14f).toInt()))
+        button(R.drawable.ic_swap_side, R.string.one_hand_other_side) { setOneHand(if (side == "left") "right" else "left") }
+        button(R.drawable.ic_expand, R.string.one_hand_full_width) { setOneHand("off") }
+    }
+    val kvLp = LinearLayout.LayoutParams(kw, android.view.ViewGroup.LayoutParams.WRAP_CONTENT)
+    val stripLp = LinearLayout.LayoutParams(0, android.view.ViewGroup.LayoutParams.MATCH_PARENT, 1f)
+    if (side == "left") { kvHolder.addView(kv, kvLp); kvHolder.addView(strip, stripLp) }
+    else { kvHolder.addView(strip, stripLp); kvHolder.addView(kv, kvLp) }
 }

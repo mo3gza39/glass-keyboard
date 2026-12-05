@@ -33,8 +33,8 @@ import kotlinx.coroutines.withContext
 
 @Suppress("DEPRECATION")
 class SettingsActivity : Activity() {
-    private val prefs by lazy { Prefs.of(this) }
-    private lateinit var col: LinearLayout
+    internal val prefs by lazy { Prefs.of(this) }
+    internal lateinit var col: LinearLayout
     /** Where each page was scrolled to ("" = the main page), so going back lands where you left it. */
     private val scrollPos = HashMap<String, Int>()
     private var builtFor: String? = null
@@ -45,32 +45,32 @@ class SettingsActivity : Activity() {
     private var scroll: ScrollView? = null
     private var dark = false
     /** null = the main page (the tiles); otherwise the page that is open. */
-    private var page: SettingsPage? = null
+    internal var page: SettingsPage? = null
 
     // Dark: deep navy, slate cards, one soft indigo accent. Light: Claude's warm paper tones, with the picture's navy
     // in place of the orange as the one accent. The settings follow the phone's day / night setting.
-    private val bg get() = if (dark) 0xFF111827.toInt() else 0xFFEEF1F6.toInt()
-    private val card get() = if (dark) 0xFF1E293B.toInt() else 0xFFFFFFFF.toInt()
+    internal val bg get() = if (dark) 0xFF111827.toInt() else 0xFFEEF1F6.toInt()
+    internal val card get() = if (dark) 0xFF1E293B.toInt() else 0xFFFFFFFF.toInt()
     private val tileIcon get() = if (dark) 0xFF273449.toInt() else 0xFFEAEEFB.toInt()
-    private val fg get() = if (dark) 0xFFF1F5F9.toInt() else 0xFF111827.toInt()
-    private val muted get() = if (dark) 0xFF94A3B8.toInt() else 0xFF5B6474.toInt()
-    private val faint get() = if (dark) 0xFF64748B.toInt() else 0xFF9AA3B2.toInt()
-    private val divider get() = if (dark) 0xFF2B384C.toInt() else 0xFFE5E9F0.toInt()
-    private val chip get() = if (dark) 0xFF0F172A.toInt() else 0xFFF1F4F9.toInt()
-    private val acc get() = if (dark) 0xFFA5B4FC.toInt() else 0xFF4F46E5.toInt()
+    internal val fg get() = if (dark) 0xFFF1F5F9.toInt() else 0xFF111827.toInt()
+    internal val muted get() = if (dark) 0xFF94A3B8.toInt() else 0xFF5B6474.toInt()
+    internal val faint get() = if (dark) 0xFF64748B.toInt() else 0xFF9AA3B2.toInt()
+    internal val divider get() = if (dark) 0xFF2B384C.toInt() else 0xFFE5E9F0.toInt()
+    internal val chip get() = if (dark) 0xFF0F172A.toInt() else 0xFFF1F4F9.toInt()
+    internal val acc get() = if (dark) 0xFFA5B4FC.toInt() else 0xFF4F46E5.toInt()
     /** Tappable text: the accent in the dark; in the light a clearer blue, because the navy is too close to the body text to tell it apart. */
-    private val link get() = if (dark) acc else 0xFF4F46E5.toInt()
+    internal val link get() = if (dark) acc else 0xFF4F46E5.toInt()
     /** Text on an [acc] background. */
-    private val onAcc get() = if (dark) 0xFF111827.toInt() else 0xFFFAF9F5.toInt()
-    private val good get() = if (dark) 0xFF22C55E.toInt() else 0xFF15803D.toInt()
-    private val ripple get() = if (dark) 0x22FFFFFF else 0x14000000
+    internal val onAcc get() = if (dark) 0xFF111827.toInt() else 0xFFFAF9F5.toInt()
+    internal val good get() = if (dark) 0xFF22C55E.toInt() else 0xFF15803D.toInt()
+    internal val ripple get() = if (dark) 0x22FFFFFF else 0x14000000
     /** Light cards get a hairline edge, as Claude's do; dark ones stand out on their own. */
-    private fun cardBg(r: Float) = GradientDrawable().apply { setColor(card); cornerRadius = r; if (!dark) setStroke(dp(1), divider) }
-    private val semi = Fonts.w(600)
-    private val bold = Fonts.w(700)
-    private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
+    internal fun cardBg(r: Float) = GradientDrawable().apply { setColor(card); cornerRadius = r; if (!dark) setStroke(dp(1), divider) }
+    internal val semi = Fonts.w(600)
+    internal val bold = Fonts.w(700)
+    internal fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
     /** Dialogs follow the phone's day / night setting, like the page under them. */
-    private val dialogTheme get() = if (dark) android.R.style.Theme_DeviceDefault_Dialog_Alert else android.R.style.Theme_DeviceDefault_Light_Dialog_Alert
+    internal val dialogTheme get() = if (dark) android.R.style.Theme_DeviceDefault_Dialog_Alert else android.R.style.Theme_DeviceDefault_Light_Dialog_Alert
 
     companion object {
         /** Words in each language's dictionary (read once, in the background). */
@@ -82,7 +82,7 @@ class SettingsActivity : Activity() {
     }
 
     /** The page's background work (downloads, file import/export, counting): stops when the page closes. */
-    private val scope = Background.screen()
+    internal val scope = Background.screen()
 
     private var downloading = false
     /** This activity, for the translated texts in the rows below. */
@@ -122,6 +122,7 @@ class SettingsActivity : Activity() {
                 } finally { conn.disconnect() }
                 tmp.copyTo(file, overwrite = true)
             }.isSuccess
+            NetLog.log(f.url, NetLog.Kind.EMOJI_FONT, ok)
             tmp.delete()
             withContext(Dispatchers.Main) {
                 downloading = false
@@ -142,6 +143,7 @@ class SettingsActivity : Activity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        NetLog.init(this); Stats.init(this)
         super.onCreate(savedInstanceState)
         Prefs.migrate(prefs)
         SettingsPage.from(intent?.getStringExtra(EXTRA_PAGE))?.let { page = it }
@@ -181,7 +183,7 @@ class SettingsActivity : Activity() {
     }
 
     // ------------------------------------------------------------------ page
-    private fun build() {
+    internal fun build() {
         // the same page built again (a switch was flipped): stay put; another page: its own spot (inner pages from the top)
         val key = page?.name ?: ""
         val cur = scroll?.scrollY ?: 0
@@ -260,6 +262,9 @@ class SettingsActivity : Activity() {
             }
             note(this@SettingsActivity.getString(R.string.long_press_a_digit_for_the))
             switchRow(this@SettingsActivity.getString(R.string.emoji_row_above_the_letters), this@SettingsActivity.getString(R.string.your_8_most_used_emoji_one), Prefs.EMOJI_ROW, false)
+            segmentRow(a.getString(R.string.one_handed_mode), listOf("off" to a.getString(R.string.off), "left" to a.getString(R.string.left_hand), "right" to a.getString(R.string.right_hand)),
+                prefs.getString(Prefs.ONE_HAND, "off")) { prefs.edit().putString(Prefs.ONE_HAND, it).apply { if (it != "off") putString("one_hand_side", it) }.apply() }
+            note(a.getString(R.string.one_handed_note))
         }
 
         section(SettingsPage.SOUND) {
@@ -310,6 +315,7 @@ class SettingsActivity : Activity() {
             note(a.getString(R.string.correction_for_each_language_is_on))
             if (Build.VERSION.SDK_INT >= 30) switchRow(a.getString(R.string.autofill_suggestions),
                 a.getString(R.string.passwords_cards_and_addresses_saved_in), Prefs.INLINE_AUTOFILL, true)
+            actionRow(a.getString(R.string.learned_words), a.getString(R.string.learned_words_sub), "›") { page = SettingsPage.LEARNED; build() }
         }
 
         section(SettingsPage.GESTURES) {
@@ -372,6 +378,9 @@ class SettingsActivity : Activity() {
 
         section(SettingsPage.TRANSLATION) {
             switchRow(this@SettingsActivity.getString(R.string.online_translation_google), this@SettingsActivity.getString(R.string.much_better_with_dialects_the_text), Prefs.TR_ONLINE, true)
+            header(a.getString(R.string.mymemory_email))
+            textField(a.getString(R.string.mymemory_email_hint), Prefs.MM_EMAIL, multi = false)
+            note(a.getString(R.string.mymemory_email_note))
             val status = actionRow(this@SettingsActivity.getString(R.string.download_translation_languages), this@SettingsActivity.getString(R.string.once_about_30_mb_per_language), "↓") {}
             status.setOnClickListener { confirmData((Prefs.enabledLangs(prefs).count { it != "en" } * 30).toString()) {
                 val sub = status.findViewWithTag<TextView>("sub")
@@ -395,6 +404,7 @@ class SettingsActivity : Activity() {
                 Toast.makeText(a, a.getString(R.string.cleared), Toast.LENGTH_SHORT).show()
             }
             infoRow(a.getString(R.string.incognito_3), a.getString(R.string.from_the_incognito_button_on_the))
+            actionRow(a.getString(R.string.network_activity), a.getString(R.string.network_activity_sub), "›") { page = SettingsPage.NETLOG; build() }
             actionRow(a.getString(R.string.clipboard), a.getString(R.string.keep_time_and_sections_are_on), "›") { page = SettingsPage.CLIPBOARD; build() }
             header(a.getString(R.string.your_data))
             actionRow(a.getString(R.string.export_learned_words_and_numbers), a.getString(R.string.one_file_you_can_keep_and), null) {
@@ -413,11 +423,15 @@ class SettingsActivity : Activity() {
                 TokenStore.clearAll(filesDir)
                 ClipStore.wipeAll(a)
                 EmojiHistory.clear(prefs)
+                AppModes.clear(prefs); Stats.clear(); NetLog.clear()
                 learnedCache = 0; learnedAt = System.currentTimeMillis()   // the numbers on the main page show the wipe at once
                 Toast.makeText(a, a.getString(R.string.cleared), Toast.LENGTH_SHORT).show()
                 build()
             }
         }
+
+        // pages of their own (SettingsExtra.kt)
+        appModesPage(); statsPage(); learnedPage(); netLogPage()
 
         section(SettingsPage.ABOUT) {
             val ver = runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull() ?: "1.0"
@@ -582,7 +596,7 @@ class SettingsActivity : Activity() {
     }
 
     /** A small dialog with one text box. */
-    private fun askText(title: String, value: String, multi: Boolean = false, secret: Boolean = false, done: (String) -> Unit) {
+    internal fun askText(title: String, value: String, multi: Boolean = false, secret: Boolean = false, done: (String) -> Unit) {
         val box = FrameLayout(this).apply { setPadding(dp(20), dp(8), dp(20), 0) }
         val e = EditText(this).apply {
             setText(value); if (multi) minLines = 3 else setSingleLine()
@@ -755,7 +769,7 @@ class SettingsActivity : Activity() {
 
     /** Every settings page as a tile, two per row. */
     private fun grid() {
-        val list = SettingsPage.entries
+        val list = SettingsPage.entries.filter { it.tile }
         col.addView(View(this), LinearLayout.LayoutParams(1, dp(8)))
         for (i in list.indices step 2) {
             val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
@@ -800,9 +814,9 @@ class SettingsActivity : Activity() {
     }
 
     // ------------------------------------------------------------------ building blocks
-    private fun round(c: Int, r: Float) = GradientDrawable().apply { setColor(c); cornerRadius = r }
+    internal fun round(c: Int, r: Float) = GradientDrawable().apply { setColor(c); cornerRadius = r }
 
-    private inner class Section(val box: LinearLayout) {
+    internal inner class Section(val box: LinearLayout) {
         private var count = 0
         fun add(v: View, lp: LinearLayout.LayoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT), divider: Boolean = true) {
             if (count > 0 && divider) box.addView(View(this@SettingsActivity).apply { setBackgroundColor(this@SettingsActivity.divider) },
@@ -810,7 +824,7 @@ class SettingsActivity : Activity() {
             box.addView(v, lp); count++
         }
 
-        private fun rowBase(title: String, sub: String?): Pair<LinearLayout, LinearLayout> {
+        internal fun rowBase(title: String, sub: String?): Pair<LinearLayout, LinearLayout> {
             val r = LinearLayout(this@SettingsActivity).apply {
                 orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; minimumHeight = dp(56)
                 setPadding(dp(16), dp(10), dp(16), dp(10))
@@ -955,7 +969,7 @@ class SettingsActivity : Activity() {
             setImageDrawable(getDrawable(R.drawable.ic_back)!!.mutate().apply { setTint(fg) })
             setPadding(dp(10), dp(10), dp(10), dp(10))
             background = cardBg(dp(22).toFloat())
-            setOnClickListener { page = null; build() }
+            setOnClickListener { page = page?.parent; build() }
         }, LinearLayout.LayoutParams(dp(44), dp(44)))
         val texts = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(14), 0, dp(14), 0) }
         texts.addView(TextView(this).apply { text = getString(p.title); textSize = 24f; setTextColor(fg); typeface = bold })
@@ -975,7 +989,7 @@ class SettingsActivity : Activity() {
         if (Build.VERSION.SDK_INT < 33) return
         val d = onBackInvokedDispatcher
         if (page != null && backCallback == null) {
-            val cb = android.window.OnBackInvokedCallback { page = null; build() }
+            val cb = android.window.OnBackInvokedCallback { page = page?.parent; build() }
             d.registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, cb)
             backCallback = cb
         } else if (page == null) {
@@ -986,11 +1000,11 @@ class SettingsActivity : Activity() {
 
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
-        if (page != null) { page = null; build() } else super.onBackPressed()
+        if (page != null) { page = page?.parent; build() } else super.onBackPressed()
     }
 
     /** A page's rows: shown when that page is open (the main page shows tiles instead). */
-    private fun section(p: SettingsPage, fill: Section.() -> Unit) {
+    internal fun section(p: SettingsPage, fill: Section.() -> Unit) {
         if (page != p) return
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; background = cardBg(dp(20).toFloat()); clipToOutline = true }
         Section(box).fill()

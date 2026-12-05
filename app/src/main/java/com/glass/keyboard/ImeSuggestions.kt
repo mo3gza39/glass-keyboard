@@ -11,6 +11,7 @@ internal fun GlassIME.computeSuggestionsNow() {
     if (root == null) return
     lastComputeAt = SystemClock.uptimeMillis()
     tokenSugg = emptySet(); restoreAround = false
+    spacePreview = null; bar.autoSlot = -1
     val d = dict(lang)
     val corr = lastCorrection
     bar.undoWord = if (lastDeleted != null) this.getString(R.string.undo)
@@ -96,6 +97,12 @@ internal fun GlassIME.computeSuggestionsNow() {
         // a missing space is only looked for when there is no spelling fix, and never on a word corrected earlier
         split = if (earlier == null) splitFor(w) else null
         val sp = if (sc != null && sc != w) null else split
+        if (earlier == null) {
+            // what space will write, remembered with the touches it came from: space writes exactly this
+            val out = if (sc != null && sc != w) sc else sp?.takeIf { it.auto }?.text
+            spacePreview = SpacePreview(w, out, if (out != null && out == sp?.text) sp else null, taps.size)
+            if (out != null) bar.autoSlot = 1   // the middle is marked: space will change the word to it
+        }
         list = when {
             // the middle is what space will write: the word with its space put in
             sp != null && sp.auto -> listOf("\"$w\"", sp.text, emoji ?: c.firstOrNull { it != w } ?: "")
@@ -106,7 +113,10 @@ internal fun GlassIME.computeSuggestionsNow() {
             c.isEmpty() -> listOf("", w, emoji ?: "")
             // sc is that same correction when auto-correct is on; only with it off is it asked for here (once per update)
             c[0] != w && c.none { it == w } && (if (autoCorrectOn()) sc == null else d.correction(w, prev) == null) ->
-                listOf("\"$w\"", c[0], emoji ?: c.getOrElse(1) { "" })
+                // a word that only continues what was typed ("hel" → "hello") stays in the middle; a different word is only
+                // offered beside it, because space keeps the word as typed and the middle showed something space doesn't write
+                if (c[0].startsWith(w, ignoreCase = true)) listOf("\"$w\"", c[0], emoji ?: c.getOrElse(1) { "" })
+                else listOf(c[0], "\"$w\"", emoji ?: c.getOrElse(1) { "" })
             else -> listOf(c.getOrElse(1) { "" }, d.extend(c[0]), emoji ?: c.getOrElse(2) { "" })
         }
     }
@@ -139,7 +149,7 @@ internal fun GlassIME.handleSuggestion(index: Int, word: String) {
         val typed = currentWord()
         if (typed.isNotEmpty()) { replaceBefore(typed.length, w); taps.clear(); lastCorrection = null }
         else commit(w)
-        EmojiHistory.used(prefs, w, learning()); updateShiftAuto(); updateSuggestions(); return
+        EmojiHistory.used(prefs, w, learning()); if (learning()) Stats.emoji(); updateShiftAuto(); updateSuggestions(); return
     }
     if (field == FieldKind.EMAIL && w.startsWith("@")) {
         // the domain replaces whatever was typed after the @ ("ali@gm" → "ali@gmail.com")
@@ -164,6 +174,7 @@ internal fun GlassIME.handleSuggestion(index: Int, word: String) {
     replaceBefore(cur.length, "$w ")
     if (spaceAfter) currentInputConnection?.deleteSurroundingText(0, 1)
     recentCorrections.remove(cur)
+    if (learning()) { Stats.picked(w.length - cur.length); Stats.word() }
     taps.clear(); lastDeleted = null
     if (learning()) {
         // a phrase suggestion ("شاء الله") teaches each of its words, in order
@@ -189,6 +200,7 @@ internal fun GlassIME.undoCorrection() {
     lastDeleted?.let { commit(it); lastDeleted = null; taps.clear(); updateSuggestions(); return }
     val c = lastCorrection ?: return
     replaceBefore(c.second.length + 1, c.first)
+    if (learning()) Stats.undone()
     // the words before it, not null: null teaches the word as the first one of a sentence
     if (learning()) withTextContext { dict(lang).learn(c.first, previousWord(), 2, previousWord2()) }
     recentCorrections.remove(c.second)
@@ -230,16 +242,22 @@ internal fun GlassIME.autocorrectNow() {
     val w = currentWord()
     if (w.isEmpty()) return
     val d = dict(lang); val prev = previousWord(); val prev2 = previousWord2()
-    val c = correctionFor(w, prev)
+    // the strip already worked out what space does to this word: the same answer is used (see SpacePreview)
+    val pv = spacePreview?.takeIf { it.word == w && it.taps == taps.size }
+    spacePreview = null
+    val c = if (pv != null) pv.out?.takeIf { pv.split == null } else correctionFor(w, prev)
     taps.clear()
+    if (learning()) Stats.word()
     if (c != null && c != w) {
+        if (learning()) Stats.correction()
         replaceBefore(w.length, c)
         lastCorrection = w to c
         recentCorrections[c] = w
         if (learning()) d.learn(c, prev, 1, prev2)
     } else {
-        val sp = splitFor(w)?.takeIf { it.auto }
+        val sp = if (pv != null) pv.split else splitFor(w)?.takeIf { it.auto }
         if (sp != null) {
+            if (learning()) Stats.correction()
             // "howare" + space -> "how are ": the missing space is put in; the delete key brings the original back
             replaceBefore(w.length, sp.text)
             lastCorrection = w to sp.text
@@ -295,7 +313,7 @@ internal fun GlassIME.runShortcut(): Boolean {
             if (cmd.lang == src) { replaceBefore(seg.length, "$target "); return true }
             Toast.makeText(this, this.getString(R.string.translating), Toast.LENGTH_SHORT).show()
             // the space waits for the translation; if the text changed meanwhile, nothing is touched
-            Translate.translate(src, cmd.lang, target, prefs.getBoolean(Prefs.TR_ONLINE, true) && !privateMode()) { res, needsModel ->
+            Translate.translate(this, src, cmd.lang, target, prefs.getBoolean(Prefs.TR_ONLINE, true) && !privateMode()) { res, needsModel ->
                 val now = currentInputConnection?.getTextBeforeCursor(seg.length, 0)?.toString()
                 if (res.isNullOrBlank() || now != seg) {
                     if (res.isNullOrBlank()) Toast.makeText(this, this.getString(if (needsModel) R.string.language_not_downloaded_yet_it_downloads else R.string.translation_isn_t_working_right_now), Toast.LENGTH_SHORT).show()

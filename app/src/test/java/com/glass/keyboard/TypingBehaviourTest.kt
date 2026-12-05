@@ -252,11 +252,34 @@ class DialectTest {
 }
 
 class OnlineAndSymbolsTest {
-    @Test fun googleAnswerIsJoined() {
-        val json = """[[["I'll see ","هشوف ",null,null,10],["and get back to you","وارد عليك",null,null,10]],null,"ar"]"""
-        assertEquals("I'll see and get back to you", OnlineTranslate.parse(json))
+    @Test fun myMemoryAnswerIsRead() {
+        // a real answer (shortened): "انت بتعمل ايه" → Spanish
+        val ok = """{"responseData":{"translatedText":"\u00bfQu\u00e9 haces?","match":0.98},"quotaFinished":false,"responseDetails":"","responseStatus":200}"""
+        assertEquals("¿Qué haces?", OnlineTranslate.parse(ok))
+        // errors come back in the same shape, with the message in place of the translation: never shown as one
+        val badLang = """{"responseData":{"translatedText":"'XX' IS AN INVALID TARGET LANGUAGE ."},"quotaFinished":null,"responseStatus":"403"}"""
+        assertEquals(null, OnlineTranslate.parse(badLang))
+        val quota = """{"responseData":{"translatedText":"MYMEMORY WARNING: YOU USED ALL AVAILABLE FREE TRANSLATIONS FOR TODAY."},"quotaFinished":true,"responseStatus":429}"""
+        assertEquals(null, OnlineTranslate.parse(quota))
+        assertTrue(OnlineTranslate.isQuotaAnswer(quota))
+        assertFalse(OnlineTranslate.isQuotaAnswer(ok))
+        assertFalse(OnlineTranslate.isQuotaAnswer(badLang))
         assertEquals(null, OnlineTranslate.parse("<html>Sorry</html>"))
-        assertEquals(null, OnlineTranslate.parse("[[]]"))
+        assertEquals("I'll \"see\" & go", OnlineTranslate.parse("""{"responseData":{"translatedText":"I&#39;ll &quot;see&quot; &amp; go"},"responseStatus":200}"""))
+    }
+
+    @Test fun longTextGoesInPiecesMyMemoryAccepts() {
+        val sentence = "انت بتعمل ايه النهارده يا صاحبي؟ "
+        val text = sentence.repeat(40)
+        val parts = OnlineTranslate.chunks(text)
+        assertTrue(parts.size > 1)
+        parts.forEach { assertTrue(it.toByteArray(Charsets.UTF_8).size <= OnlineTranslate.MAX_BYTES) }
+        // cut after a sentence end, and nothing lost
+        assertTrue(parts.dropLast(1).all { it.endsWith("؟") })
+        assertEquals(text.replace(" ", ""), parts.joinToString("").replace(" ", ""))
+        assertEquals(listOf("hi"), OnlineTranslate.chunks("  hi  "))
+        // one long word with no space: cut anyway, never stuck
+        assertTrue(OnlineTranslate.chunks("x".repeat(2000)).all { it.length <= OnlineTranslate.MAX_BYTES })
     }
 
     @Test fun tatweelAndMissingSymbolsAreOnALongPress() {

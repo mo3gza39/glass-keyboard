@@ -22,7 +22,8 @@ object Prefs {
     const val HEIGHT = "height_scale"  // keyboard height, 70..140 (percent)
     const val DIGITS = "digits_style"  // ar | en: the digits on the number row and the number pad (default Arabic ١٢٣; long press gives the other)
     const val EMOJI_ROW = "emoji_row"  // a row with your 8 most used emoji above the letters (off by default)
-    const val TR_ONLINE = "tr_online"  // translate with Google online (falls back to the on-device model)
+    const val TR_ONLINE = "tr_online"  // translate online with MyMemory (falls back to the on-device model)
+    const val MM_EMAIL = "mymemory_email"  // optional: sent to MyMemory so it allows ~50,000 characters a day instead of ~5,000
     const val SECOND = "second_lang"   // "" | es | de | fr: the keyboard is Arabic, and switching gives English merged with this language
     const val LEARN = "learn"          // learn new words, numbers and emoji habits while typing (on by default)
     const val CLIP_KEEP = "clip_keep"  // hours an unpinned clipboard item is kept: 1, 24, 168 (a week, default), 0 = until deleted
@@ -30,6 +31,8 @@ object Prefs {
     const val SNIPPETS = "snippets"    // text shortcuts: ";sig" → your signature (see Snippets)
     const val COMMANDS = "commands"    // quick commands /ar /en /fix typed at the end of a sentence
     const val INLINE_AUTOFILL = "inline_autofill"  // passwords / cards / addresses from the autofill service in the strip (Android 11+)
+    const val ONE_HAND = "one_hand"    // off | left | right: the letters narrower, on one side of the screen
+    const val STATS = "stats"          // count typing statistics (numbers only); on by default
 
     /**
      * Settings saved by older versions, renamed once: the sound sets were "ios" (now "modern") and "modern" (now

@@ -618,6 +618,15 @@ class Dictionary(
     /** Tabs and line breaks split the lines of the files, [SEP] splits the pair keys: a word with one of them is never stored. */
     private fun safe(s: String) = s.none { it == '\t' || it == '\n' || it == '\r' || it == SEP }
 
+    /** True once what was learned is loaded (the learned-words screen waits for it). */
+    val learnedReady: Boolean get() = userReady
+
+    /** The words learned from your typing, most used first, with how often each was used. */
+    fun learnedWords(): List<Pair<String, Int>> {
+        sync()
+        return learned.entries.map { it.key to it.value }.sortedWith(compareByDescending<Pair<String, Int>> { it.second }.thenBy { it.first })
+    }
+
     /** Forgets a word: its count, and the pairs it is part of (as the next word and as the context). Pairs shipped with the app come back after a restart. */
     fun forget(word: String) {
         sync()

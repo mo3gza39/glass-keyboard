@@ -30,6 +30,7 @@ object Tools {
         Tool("app_settings", R.drawable.ic_sliders, R.string.all_settings_2),
         Tool("hide", R.drawable.ic_hide, R.string.hide_keyboard),
         Tool("toggle_sugg", R.drawable.ic_chevron, R.string.hide_show_the_suggestion_bar),
+        Tool("one_hand", R.drawable.ic_one_hand, R.string.one_handed_mode),
     )
     val MORE = Tool("more", R.drawable.ic_more, R.string.more)
     /** Tools that move the cursor along the text: in right-to-left writing their arrows and effects are the other way round. */

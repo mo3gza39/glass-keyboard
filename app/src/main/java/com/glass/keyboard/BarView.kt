@@ -44,6 +44,8 @@ class BarView(ctx: Context, private val cb: Callback) : View(ctx) {
             if (v != null && v != field) popIn()
             field = v; invalidate()
         }
+    /** The slot space will write (the auto-correction), marked so you see it before you press space; -1 for none. */
+    var autoSlot = -1; set(v) { if (v != field) { field = v; invalidate() } }
     private var pop = 1f
     private var popAnim: android.animation.ValueAnimator? = null
 
@@ -268,6 +270,13 @@ class BarView(ctx: Context, private val cb: Callback) : View(ctx) {
         tp.textSize = (if (emoji) 50f else 46f) * u
         tp.color = fadeAlpha(theme.fg, a)
         val label = if (tp.measureText(s) > sw - 20 * u) fitEnd(s, sw - 20 * u) else s
+        if (i == autoSlot && !emoji) {
+            // what space will write: a soft pill behind it, in the accent colour
+            val tw = minOf(tp.measureText(label) + 44 * u, sw - 8 * u)
+            r.set(cx - tw / 2, cy - 34 * u + dy, cx + tw / 2, cy + 34 * u + dy)
+            p.color = fadeAlpha(theme.acc, a * 0.18f); c.drawRoundRect(r, r.height() / 2, r.height() / 2, p)
+            tp.color = fadeAlpha(if (theme.glass && theme.dark) theme.fg else theme.acc, a)
+        }
         c.drawText(label, cx, cy + 16 * u + dy, tp)
     }
 
