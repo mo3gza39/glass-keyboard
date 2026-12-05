@@ -58,10 +58,10 @@ private fun SettingsActivity.editAppMode(pkg: String) {
     box.addView(TextView(this).apply { text = getString(R.string.app_mode_language); textSize = 14f; setTextColor(muted); setPadding(0, dp(6), 0, dp(2)) })
     val group = RadioGroup(this)
     val opts = listOf("" to getString(R.string.app_mode_keyboard_language)) + Prefs.enabledLangs(prefs).map { it to (Prefs.LANG_NAMES[it] ?: it) }
-    opts.forEachIndexed { i, (id, label) ->
-        group.addView(RadioButton(this).apply { text = label; this.id = 1000 + i; isChecked = id == m.lang; setTextColor(fg) })
+    val buttons = opts.mapIndexed { i, (id, label) ->
+        RadioButton(this).apply { text = label; this.id = 1000 + i; isChecked = id == m.lang; setTextColor(fg) }.also { group.addView(it) }
     }
-    if (group.checkedRadioButtonId == -1) group.check(1000)
+    if (buttons.none { it.isChecked }) buttons.first().isChecked = true
     box.addView(group)
     val inc = CheckBox(this).apply { text = getString(R.string.app_mode_incognito); isChecked = m.incognito; setTextColor(fg) }
     val noc = CheckBox(this).apply { text = getString(R.string.app_mode_no_correct_long); isChecked = m.noCorrect; setTextColor(fg) }
