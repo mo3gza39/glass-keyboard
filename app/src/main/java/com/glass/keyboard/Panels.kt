@@ -170,7 +170,7 @@ class EmojiPanel(ctx: Context, t: KbTheme, face: Typeface?, recent: List<String>
 
 /** Clipboard history list. */
 @SuppressLint("ViewConstructor")
-class ClipPanel(ctx: Context, t: KbTheme, store: ClipStore, onPick: (String) -> Unit, onSections: () -> Unit) : ScrollView(ctx) {
+class ClipPanel(ctx: Context, t: KbTheme, store: ClipStore, onPick: (String) -> Unit, onSections: () -> Unit, onSearch: () -> Unit) : ScrollView(ctx) {
     private val list = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; layoutDirection = L.dir(context) }
     init {
         addView(list, LayoutParams(MATCH, WRAP))
@@ -186,8 +186,10 @@ class ClipPanel(ctx: Context, t: KbTheme, store: ClipStore, onPick: (String) -> 
             if (store.filtered("pinned").isNotEmpty()) tabs += "pinned" to "📌 " + context.getString(R.string.pinned_2)
             for ((k, label) in ClipTabs.kinds(context)) if (store.filtered(k).isNotEmpty()) tabs += k to label
             if (tabs.none { it.first == tab }) tab = "all"
-            if (tabs.size > 1) {
+            // 🔍 first: search opens a box over the letters (the keys type the search there)
+            if (store.filtered("all").isNotEmpty()) {
                 val row = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; layoutDirection = L.dir(context) }
+                row.addView(ctx.pill("🔍 " + context.getString(R.string.clip_search), t) { onSearch() }, LinearLayout.LayoutParams(WRAP, WRAP).apply { marginEnd = pad / 3 })
                 tabs.forEach { (id, label) -> row.addView(ctx.pill(label, t, id == tab) { tab = id; rebuild() }, LinearLayout.LayoutParams(WRAP, WRAP).apply { marginEnd = pad / 3 }) }
                 list.addView(HorizontalScrollView(ctx).apply { isHorizontalScrollBarEnabled = false; addView(row) }, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = pad / 2 })
             }
@@ -280,8 +282,8 @@ class QuickSettingsPanel(ctx: Context, t: KbTheme, onChanged: () -> Unit, openAl
         section(context.getString(R.string.emoji_row_above_the_letters), context.getString(R.string.your_8_most_used_emoji_one),
             listOf(context.getString(R.string.on) to er, context.getString(R.string.off) to !er)) { p.edit().putBoolean(Prefs.EMOJI_ROW, it == 0).apply(); onChanged() }
         val th = p.getString(Prefs.THEME, "auto")
-        section(context.getString(R.string.theme), null, listOf(context.getString(R.string.follow_device) to (th == "auto"), context.getString(R.string.light) to (th == "light"), context.getString(R.string.dark) to (th == "dark"), context.getString(R.string.glass) to (th == "glass"), "Liquid" to (th == "liquid"))) {
-            p.edit().putString(Prefs.THEME, listOf("auto", "light", "dark", "glass", "liquid")[it]).apply(); onChanged()
+        section(context.getString(R.string.theme), null, listOf(context.getString(R.string.follow_device) to (th == "auto"), context.getString(R.string.light) to (th == "light"), context.getString(R.string.dark) to (th == "dark"), context.getString(R.string.glass) to (th == "glass"), "Liquid" to (th == "liquid"), context.getString(R.string.theme_material) to (th == "material"))) {
+            p.edit().putString(Prefs.THEME, listOf("auto", "light", "dark", "glass", "liquid", "material")[it]).apply(); onChanged()
         }
         col.addView(ctx.pill(context.getString(R.string.all_settings), t) { openAll() }, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = pad })
     }

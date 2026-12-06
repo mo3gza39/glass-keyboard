@@ -37,7 +37,8 @@ interface KeyListener {
 @SuppressLint("ViewConstructor")
 class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) {
     var theme: KbTheme = KbTheme.LIGHT; set(v) { field = v; keysDirty = true; invalidate() }
-    var rows: List<Row> = emptyList(); set(v) { field = v; requestLayout(); layoutKeys(); invalidate() }
+    // the height never depends on the rows (onMeasure), so a new layout (shift, page, language) needs no relayout of the window
+    var rows: List<Row> = emptyList(); set(v) { field = v; layoutKeys(); invalidate() }
     var shiftState = 0; set(v) { field = v; keysDirty = true; invalidate() }   // 0 off, 1 once, 2 locked
     var enterIcon = R.drawable.ic_enter; set(v) { field = v; keysDirty = true; invalidate() }
     var showPreview = true

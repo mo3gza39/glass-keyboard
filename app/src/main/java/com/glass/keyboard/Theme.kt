@@ -111,6 +111,7 @@ class KbTheme(
                 "dark" -> DARK
                 "glass" -> if (sysDark) GLASS else GLASS_LIGHT
                 "liquid" -> if (sysDark) LIQUID else LIQUID_LIGHT
+                "material" -> MaterialTheme.of(c, sysDark)
                 else -> if (sysDark) DARK else LIGHT
             }
         }

@@ -26,8 +26,10 @@ internal fun GlassIME.runTool(id: String, fromPanel: Boolean) {
     val ctrl = KeyEvent.META_CTRL_ON or KeyEvent.META_CTRL_LEFT_ON
     when (id) {
         // a panel button opens its panel, and the same button closes it again
-        "settings", "clip", "emoji", "more", "gif", "size" -> Mode.forTool(id)?.let { showMode(if (mode == it) Mode.KEYS else it) }
+        "settings", "clip", "emoji", "more", "gif", "size", "calc" -> Mode.forTool(id)?.let { showMode(if (mode == it) Mode.KEYS else it) }
+        "voice" -> voice.toggle()
         "translate" -> {
+            if (cs.on) cs.close()
             tr.toggle()
             if (mode != Mode.KEYS) showMode(Mode.KEYS)
             shift = 0; updateShiftAuto(); rebuildLayout(); updateSuggestions()
@@ -47,20 +49,20 @@ internal fun GlassIME.runTool(id: String, fromPanel: Boolean) {
         "paste" -> { ic?.performContextMenuAction(android.R.id.paste); if (fromPanel) showMode(Mode.KEYS) }
         // "back a character" / "start of the line" follow the writing direction: right to left in Arabic, so the same tool
         // presses the key on the other side (and its arrow is drawn the other way round)
-        "home" -> if (tr.on) { tr.ed.setCursor(0); tr.refreshCaret() } else key(if (isLatin) KeyEvent.KEYCODE_MOVE_HOME else KeyEvent.KEYCODE_MOVE_END)
-        "end" -> if (tr.on) { tr.ed.setCursor(tr.ed.length); tr.refreshCaret() } else key(if (isLatin) KeyEvent.KEYCODE_MOVE_END else KeyEvent.KEYCODE_MOVE_HOME)
+        "home" -> if (boxOn) { bx.ed.setCursor(0); bx.refreshCaret() } else key(if (isLatin) KeyEvent.KEYCODE_MOVE_HOME else KeyEvent.KEYCODE_MOVE_END)
+        "end" -> if (boxOn) { bx.ed.setCursor(bx.ed.length); bx.refreshCaret() } else key(if (isLatin) KeyEvent.KEYCODE_MOVE_END else KeyEvent.KEYCODE_MOVE_HOME)
         "left" -> moveCursorBy(-1)    // "حرف لورا": one character towards the start of the text
         "right" -> moveCursorBy(1)    // "حرف لقدام": one character towards the end
         "undo" -> key(KeyEvent.KEYCODE_Z, ctrl)
         "redo" -> key(KeyEvent.KEYCODE_Y, ctrl)
         "theme" -> {
             // "auto" (follow the phone's day / night) is part of the round: it used to be dropped for good after one tap
-            val order = listOf("auto", "light", "dark", "glass", "liquid")
+            val order = listOf("auto", "light", "dark", "glass", "liquid", "material")
             val cur = prefs.getString(Prefs.THEME, "auto") ?: "auto"
             val next = order[(order.indexOf(cur).coerceAtLeast(0) + 1) % order.size]
             prefs.edit().putString(Prefs.THEME, next).apply()
             applyTheme(); rebuildLayout(); showMode(mode)
-            val name = mapOf("auto" to R.string.follow_device, "light" to R.string.light, "dark" to R.string.dark, "glass" to R.string.glass)[next]
+            val name = mapOf("auto" to R.string.follow_device, "light" to R.string.light, "dark" to R.string.dark, "glass" to R.string.glass, "material" to R.string.theme_material)[next]
             Toast.makeText(this, name?.let { getString(it) } ?: "Liquid", Toast.LENGTH_SHORT).show()
         }
         "one_hand" -> {

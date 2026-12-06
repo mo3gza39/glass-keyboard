@@ -335,4 +335,27 @@
     <string name="mymemory_email">More free translation (optional)</string>
     <string name="mymemory_email_hint">Your email</string>
     <string name="mymemory_email_note">Without an email, MyMemory translates about 5,000 characters a day for free; with one, about 50,000. The email is sent to MyMemory with each translation, nowhere else. After the day\'s limit, the keyboard translates on the phone.</string>
+    <string name="clip_search">Search</string>
+    <string name="clip_search_hint">Type to search the clipboard</string>
+    <string name="clip_search_nothing">Nothing in the clipboard has this</string>
+    <string name="close">Close</string>
+    <string name="calculator">Calculator</string>
+    <string name="calc_abc">ABC</string>
+    <string name="calc_insert">Insert</string>
+    <string name="voice_typing">Voice typing</string>
+    <string name="voice_listening">Speak now…</string>
+    <string name="voice_finishing">Writing it…</string>
+    <string name="voice_heard_nothing">Didn\'t hear anything. Tap the microphone to try again</string>
+    <string name="voice_needs_network">Needs the internet, or this language downloaded for speech on the phone</string>
+    <string name="voice_allow_mic">Allow the microphone for voice typing</string>
+    <string name="voice_mic_allowed">Microphone allowed. Tap 🎤 again to speak</string>
+    <string name="voice_lang_missing">The phone\'s speech service doesn\'t have this language</string>
+    <string name="voice_busy">The speech service is busy. Try again in a moment</string>
+    <string name="voice_not_working">Voice typing isn\'t working right now</string>
+    <string name="voice_no_service">This phone has no speech recognition service</string>
+    <string name="voice_note">Uses your phone\'s speech service (usually Google\'s): what you say may go to it over the internet</string>
+    <string name="voice_note_private">Incognito: asks the speech service to stay on the phone (works when this language is downloaded for speech)</string>
+    <string name="voice_write">✓  Write it</string>
+    <string name="theme_material">Material</string>
+    <string name="theme_material_note">Material takes its colours from your wallpaper (Android 8.1 and newer; on Android 12+ the phone\'s own Material You colours)</string>
 </resources>

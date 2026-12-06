@@ -334,4 +334,27 @@
     <string name="mymemory_email">Mehr kostenlose Übersetzung (optional)</string>
     <string name="mymemory_email_hint">Deine E-Mail</string>
     <string name="mymemory_email_note">Ohne E-Mail übersetzt MyMemory etwa 5.000 Zeichen am Tag kostenlos, mit E-Mail etwa 50.000. Die E-Mail geht mit jeder Übersetzung an MyMemory, sonst nirgendwohin. Nach dem Tageslimit übersetzt die Tastatur auf dem Handy.</string>
+    <string name="clip_search">Suchen</string>
+    <string name="clip_search_hint">Tippen, um die Zwischenablage zu durchsuchen</string>
+    <string name="clip_search_nothing">Nichts in der Zwischenablage enthält das</string>
+    <string name="close">Schließen</string>
+    <string name="calculator">Rechner</string>
+    <string name="calc_abc">ABC</string>
+    <string name="calc_insert">Einfügen</string>
+    <string name="voice_typing">Spracheingabe</string>
+    <string name="voice_listening">Jetzt sprechen…</string>
+    <string name="voice_finishing">Wird geschrieben…</string>
+    <string name="voice_heard_nothing">Nichts gehört. Tippe auf das Mikrofon, um es erneut zu versuchen</string>
+    <string name="voice_needs_network">Braucht Internet oder diese Sprache für Spracheingabe auf dem Telefon heruntergeladen</string>
+    <string name="voice_allow_mic">Erlaube das Mikrofon für die Spracheingabe</string>
+    <string name="voice_mic_allowed">Mikrofon erlaubt. Tippe erneut auf 🎤, um zu sprechen</string>
+    <string name="voice_lang_missing">Der Sprachdienst des Telefons hat diese Sprache nicht</string>
+    <string name="voice_busy">Der Sprachdienst ist beschäftigt. Versuche es gleich noch einmal</string>
+    <string name="voice_not_working">Die Spracheingabe funktioniert gerade nicht</string>
+    <string name="voice_no_service">Dieses Telefon hat keinen Spracherkennungsdienst</string>
+    <string name="voice_note">Nutzt den Sprachdienst des Telefons (meist Google): Gesprochenes kann über das Internet dorthin gehen</string>
+    <string name="voice_note_private">Inkognito: bittet den Sprachdienst, auf dem Telefon zu bleiben (wenn die Sprache heruntergeladen ist)</string>
+    <string name="voice_write">✓  Schreiben</string>
+    <string name="theme_material">Material</string>
+    <string name="theme_material_note">Material übernimmt die Farben deines Hintergrundbilds (ab Android 8.1; ab Android 12 die Material-You-Farben des Telefons)</string>
 </resources>

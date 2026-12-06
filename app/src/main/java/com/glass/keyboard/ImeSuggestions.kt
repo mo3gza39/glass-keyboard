@@ -19,9 +19,9 @@ internal fun GlassIME.computeSuggestionsNow() {
     val cw = currentWord()
     if (taps.size > cw.length) while (taps.size > cw.length) taps.removeAt(taps.size - 1)
     else if (taps.size < cw.length) taps.clear()
-    bar.clipOffer = if (clip.offer != null && !tr.on && mode == Mode.KEYS && currentWord().isEmpty() && lastDeleted == null) clip.offer else null
+    bar.clipOffer = if (clip.offer != null && !boxOn && mode == Mode.KEYS && currentWord().isEmpty() && lastDeleted == null) clip.offer else null
     if (!bar.showSuggestions) return
-    if (field == FieldKind.EMAIL && !tr.on) {
+    if (field == FieldKind.EMAIL && !boxOn) {
         // your addresses first (saved in the settings, then typed before), then the mail domains
         val tail = textBefore(64).takeLastWhile { !it.isWhitespace() }
         val own = EmailSuggest.saved(prefs.getString(Prefs.MY_EMAILS, "")) + (if (privateMode()) emptyList() else tokens.emails(tail, 3))
@@ -31,9 +31,9 @@ internal fun GlassIME.computeSuggestionsNow() {
         return
     }
     // Fields marked "no suggestions" (browser/search bars) still get word suggestions; only auto-correct is off there.
-    if (password() && !tr.on) { bar.suggestions = listOf("", "", ""); return }
+    if (password() && !boxOn) { bar.suggestions = listOf("", "", ""); return }
     shortcutSugg = emptyMap()
-    if (!tr.on && field == FieldKind.TEXT) {
+    if (!boxOn && field == FieldKind.TEXT) {
         // a shortcut being typed (";si" → your signature) or a quick command ("/e" → /en)
         val raw = textBefore(64).takeLastWhile { !it.isWhitespace() }
         val sm = Snippets.matching(snippets, raw).take(3).associate { "${it.key} → ${it.text.preview(18)}" to it.key }
@@ -48,7 +48,7 @@ internal fun GlassIME.computeSuggestionsNow() {
         }
     }
     // Something with digits or symbols in it (a number, a code, an email…): offer what was typed like it before.
-    val tok = if (tr.on || privateMode()) "" else currentToken()
+    val tok = if (boxOn || privateMode()) "" else currentToken()
     if (tok.isNotEmpty() && !TokenStore.isPlainWord(tok)) {
         val m = tokens.matches(tok, 3)
         if (m.isNotEmpty()) {
@@ -65,7 +65,7 @@ internal fun GlassIME.computeSuggestionsNow() {
     var split: Dictionary.SpaceSplit? = null   // computed once per update: it is a search over the whole word
     // Cursor on (or inside) a word the keyboard corrected earlier, even a sentence ago: look at the whole word.
     // text after the cursor is only read when the cursor could be inside a word the keyboard corrected earlier
-    val after = if (tr.on || w.isEmpty() || recentCorrections.isEmpty() || recentCorrections.keys.none { it.startsWith(w) }) ""
+    val after = if (boxOn || w.isEmpty() || recentCorrections.isEmpty() || recentCorrections.keys.none { it.startsWith(w) }) ""
         else currentInputConnection?.getTextAfterCursor(32, 0)?.toString()?.takeWhile { isWordChar(it) } ?: ""
     val full = w + after
     val earlier = if (full.isNotEmpty()) recentCorrections[full] else null
@@ -168,7 +168,7 @@ internal fun GlassIME.handleSuggestion(index: Int, word: String) {
         if (learning()) dict(lang).learn(w, prev, 2, prev2)
         updateShiftAuto(); updateSuggestions(); return
     }
-    val spaceAfter = !tr.on && currentInputConnection?.getTextAfterCursor(1, 0)?.startsWith(" ") == true
+    val spaceAfter = !boxOn && currentInputConnection?.getTextAfterCursor(1, 0)?.startsWith(" ") == true
     // Always write "word ". If a space already follows, delete that one: the cursor ends up after the space with no
     // arrow-key event, which moves the wrong way in right-to-left text and threw the cursor into the middle of the text.
     replaceBefore(cur.length, "$w ")
@@ -293,7 +293,7 @@ internal fun GlassIME.runShortcut(): Boolean {
         taps.clear(); lastCorrection = null; lastAutoSpace = true
         return true
     }
-    if (tr.on || field != FieldKind.TEXT || !prefs.getBoolean(Prefs.COMMANDS, true)) return false
+    if (boxOn || field != FieldKind.TEXT || !prefs.getBoolean(Prefs.COMMANDS, true)) return false
     val cmd = QuickCommands.parse(tok) ?: return false
     val before = textBefore(4000).dropLast(tok.length)
     val target = QuickCommands.target(before)

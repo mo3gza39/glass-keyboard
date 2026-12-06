@@ -334,4 +334,27 @@
     <string name="mymemory_email">Más traducción gratis (opcional)</string>
     <string name="mymemory_email_hint">Tu correo</string>
     <string name="mymemory_email_note">Sin correo, MyMemory traduce unos 5.000 caracteres al día gratis; con él, unos 50.000. El correo se envía a MyMemory con cada traducción, a nadie más. Pasado el límite del día, el teclado traduce en el teléfono.</string>
+    <string name="clip_search">Buscar</string>
+    <string name="clip_search_hint">Escribe para buscar en el portapapeles</string>
+    <string name="clip_search_nothing">Nada en el portapapeles contiene esto</string>
+    <string name="close">Cerrar</string>
+    <string name="calculator">Calculadora</string>
+    <string name="calc_abc">ABC</string>
+    <string name="calc_insert">Insertar</string>
+    <string name="voice_typing">Escritura por voz</string>
+    <string name="voice_listening">Habla…</string>
+    <string name="voice_finishing">Escribiendo…</string>
+    <string name="voice_heard_nothing">No se oyó nada. Toca el micrófono para intentarlo de nuevo</string>
+    <string name="voice_needs_network">Necesita internet, o este idioma descargado para voz en el teléfono</string>
+    <string name="voice_allow_mic">Permite el micrófono para escribir por voz</string>
+    <string name="voice_mic_allowed">Micrófono permitido. Toca 🎤 otra vez para hablar</string>
+    <string name="voice_lang_missing">El servicio de voz del teléfono no tiene este idioma</string>
+    <string name="voice_busy">El servicio de voz está ocupado. Inténtalo en un momento</string>
+    <string name="voice_not_working">La escritura por voz no funciona ahora mismo</string>
+    <string name="voice_no_service">Este teléfono no tiene servicio de reconocimiento de voz</string>
+    <string name="voice_note">Usa el servicio de voz del teléfono (normalmente Google): lo que dices puede enviarse por internet</string>
+    <string name="voice_note_private">Incógnito: pide al servicio de voz que no salga del teléfono (si el idioma está descargado)</string>
+    <string name="voice_write">✓  Escribir</string>
+    <string name="theme_material">Material</string>
+    <string name="theme_material_note">Material toma sus colores del fondo de pantalla (Android 8.1 o posterior; en Android 12+ los colores Material You del teléfono)</string>
 </resources>
