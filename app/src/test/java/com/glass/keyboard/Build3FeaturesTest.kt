@@ -129,3 +129,43 @@ class MorePanelOrderTest {
         assertTrue(ime.contains("val hideStrip = m == Mode.EMOJI || m == Mode.CLIP || m == Mode.MORE"))
     }
 }
+
+/** Voice typing: spoken marks become marks, and a delete command is only a command when it is all that was said. */
+class VoiceCommandsTest {
+    private fun ar(s: String) = VoiceCommands.apply(s, "ar")
+    private fun en(s: String) = VoiceCommands.apply(s, "en")
+
+    @Test fun arabicMarks() {
+        assertEquals("إزيك، عامل إيه؟", ar("إزيك فاصلة عامل إيه علامة استفهام"))
+        assertEquals("تمام.", ar("تمام نقطة"))
+        assertEquals("أول سطر\nتاني سطر", ar("أول سطر سطر جديد تاني سطر"))
+    }
+
+    @Test fun aWordThatIsAlsoAMarkStaysInsideASentence() {
+        assertEquals("دي نقطة مهمة", ar("دي نقطة مهمة"))
+        assertEquals("the period of time", en("the period of time"))
+        assertEquals("It was a long period.", en("It was a long period period"))
+    }
+
+    @Test fun englishMarksAndCapitals() {
+        assertEquals("hello, how are you? Fine.", en("hello comma how are you question mark fine period"))
+        assertEquals("Wow! Great", en("Wow exclamation mark great"))
+    }
+
+    @Test fun nothingSaidAsAMarkLeavesTheTextAlone() {
+        assertEquals("just words here", en("just words here"))
+        assertEquals("كلام عادي", ar("كلام عادي"))
+    }
+
+    @Test fun deleteOnlyWhenItIsAllThatWasSaid() {
+        assertTrue(VoiceCommands.isDelete("امسح", "ar"))
+        assertTrue(VoiceCommands.isDelete("Delete that", "en"))
+        assertFalse(VoiceCommands.isDelete("امسح الصحون بعد الأكل", "ar"))
+        assertFalse(VoiceCommands.isDelete("delete", "ar"))
+    }
+
+    @Test fun aMarkSaidFirstSticksToTheTextBefore() {
+        assertEquals("، وبعدين", VoiceInput.spaced(ar("فاصلة وبعدين"), "كلام", false).let { it })
+        assertEquals(" وبعدين", VoiceInput.spaced("وبعدين", "كلام", false))
+    }
+}

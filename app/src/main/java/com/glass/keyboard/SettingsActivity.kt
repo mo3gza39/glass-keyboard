@@ -317,6 +317,10 @@ class SettingsActivity : Activity() {
             if (Build.VERSION.SDK_INT >= 30) switchRow(a.getString(R.string.autofill_suggestions),
                 a.getString(R.string.passwords_cards_and_addresses_saved_in), Prefs.INLINE_AUTOFILL, true)
             actionRow(a.getString(R.string.learned_words), a.getString(R.string.learned_words_sub), "›") { page = SettingsPage.LEARNED; build() }
+            header(a.getString(R.string.voice_typing))
+            switchRow(a.getString(R.string.voice_commands), a.getString(R.string.voice_commands_sub), Prefs.VOICE_COMMANDS, true)
+            if (Build.VERSION.SDK_INT >= 31) switchRow(a.getString(R.string.voice_offline), a.getString(R.string.voice_offline_sub), Prefs.VOICE_OFFLINE, false)
+            else note(a.getString(R.string.voice_offline_old))
         }
 
         section(SettingsPage.GESTURES) {

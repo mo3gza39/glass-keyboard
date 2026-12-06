@@ -158,4 +158,18 @@ class KeyboardRobolectricTest {
         ime.commit(Calc.line(ime.calcExpr)); idle()
         assertEquals("12×3+4 = 40", text())
     }
+
+    @Test fun voiceWritesMarksOffersTheOtherGuessesAndDeletes() {
+        focus()
+        type("hi ")
+        ime.commitSpoken("how are you question mark", listOf("who are you question mark")); idle()
+        assertEquals("hi how are you?", text())
+        ime.computeSuggestions()
+        assertTrue(ime.bar.suggestions.toString(), "who are you?" in ime.bar.suggestions)
+        ime.handleSuggestion(ime.bar.suggestions.indexOf("who are you?"), "who are you?"); idle()
+        assertEquals("hi who are you?", text())
+        // "delete that" alone takes away what voice wrote last
+        ime.commitSpoken("delete that"); idle()
+        assertEquals("hi ", text())
+    }
 }

@@ -353,6 +353,15 @@
     <string name="voice_not_working">La saisie vocale ne fonctionne pas pour le moment</string>
     <string name="voice_no_service">Ce téléphone n\'a pas de service de reconnaissance vocale</string>
     <string name="voice_not_in_password">La saisie vocale est désactivée dans les champs de mot de passe</string>
+    <string name="voice_commands">Ponctuation et commandes à la voix</string>
+    <string name="voice_commands_sub">Dites « virgule », « point d\'interrogation », « nouvelle ligne », et « point » à la fin. Dites seulement « efface » pour retirer ce que vous venez de dire. Marche dans chaque langue parlée</string>
+    <string name="voice_offline">Voix sur le téléphone uniquement</string>
+    <string name="voice_offline_sub">Ce que vous dites ne quitte jamais le téléphone, et ça marche sans internet. Le téléphone télécharge la langue la première fois</string>
+    <string name="voice_offline_old">La saisie vocale sans internet demande Android 12 ou plus récent</string>
+    <string name="voice_note_offline">Sur le téléphone uniquement : rien de ce que vous dites n\'en sort</string>
+    <string name="voice_offline_unavailable">Ce téléphone ne sait pas reconnaître la voix seul. Désactivez « Voix sur le téléphone uniquement » dans les réglages pour utiliser la saisie vocale</string>
+    <string name="voice_offline_downloading">Téléchargement de cette langue pour la saisie vocale hors ligne. Réessayez une fois terminé</string>
+    <string name="voice_offline_lang_missing">Cette langue n\'est pas téléchargée pour la saisie vocale hors ligne sur ce téléphone</string>
     <string name="voice_note">Utilise le service vocal du téléphone (souvent Google) : ce que vous dites peut lui être envoyé par Internet</string>
     <string name="voice_note_private">Navigation privée : demande au service vocal de rester sur le téléphone (si la langue est téléchargée)</string>
     <string name="voice_write">✓  Écrire</string>

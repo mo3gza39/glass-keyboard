@@ -353,6 +353,15 @@
     <string name="voice_not_working">La escritura por voz no funciona ahora mismo</string>
     <string name="voice_no_service">Este teléfono no tiene servicio de reconocimiento de voz</string>
     <string name="voice_not_in_password">El dictado por voz está desactivado en campos de contraseña</string>
+    <string name="voice_commands">Puntuación y comandos por voz</string>
+    <string name="voice_commands_sub">Di «coma», «signo de interrogación», «nueva línea» y «punto» al final. Di solo «borra» para quitar lo que acabas de decir. Funciona en cada idioma que hables</string>
+    <string name="voice_offline">Voz solo en el teléfono</string>
+    <string name="voice_offline_sub">Lo que dices nunca sale del teléfono y funciona sin internet. El teléfono descarga el idioma la primera vez</string>
+    <string name="voice_offline_old">El dictado sin internet necesita Android 12 o posterior</string>
+    <string name="voice_note_offline">Solo en el teléfono: nada de lo que dices sale de él</string>
+    <string name="voice_offline_unavailable">Este teléfono no puede reconocer la voz por sí solo. Desactiva «Voz solo en el teléfono» en los ajustes para usar el dictado</string>
+    <string name="voice_offline_downloading">Descargando este idioma para el dictado sin conexión. Vuelve a intentarlo cuando termine</string>
+    <string name="voice_offline_lang_missing">Este idioma no está descargado para el dictado sin conexión en este teléfono</string>
     <string name="voice_note">Usa el servicio de voz del teléfono (normalmente Google): lo que dices puede enviarse por internet</string>
     <string name="voice_note_private">Incógnito: pide al servicio de voz que no salga del teléfono (si el idioma está descargado)</string>
     <string name="voice_write">✓  Escribir</string>

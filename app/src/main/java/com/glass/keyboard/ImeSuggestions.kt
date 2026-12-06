@@ -32,7 +32,15 @@ internal fun GlassIME.computeSuggestionsNow() {
     }
     // Fields marked "no suggestions" (browser/search bars) still get word suggestions; only auto-correct is off there.
     if (password() && !boxOn) { bar.suggestions = listOf("", "", ""); return }
-    shortcutSugg = emptyMap()
+    shortcutSugg = emptyMap(); voiceSugg = emptyMap()
+    // right after voice wrote something: the recogniser's other guesses, a tap puts one in its place
+    voiceAlternatives()?.let { alts ->
+        // shown as they would be written ("who are you?", not "who are you question mark")
+        val cmds = prefs.getBoolean(Prefs.VOICE_COMMANDS, true)
+        voiceSugg = alts.associateBy { (if (cmds) VoiceCommands.apply(it, lang) else it).preview(18) }
+        bar.suggestions = EmailSuggest.slots(voiceSugg.keys.toList())
+        return
+    }
     if (!boxOn && field == FieldKind.TEXT) {
         // a shortcut being typed (";si" → your signature) or a quick command ("/e" → /en)
         val raw = textBefore(64).takeLastWhile { !it.isWhitespace() }
@@ -136,6 +144,7 @@ internal fun GlassIME.handleSuggestion(index: Int, word: String) {
     val verbatim = word.length > 2 && word.startsWith("\"") && word.endsWith("\"")
     val w = if (verbatim) word.substring(1, word.length - 1) else word
     if (w in tokenSugg) { acceptToken(w); return }
+    voiceSugg[word]?.let { useVoiceAlternative(it); return }
     shortcutSugg[word]?.let { k ->
         // the trigger or command is completed, then run as if space was pressed
         val raw = textBefore(64).takeLastWhile { !it.isWhitespace() }

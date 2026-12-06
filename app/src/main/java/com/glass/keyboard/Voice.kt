@@ -8,6 +8,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.os.Build
 import android.os.Bundle
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
@@ -20,10 +21,14 @@ import android.widget.TextView
 import android.widget.Toast
 
 /**
- * Voice typing, stage 1: the phone's own speech recognition (on most phones Google's). The 🎤 tool opens a panel in
- * place of the letters; what you say shows there as you speak, and goes into the field when you stop (or tap ✓).
+ * Voice typing with the phone's own speech recognition (on most phones Google's). The 🎤 tool opens a panel in place of
+ * the letters; what you say shows there as you speak, and goes into the field when you stop (or tap ✓).
  * Egyptian Arabic is asked for as ar-EG. In incognito the recogniser is asked to stay on the phone (it works without the
  * internet when the phone has that language downloaded for speech).
+ *
+ * "Voice on the phone only" (settings, Android 12+) uses the phone's on-device recogniser: what you say never leaves
+ * the phone, and it works without the internet. Spoken marks and commands ("فاصلة", "امسح") are handled by
+ * [VoiceCommands]; the recogniser's other guesses are offered in the suggestion strip afterwards.
  */
 internal class VoiceInput(private val ime: GlassIME) {
     private var rec: SpeechRecognizer? = null
@@ -33,6 +38,9 @@ internal class VoiceInput(private val ime: GlassIME) {
 
     fun available() = SpeechRecognizer.isRecognitionAvailable(ime)
 
+    /** "Voice on the phone only" is switched on (it needs Android 12's on-device recogniser). */
+    private fun onDeviceOnly() = ime.prefs.getBoolean(Prefs.VOICE_OFFLINE, false)
+
     fun hasMic() = ime.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
 
     /** The 🎤 tool: listens, or first asks for the microphone (in a small screen of the app: a keyboard can't ask). */
@@ -40,7 +48,11 @@ internal class VoiceInput(private val ime: GlassIME) {
         if (ime.mode == Mode.VOICE) { stop(); return }
         // a password is never said out loud to the speech service (the keyboard doesn't learn or send what is typed there either)
         if (ime.password() && !ime.boxOn) { Toast.makeText(ime, R.string.voice_not_in_password, Toast.LENGTH_SHORT).show(); return }
-        if (!available()) { Toast.makeText(ime, R.string.voice_no_service, Toast.LENGTH_LONG).show(); return }
+        if (onDeviceOnly()) {
+            if (Build.VERSION.SDK_INT < 31 || !SpeechRecognizer.isOnDeviceRecognitionAvailable(ime)) {
+                Toast.makeText(ime, R.string.voice_offline_unavailable, Toast.LENGTH_LONG).show(); return
+            }
+        } else if (!available()) { Toast.makeText(ime, R.string.voice_no_service, Toast.LENGTH_LONG).show(); return }
         if (!hasMic()) {
             ime.startActivity(Intent(ime, MicPermissionActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             return
@@ -53,7 +65,10 @@ internal class VoiceInput(private val ime: GlassIME) {
     private fun start() {
         cancel()
         partial = ""
-        val r = runCatching { SpeechRecognizer.createSpeechRecognizer(ime) }.getOrNull()
+        val onDevice = onDeviceOnly() && Build.VERSION.SDK_INT >= 31
+        val r = runCatching {
+            if (onDevice) SpeechRecognizer.createOnDeviceSpeechRecognizer(ime) else SpeechRecognizer.createSpeechRecognizer(ime)
+        }.getOrNull()
             ?: run { panel?.status(ime.getString(R.string.voice_no_service), true); return }
         rec = r
         r.setRecognitionListener(object : RecognitionListener {
@@ -64,14 +79,20 @@ internal class VoiceInput(private val ime: GlassIME) {
             override fun onEndOfSpeech() { panel?.level(0f) }
             override fun onError(error: Int) {
                 // with words already heard, a late error (timeout at the end) still writes them
-                if (partial.isNotBlank()) { finish(partial); return }
-                panel?.status(ime.getString(message(error)), true)
+                if (partial.isNotBlank()) { finish(partial, emptyList()); return }
+                // on the phone only, a language that isn't downloaded yet: the phone is asked to download it (Android 13+)
+                val missing = error == 12 || error == 13
+                if (onDevice && missing && Build.VERSION.SDK_INT >= 33) {
+                    runCatching { r.triggerModelDownload(intent()) }
+                    panel?.status(ime.getString(R.string.voice_offline_downloading), true)
+                } else panel?.status(ime.getString(if (onDevice && missing) R.string.voice_offline_lang_missing else message(error)), true)
                 panel?.level(0f)
                 destroy()
             }
             override fun onResults(results: Bundle?) {
-                val best = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
-                finish(best.ifBlank { partial })
+                val all = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION).orEmpty().map { it.trim() }.filter { it.isNotEmpty() }
+                val best = all.firstOrNull() ?: partial
+                finish(best, all.drop(1).filter { it != best })
             }
             override fun onPartialResults(partialResults: Bundle?) {
                 val p = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull() ?: return
@@ -79,14 +100,19 @@ internal class VoiceInput(private val ime: GlassIME) {
             }
             override fun onEvent(eventType: Int, params: Bundle?) {}
         })
+        runCatching { r.startListening(intent()) }.onFailure { panel?.status(ime.getString(R.string.voice_not_working), true); destroy() }
+    }
+
+    /** What the recogniser is asked for: the language, what was heard so far, and up to 4 guesses (the others are offered after). */
+    private fun intent(): Intent {
         val i = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
             .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             .putExtra(RecognizerIntent.EXTRA_LANGUAGE, locale(ime.lang))
             .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-            .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+            .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 4)
             .putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, ime.packageName)
-        if (ime.privateMode()) i.putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
-        runCatching { r.startListening(i) }.onFailure { panel?.status(ime.getString(R.string.voice_not_working), true); destroy() }
+        if (ime.privateMode() || onDeviceOnly()) i.putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+        return i
     }
 
     /** ✓: stop listening; what was heard is written when the recogniser hands in its last result. */
@@ -104,11 +130,11 @@ internal class VoiceInput(private val ime: GlassIME) {
 
     fun detached(p: VoicePanel) { if (panel === p) { panel = null; cancel() } }
 
-    private fun finish(text: String) {
+    private fun finish(text: String, others: List<String>) {
         destroy()
         val t = text.trim()
-        if (t.isNotEmpty()) ime.commitSpoken(t)
         ime.showMode(Mode.KEYS)
+        if (t.isNotEmpty()) ime.commitSpoken(t, others)
     }
 
     companion object {
@@ -128,19 +154,74 @@ internal class VoiceInput(private val ime: GlassIME) {
 
         /** Spoken text as it goes into the field: a space before it when it follows a word, a capital at a sentence start. */
         fun spaced(spoken: String, before: String, capital: Boolean): String {
-            var s = spoken.trim()
+            var s = spoken.trim(' ')
             if (capital && s.isNotEmpty() && s[0].isLowerCase()) s = s[0].uppercaseChar() + s.substring(1)
-            val needSpace = before.isNotEmpty() && !before.last().isWhitespace() && before.last() !in "([{«\"'"
+            // a mark or a line break said first sticks to what is already there
+            val needSpace = s.isNotEmpty() && s[0] !in ",.?!:;،؛؟\n" &&
+                before.isNotEmpty() && !before.last().isWhitespace() && before.last() !in "([{«\"'"
             return (if (needSpace) " " else "") + s
         }
     }
 }
 
-/** Writes what was said where the keys type (the field, or the translation box when it is open). */
-internal fun GlassIME.commitSpoken(text: String) {
-    val before = textBefore(2)
-    commit(VoiceInput.spaced(text, before, capital = isLatin && shift == 1))
-    if (learning()) Stats.word()
+/** What voice wrote last: kept so the recogniser's other guesses can take its place from the suggestion strip. */
+internal class VoiceWritten(val text: String, val others: List<String>, val before: String, val capital: Boolean, val lang: String)
+
+/**
+ * Writes what was said where the keys type (the field, or the translation box when it is open), with spoken marks
+ * turned into marks. "امسح" alone deletes what voice wrote last (or else the last word). The words are learned.
+ */
+internal fun GlassIME.commitSpoken(said: String, others: List<String> = emptyList()) {
+    val commands = prefs.getBoolean(Prefs.VOICE_COMMANDS, true)
+    if (commands && VoiceCommands.isDelete(said, lang)) {
+        val last = voiceLast
+        if (last != null && textBefore(last.text.length) == last.text) replaceBefore(last.text.length, "") else deleteWordBack()
+        voiceLast = null
+        updateShiftAuto(); updateSuggestions(); return
+    }
+    val before = textBefore(48)
+    val capital = isLatin && shift == 1
+    val out = spokenText(said, before, capital, commands)
+    commit(out)
+    learnSpoken(out, before)
+    voiceLast = VoiceWritten(out, others.filter { it.isNotBlank() && it != said }.distinct().take(3), before, capital, lang)
+    updateShiftAuto(); updateSuggestions()
+}
+
+internal fun GlassIME.spokenText(said: String, before: String, capital: Boolean, commands: Boolean = prefs.getBoolean(Prefs.VOICE_COMMANDS, true)) =
+    VoiceInput.spaced(if (commands) VoiceCommands.apply(said, lang) else said, before.takeLast(2), capital)
+
+/** The words that were said, learned like typed ones (never in incognito or with learning off). */
+internal fun GlassIME.learnSpoken(text: String, before: String) {
+    if (!learning()) return
+    val d = dict(lang)
+    val ctx = before.split(Regex("[^\\p{L}\\p{M}'’]+")).filter { it.isNotEmpty() }
+    var prev2 = ctx.getOrNull(ctx.size - 2); var prev = ctx.lastOrNull()
+    // a mark ends the sentence: the next word doesn't follow the one before it
+    for (part in Regex("[\\p{L}\\p{M}'’]+|[.?!؟\n]").findAll(text).map { it.value }) {
+        if (!part[0].isLetter()) { prev = null; prev2 = null; continue }
+        d.learn(part, prev, 1, prev2); Stats.word()
+        prev2 = prev; prev = part
+    }
+}
+
+/** The strip offers the recogniser's other guesses right after voice wrote something; a tap puts one in its place. */
+internal fun GlassIME.voiceAlternatives(): List<String>? {
+    val v = voiceLast ?: return null
+    if (v.lang != lang || textBefore(v.text.length) != v.text) { voiceLast = null; return null }
+    // kept with no guesses left too: "امسح" still takes the whole of what voice wrote
+    return v.others.ifEmpty { null }
+}
+
+internal fun GlassIME.useVoiceAlternative(alt: String) {
+    val v = voiceLast ?: return
+    if (textBefore(v.text.length) != v.text) { voiceLast = null; return }
+    val out = spokenText(alt, v.before, v.capital)
+    replaceBefore(v.text.length, out)
+    // the guess that was picked is the right one: learned a little more firmly
+    learnSpoken(out, v.before); learnSpoken(out, v.before)
+    val said = v.others.toMutableList().apply { remove(alt) }
+    voiceLast = VoiceWritten(out, said, v.before, v.capital, v.lang)
     updateShiftAuto(); updateSuggestions()
 }
 

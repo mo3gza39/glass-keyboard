@@ -33,6 +33,8 @@ object Prefs {
     const val INLINE_AUTOFILL = "inline_autofill"  // passwords / cards / addresses from the autofill service in the strip (Android 11+)
     const val ONE_HAND = "one_hand"    // off | left | right: the letters narrower, on one side of the screen
     const val STATS = "stats"          // count typing statistics (numbers only); on by default
+    const val VOICE_COMMANDS = "voice_commands"  // spoken marks and commands ("فاصلة", "new line", "امسح"); on by default
+    const val VOICE_OFFLINE = "voice_offline"    // voice only with the phone's on-device recogniser (Android 12+); off by default
 
     /**
      * Settings saved by older versions, renamed once: the sound sets were "ios" (now "modern") and "modern" (now

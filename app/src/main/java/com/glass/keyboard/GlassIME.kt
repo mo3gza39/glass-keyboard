@@ -71,6 +71,10 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
     /** What is in the calculator, kept while the keyboard is open so it is still there when the calculator comes back. */
     internal var calcExpr = ""
     internal val voice = VoiceInput(this)
+    /** What voice wrote last, with the recogniser's other guesses (offered in the strip until something else is typed). */
+    internal var voiceLast: VoiceWritten? = null
+    /** The strip's labels for those guesses → the guess. */
+    internal var voiceSugg: Map<String, String> = emptyMap()
     /** The keyboard's own box the keys type into (translation or clipboard search), or null: they type into the app. */
     internal val box: TypingBox? get() = if (tr.on) tr else if (cs.on) cs else null
     internal val boxOn get() = tr.on || cs.on
@@ -304,7 +308,7 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
                 commit(line); calcExpr = ""; showMode(Mode.KEYS); updateShiftAuto(); updateSuggestions()
             }, { showMode(Mode.KEYS) }, { sounds.play('k'); if (prefs.getBoolean(Prefs.HAPTIC, false)) kv.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP) }), lp)
             Mode.VOICE -> content.addView(VoicePanel(this, theme, Prefs.LANG_NAMES[lang] ?: lang,
-                getString(if (privateMode()) R.string.voice_note_private else R.string.voice_note),
+                getString(if (prefs.getBoolean(Prefs.VOICE_OFFLINE, false)) R.string.voice_note_offline else if (privateMode()) R.string.voice_note_private else R.string.voice_note),
                 { voice.stop() }, { voice.cancel(); showMode(Mode.KEYS) }, { voice.detached(it) }).also { voice.attach(it) }, lp)
             Mode.KEYS -> { mode = Mode.KEYS; content.addView(kvHolder, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)) }
         }
@@ -381,7 +385,7 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
         val action = info.imeOptions and EditorInfo.IME_MASK_ACTION
         val noAction = (info.imeOptions and EditorInfo.IME_FLAG_NO_ENTER_ACTION) != 0
         kv.enterIcon = Fields.enterIcon(action, noAction)
-        if (!restarting) { tr.close(); cs.close() }
+        if (!restarting) { tr.close(); cs.close(); voiceLast = null }
         lastCorrection = null; lastAutoSpace = false
         clip.sync()
         clip.refresh()

@@ -353,6 +353,15 @@
     <string name="voice_not_working">الكتابة بالصوت مش شغالة دلوقتي</string>
     <string name="voice_no_service">الموبايل ده مفيهوش خدمة للتعرف على الكلام</string>
     <string name="voice_not_in_password">الكتابة بالصوت مقفولة في خانات الباسورد</string>
+    <string name="voice_commands">علامات وأوامر بالصوت</string>
+    <string name="voice_commands_sub">قول «فاصلة» أو «علامة استفهام» أو «سطر جديد»، و«نقطة» في آخر الكلام. قول «امسح» لوحدها عشان تمسح اللي لسه قايله. بتشتغل بكل لغة بتتكلم بيها</string>
+    <string name="voice_offline">الصوت على الموبايل بس</string>
+    <string name="voice_offline_sub">كلامك عمره ما يخرج من الموبايل، وبيشتغل من غير نت. الموبايل بينزّل اللغة أول مرة</string>
+    <string name="voice_offline_old">الكتابة بالصوت من غير نت محتاجة أندرويد 12 أو أحدث</string>
+    <string name="voice_note_offline">على الموبايل بس: مفيش حاجة من كلامك بتخرج منه</string>
+    <string name="voice_offline_unavailable">الموبايل ده مش بيعرف يتعرّف على الكلام لوحده. اقفل «الصوت على الموبايل بس» من الإعدادات عشان تكتب بالصوت</string>
+    <string name="voice_offline_downloading">بينزّل اللغة دي للكلام من غير نت. جرّب تاني لما يخلص</string>
+    <string name="voice_offline_lang_missing">اللغة دي مش متنزلة للكلام من غير نت على الموبايل ده</string>
     <string name="voice_note">بيستخدم خدمة الكلام اللي على موبايلك (غالبًا بتاعة جوجل)، واللي بتقوله ممكن يروحلها على النت</string>
     <string name="voice_note_private">وضع التخفي: بيطلب من خدمة الكلام إنها متطلعش من الموبايل (بتشتغل لو اللغة متنزلة للكلام)</string>
     <string name="voice_write">✓  اكتبه</string>

@@ -354,6 +354,15 @@
     <string name="voice_not_working">Voice typing isn\'t working right now</string>
     <string name="voice_no_service">This phone has no speech recognition service</string>
     <string name="voice_not_in_password">Voice typing is off in password fields</string>
+    <string name="voice_commands">Punctuation and commands by voice</string>
+    <string name="voice_commands_sub">Say “comma”, “question mark”, “new line”, and “period” at the end. Say only “delete” to remove what you just said. Works in each language you speak</string>
+    <string name="voice_offline">Voice on the phone only</string>
+    <string name="voice_offline_sub">What you say never leaves the phone, and it works without internet. The phone downloads the language the first time</string>
+    <string name="voice_offline_old">Voice typing without internet needs Android 12 or newer</string>
+    <string name="voice_note_offline">On the phone only: nothing you say leaves it</string>
+    <string name="voice_offline_unavailable">This phone can\'t recognise speech by itself. Turn off “Voice on the phone only” in the settings to use voice typing</string>
+    <string name="voice_offline_downloading">Downloading this language for offline speech. Try again when it\'s done</string>
+    <string name="voice_offline_lang_missing">This language isn\'t downloaded for offline speech on this phone</string>
     <string name="voice_note">Uses your phone\'s speech service (usually Google\'s): what you say may go to it over the internet</string>
     <string name="voice_note_private">Incognito: asks the speech service to stay on the phone (works when this language is downloaded for speech)</string>
     <string name="voice_write">✓  Write it</string>
