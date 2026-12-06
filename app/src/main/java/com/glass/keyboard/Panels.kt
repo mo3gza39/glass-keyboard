@@ -313,8 +313,11 @@ private class TileGrid(ctx: Context, private val cols: Int, private val cellH: I
 }
 
 class MorePanel(ctx: Context, private val t: KbTheme, barIds: List<String>, private val onAction: (String) -> Unit,
-                private val onBarChange: (List<String>) -> Unit, private val rtlText: Boolean = false) : LinearLayout(ctx) {
+                private val onBarChange: (List<String>) -> Unit, orderIds: List<String> = Tools.ALL.map { it.id },
+                private val onOrderChange: (List<String>) -> Unit = {}, private val rtlText: Boolean = false) : LinearLayout(ctx) {
     private val bar = barIds.toMutableList()
+    /** Every tool, in the order the user arranged them here (the ones on the bar keep their place in it, unseen). */
+    private var order = orderIds
     private var editing = false
     private val grid = LinearLayout(ctx).apply { orientation = VERTICAL; layoutDirection = L.dir(context); clipChildren = false; clipToPadding = false }
     private val title = TextView(ctx); private val sub = TextView(ctx)
@@ -348,36 +351,43 @@ class MorePanel(ctx: Context, private val t: KbTheme, barIds: List<String>, priv
         grid.removeAllViews(); grid.setPadding(pad / 2, 0, pad / 2, pad)
         if (!editing) {
             // what is already on the bar is one tap away there, so it is not repeated here
-            val rest = Tools.ALL.filter { it.id !in bar && Tools.usable(context, it.id) }
-            if (rest.isEmpty()) label(context.getString(R.string.all_tools_are_on_the_bar)) else addTiles(rest)
+            val rest = rest()
+            if (rest.isEmpty()) label(context.getString(R.string.all_tools_are_on_the_bar)) else addTiles(rest, ::saveOrder)
             return
         }
         // Editing: the tools already on the bar are listed once, on top (tap to remove); only the rest is offered below.
         val chosen = bar.mapNotNull { Tools.get(it) }
         label(context.getString(R.string.on_the_bar, chosen.size, Tools.MAX))
         if (chosen.isEmpty()) label(context.getString(R.string.empty_pick_from_below))
-        addTiles(chosen, reorder = true)
-        val rest = Tools.ALL.filter { it.id !in bar && Tools.usable(context, it.id) }
-        if (rest.isNotEmpty()) { label(context.getString(R.string.other_tools)); addTiles(rest) }
+        addTiles(chosen) { ids -> bar.clear(); bar += ids; onBarChange(bar.toList()) }
+        val rest = rest()
+        if (rest.isNotEmpty()) { label(context.getString(R.string.other_tools)); addTiles(rest, ::saveOrder) }
     }
+
+    /** The tools not on the bar, in the user's order. */
+    private fun rest() = order.filter { it !in bar && Tools.usable(context, it) }.mapNotNull { Tools.get(it) }
+
+    private fun saveOrder(ids: List<String>) { order = Tools.merge(order, ids); onOrderChange(order) }
 
     private fun label(s: String) = grid.addView(TextView(context).apply {
         text = s; textSize = 12f; setTextColor(t.hint); typeface = Fonts.w(600); setPadding(pad, pad / 2, pad, 0)
     })
 
-    private fun addTiles(list: List<Tool>, reorder: Boolean = false) {
+    /** [onReorder]: the tiles can be rearranged (long press, then drag); it gets their ids in the new order. */
+    private fun addTiles(list: List<Tool>, onReorder: ((List<String>) -> Unit)? = null) {
         val inset = pad / 3
         val g = TileGrid(context, 4, context.dp(68f).toInt() + inset * 2, inset)
         val views = list.map { tile(it) }
         views.forEach { g.addView(it) }
         grid.addView(g, LayoutParams(MATCH, WRAP))
-        if (reorder) views.indices.forEach { enableReorder(views, list, it) }
+        if (onReorder != null) views.indices.forEach { enableReorder(views, list, it, onReorder) }
     }
 
-    /** Long-press a tile on the bar, then drag: the others slide out of the way; letting go saves the new order. */
+    /** Long-press a tile, then drag: the others slide out of the way; letting go saves the new order. */
     @SuppressLint("ClickableViewAccessibility")
-    private fun enableReorder(views: List<View>, list: List<Tool>, i: Int) {
+    private fun enableReorder(views: List<View>, list: List<Tool>, i: Int, onReorder: (List<String>) -> Unit) {
         val v = views[i]
+        val ids = list.map { it.id }.toMutableList()
         val slop = android.view.ViewConfiguration.get(context).scaledTouchSlop
         var x0 = 0f; var y0 = 0f; var dragging = false; var slot = i
         fun cx(j: Int) = views[j].left + views[j].width / 2f
@@ -402,9 +412,9 @@ class MorePanel(ctx: Context, private val t: KbTheme, barIds: List<String>, priv
                         var best = slot; var bd = Float.MAX_VALUE
                         for (j in views.indices) { val d = (px - cx(j)) * (px - cx(j)) + (py - cy(j)) * (py - cy(j)); if (d < bd) { bd = d; best = j } }
                         if (best != slot) {
-                            bar.remove(list[i].id); bar.add(best, list[i].id); slot = best
+                            ids.remove(list[i].id); ids.add(best, list[i].id); slot = best
                             for (j in views.indices) if (j != i) {
-                                val sj = bar.indexOf(list[j].id)
+                                val sj = ids.indexOf(list[j].id)
                                 views[j].animate().translationX(cx(sj) - cx(j)).translationY(cy(sj) - cy(j)).setDuration(140).start()
                             }
                         }
@@ -412,7 +422,7 @@ class MorePanel(ctx: Context, private val t: KbTheme, barIds: List<String>, priv
                     }
                 android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> {
                     v.removeCallbacks(start)
-                    if (dragging) { dragging = false; onBarChange(bar.toList()); render(); true } else false
+                    if (dragging) { dragging = false; onReorder(ids.toList()); render(); true } else false
                 }
                 else -> false
             }

@@ -90,8 +90,8 @@
     <string name="customize_the_bar">Leiste anpassen</string>
     <string name="default_label">Standard</string>
     <string name="tools">Werkzeuge</string>
-    <string name="long_press_a_tool_on_the">Werkzeug in der Leiste lang drücken und ziehen zum Sortieren. Antippen zum Entfernen. Bis zu %1$d Werkzeuge</string>
-    <string name="tap_a_tool_to_use_it">Werkzeug antippen zum Nutzen. Was schon in der Leiste ist, steht hier nicht</string>
+    <string name="long_press_a_tool_on_the">Werkzeug lang drücken und ziehen zum Sortieren. Eines in der Leiste antippen zum Entfernen. Bis zu %1$d Werkzeuge</string>
+    <string name="tap_a_tool_to_use_it">Werkzeug antippen zum Nutzen, lang drücken und ziehen zum Sortieren. Was schon in der Leiste ist, steht hier nicht</string>
     <string name="done">Fertig ✓</string>
     <string name="customize_the_bar_2">✎ Leiste anpassen</string>
     <string name="all_tools_are_on_the_bar">Alle Werkzeuge sind in der Leiste</string>

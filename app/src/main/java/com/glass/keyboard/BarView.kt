@@ -63,7 +63,7 @@ class BarView(ctx: Context, private val cb: Callback) : View(ctx) {
     var rtlText = false; set(v) { if (v != field) { field = v; invalidate() } }
     /** Space-bar trackpad on: the strip says how it works instead of showing suggestions. */
     var cursorHint = false; set(v) { if (v != field) { field = v; invalidate() } }
-    /** The emoji and clipboard panels take the suggestion strip's place: only the toolbar is left. */
+    /** The emoji, clipboard and ⋯ panels take the suggestion strip's place: only the toolbar is left. */
     var stripHidden = false; set(v) { if (v != field) { field = v; requestLayout(); invalidate() } }
     private val stripShown get() = showSuggestions && !stripHidden
 

@@ -109,3 +109,23 @@ class ResponsivenessTest {
         assertTrue(onKeyEnd.contains("TYPE_TEXT_FLAG_CAP_CHARACTERS"))
     }
 }
+
+/** The ⋯ panel: its tools keep the order the user dragged them into, and it covers the suggestion strip too. */
+class MorePanelOrderTest {
+    @Test fun rearrangedToolsKeepTheirPlacesAmongTheOthers() {
+        // "clip" and "emoji" are on the bar (not shown in the panel); the shown ones are rearranged around them
+        val order = listOf("settings", "clip", "translate", "emoji", "copy", "paste")
+        val shown = listOf("paste", "settings", "copy", "translate")
+        assertEquals(listOf("paste", "clip", "settings", "emoji", "copy", "translate"), Tools.merge(order, shown))
+    }
+
+    @Test fun everyToolHasAPlaceInTheOrder() {
+        val all = Tools.ALL.map { it.id }
+        assertEquals(all.toSet(), Tools.merge(all, all.reversed()).toSet())
+    }
+
+    @Test fun morePanelTakesTheSuggestionStripsPlace() {
+        val ime = File("src/main/java/com/glass/keyboard/GlassIME.kt").readText()
+        assertTrue(ime.contains("val hideStrip = m == Mode.EMOJI || m == Mode.CLIP || m == Mode.MORE"))
+    }
+}

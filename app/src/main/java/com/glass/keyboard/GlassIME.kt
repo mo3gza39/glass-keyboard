@@ -278,10 +278,10 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
         // clipboard, the settings) must stay inside its own box, or what scrolls up covers the toolbar above it.
         content.clipChildren = m != Mode.KEYS
         content.removeAllViews()
-        // the emoji and clipboard panels take the suggestion strip's place (the emoji tabs sit where it was); every panel takes
+        // the emoji, clipboard and ⋯ panels take the suggestion strip's place (the emoji tabs sit where it was); every panel takes
         // the emoji row's place when that row is on. The keyboard keeps its height either way.
         val w = resources.displayMetrics.widthPixels
-        val hideStrip = m == Mode.EMOJI || m == Mode.CLIP
+        val hideStrip = m == Mode.EMOJI || m == Mode.CLIP || m == Mode.MORE
         bar.stripHidden = hideStrip
         val extra = (if (m != Mode.KEYS && emojiRowAllowed()) emojiRow.heightFor(w) else 0) + (if (hideStrip) bar.stripHeightFor(w) else 0)
         val lp = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, panelHeight() + extra)
@@ -299,7 +299,7 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
             Mode.SIZE -> content.addView(SizePanel(this, theme, prefs, { bar.requestLayout() }, { showMode(Mode.KEYS) }), lp)
             Mode.MORE -> content.addView(MorePanel(this, theme, Tools.bar(prefs), { runTool(it, fromPanel = true) }, { ids ->
                 Tools.setBar(prefs, ids); refreshToolbar()
-            }, rtlText = !isLatin), lp)
+            }, Tools.order(prefs), { Tools.setOrder(prefs, it) }, rtlText = !isLatin), lp)
             Mode.CALC -> content.addView(CalcPanel(this, theme, calcExpr, { calcExpr = it }, { line ->
                 commit(line); calcExpr = ""; showMode(Mode.KEYS); updateShiftAuto(); updateSuggestions()
             }, { showMode(Mode.KEYS) }, { sounds.play('k'); if (prefs.getBoolean(Prefs.HAPTIC, false)) kv.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP) }), lp)

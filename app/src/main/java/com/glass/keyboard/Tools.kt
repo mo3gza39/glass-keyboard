@@ -54,4 +54,18 @@ object Tools {
         p.getString("toolbar", null)?.split(",")?.filter { it in byId }?.take(MAX) ?: DEFAULT
 
     fun setBar(p: SharedPreferences, ids: List<String>) = p.edit().putString("toolbar", ids.joinToString(",")).apply()
+
+    /** The order of the tools in the ⋯ panel, as the user arranged it; tools added in a later version come at the end. */
+    fun order(p: SharedPreferences): List<String> {
+        val saved = p.getString("tool_order", null)?.split(",")?.filter { it in byId }?.distinct() ?: emptyList()
+        return saved + ALL.map { it.id }.filter { it !in saved }
+    }
+
+    fun setOrder(p: SharedPreferences, ids: List<String>) = p.edit().putString("tool_order", ids.joinToString(",")).apply()
+
+    /** [order] with the tools of [sub] (a part of it, rearranged) put in their new order, in the places they held. */
+    fun merge(order: List<String>, sub: List<String>): List<String> {
+        val inSub = sub.toSet(); val next = sub.iterator()
+        return order.map { id -> if (id in inSub && next.hasNext()) next.next() else id }
+    }
 }

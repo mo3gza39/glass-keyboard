@@ -90,8 +90,8 @@
     <string name="customize_the_bar">Personalizar la barra</string>
     <string name="default_label">Predeterminado</string>
     <string name="tools">Herramientas</string>
-    <string name="long_press_a_tool_on_the">Mantén pulsada una herramienta de la barra y arrástrala para reordenar. Tócala para quitarla. Hasta %1$d herramientas</string>
-    <string name="tap_a_tool_to_use_it">Toca una herramienta para usarla. Las que ya están en la barra no aparecen aquí</string>
+    <string name="long_press_a_tool_on_the">Mantén pulsada una herramienta y arrástrala para reordenar. Toca una de la barra para quitarla. Hasta %1$d herramientas</string>
+    <string name="tap_a_tool_to_use_it">Toca una herramienta para usarla; mantén pulsada y arrastra para reordenar. Las que ya están en la barra no aparecen aquí</string>
     <string name="done">Listo ✓</string>
     <string name="customize_the_bar_2">✎ Personalizar la barra</string>
     <string name="all_tools_are_on_the_bar">Todas las herramientas están en la barra</string>

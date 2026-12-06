@@ -90,8 +90,8 @@
     <string name="customize_the_bar">تخصيص الشريط</string>
     <string name="default_label">الافتراضي</string>
     <string name="tools">الأدوات</string>
-    <string name="long_press_a_tool_on_the">اضغط مطوّلاً على أداة في الشريط وحرّكها علشان تغيّر ترتيبها. دوس عليها علشان تشيلها. لحد %1$d أدوات</string>
-    <string name="tap_a_tool_to_use_it">اضغط على أي أداة علشان تستخدمها. اللي في الشريط مش هنا</string>
+    <string name="long_press_a_tool_on_the">اضغط مطوّلاً على أي أداة وحرّكها علشان تغيّر ترتيبها. دوس على اللي في الشريط علشان تشيلها. لحد %1$d أدوات</string>
+    <string name="tap_a_tool_to_use_it">اضغط على أي أداة علشان تستخدمها، واضغط مطوّلاً وحرّكها علشان تغيّر ترتيبها. اللي في الشريط مش هنا</string>
     <string name="done">تم ✓</string>
     <string name="customize_the_bar_2">✎ تخصيص الشريط</string>
     <string name="all_tools_are_on_the_bar">كل الأدوات في الشريط</string>

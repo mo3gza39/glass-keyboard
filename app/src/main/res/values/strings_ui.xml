@@ -91,8 +91,8 @@
     <string name="customize_the_bar">Customize the bar</string>
     <string name="default_label">Default</string>
     <string name="tools">Tools</string>
-    <string name="long_press_a_tool_on_the">Long-press a tool on the bar and drag it to reorder. Tap it to remove it. Up to %1$d tools</string>
-    <string name="tap_a_tool_to_use_it">Tap a tool to use it. Tools already on the bar aren\'t listed here</string>
+    <string name="long_press_a_tool_on_the">Long-press a tool and drag it to reorder. Tap one on the bar to remove it. Up to %1$d tools</string>
+    <string name="tap_a_tool_to_use_it">Tap a tool to use it. Long-press and drag to reorder. Tools already on the bar aren\'t listed here</string>
     <string name="done">Done ✓</string>
     <string name="customize_the_bar_2">✎ Customize the bar</string>
     <string name="all_tools_are_on_the_bar">All tools are on the bar</string>

@@ -90,8 +90,8 @@
     <string name="customize_the_bar">Personnaliser la barre</string>
     <string name="default_label">Par défaut</string>
     <string name="tools">Outils</string>
-    <string name="long_press_a_tool_on_the">Appui long sur un outil de la barre puis glissez pour réordonner. Touchez pour le retirer. Jusqu\'à %1$d outils</string>
-    <string name="tap_a_tool_to_use_it">Touchez un outil pour l\'utiliser. Ceux déjà dans la barre ne sont pas listés ici</string>
+    <string name="long_press_a_tool_on_the">Appui long sur un outil puis glissez pour réordonner. Touchez-en un de la barre pour le retirer. Jusqu\'à %1$d outils</string>
+    <string name="tap_a_tool_to_use_it">Touchez un outil pour l\'utiliser, appui long puis glissez pour réordonner. Ceux déjà dans la barre ne sont pas listés ici</string>
     <string name="done">Terminé ✓</string>
     <string name="customize_the_bar_2">✎ Personnaliser la barre</string>
     <string name="all_tools_are_on_the_bar">Tous les outils sont dans la barre</string>
