@@ -352,6 +352,7 @@
     <string name="voice_busy">خدمة الكلام مشغولة. جرّب كمان شوية</string>
     <string name="voice_not_working">الكتابة بالصوت مش شغالة دلوقتي</string>
     <string name="voice_no_service">الموبايل ده مفيهوش خدمة للتعرف على الكلام</string>
+    <string name="voice_not_in_password">الكتابة بالصوت مقفولة في خانات الباسورد</string>
     <string name="voice_note">بيستخدم خدمة الكلام اللي على موبايلك (غالبًا بتاعة جوجل)، واللي بتقوله ممكن يروحلها على النت</string>
     <string name="voice_note_private">وضع التخفي: بيطلب من خدمة الكلام إنها متطلعش من الموبايل (بتشتغل لو اللغة متنزلة للكلام)</string>
     <string name="voice_write">✓  اكتبه</string>

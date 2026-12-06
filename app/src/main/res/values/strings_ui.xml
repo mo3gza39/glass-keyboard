@@ -353,6 +353,7 @@
     <string name="voice_busy">The speech service is busy. Try again in a moment</string>
     <string name="voice_not_working">Voice typing isn\'t working right now</string>
     <string name="voice_no_service">This phone has no speech recognition service</string>
+    <string name="voice_not_in_password">Voice typing is off in password fields</string>
     <string name="voice_note">Uses your phone\'s speech service (usually Google\'s): what you say may go to it over the internet</string>
     <string name="voice_note_private">Incognito: asks the speech service to stay on the phone (works when this language is downloaded for speech)</string>
     <string name="voice_write">✓  Write it</string>

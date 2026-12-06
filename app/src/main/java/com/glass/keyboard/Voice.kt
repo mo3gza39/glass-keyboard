@@ -38,6 +38,8 @@ internal class VoiceInput(private val ime: GlassIME) {
     /** The 🎤 tool: listens, or first asks for the microphone (in a small screen of the app: a keyboard can't ask). */
     fun toggle() {
         if (ime.mode == Mode.VOICE) { stop(); return }
+        // a password is never said out loud to the speech service (the keyboard doesn't learn or send what is typed there either)
+        if (ime.password() && !ime.boxOn) { Toast.makeText(ime, R.string.voice_not_in_password, Toast.LENGTH_SHORT).show(); return }
         if (!available()) { Toast.makeText(ime, R.string.voice_no_service, Toast.LENGTH_LONG).show(); return }
         if (!hasMic()) {
             ime.startActivity(Intent(ime, MicPermissionActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))

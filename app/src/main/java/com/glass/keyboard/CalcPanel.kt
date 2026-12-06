@@ -85,9 +85,9 @@ class CalcPanel(ctx: Context, private val t: KbTheme, start: String, private val
     private fun press(k: String) {
         if (done) {
             done = false
-            // a digit after "=" starts again; an operator goes on from the result
+            // a digit after "=" starts again; every other key (an operator, %, ⌫, ±, brackets) goes on from the result shown
             if (k.length == 1 && (k[0].isDigit() || k == ".")) expr = ""
-            else if (k.length == 1 && k[0] in Calc.OPS || k == "%") expr = Calc.result(expr) ?: expr
+            else expr = Calc.result(expr)?.replace('-', '−') ?: expr
         }
         expr = Calc.press(expr, k)
         show()

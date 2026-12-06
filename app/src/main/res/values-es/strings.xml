@@ -352,6 +352,7 @@
     <string name="voice_busy">El servicio de voz está ocupado. Inténtalo en un momento</string>
     <string name="voice_not_working">La escritura por voz no funciona ahora mismo</string>
     <string name="voice_no_service">Este teléfono no tiene servicio de reconocimiento de voz</string>
+    <string name="voice_not_in_password">El dictado por voz está desactivado en campos de contraseña</string>
     <string name="voice_note">Usa el servicio de voz del teléfono (normalmente Google): lo que dices puede enviarse por internet</string>
     <string name="voice_note_private">Incógnito: pide al servicio de voz que no salga del teléfono (si el idioma está descargado)</string>
     <string name="voice_write">✓  Escribir</string>

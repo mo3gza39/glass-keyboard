@@ -55,13 +55,14 @@ object Prefs {
 
     val ALL_LANGS = listOf("ar", "en", "fr", "es", "de")
     val LANG_NAMES = mapOf("ar" to "العربية", "en" to "English", "fr" to "Français", "es" to "Español", "de" to "Deutsch")
-    val LANG_AR_NAMES = mapOf("ar" to "عربي", "en" to "إنجليزي", "fr" to "فرنسي", "es" to "إسباني", "de" to "ألماني")
 
     /** The language one of the keyboard's subtypes stands for: its extra value ("lang=ar"), else the start of its locale. */
     fun subtypeLang(s: android.view.inputmethod.InputMethodSubtype?): String? {
         if (s == null) return null
         val x = s.extraValue.split(',').firstOrNull { it.startsWith("lang=") }?.substring(5)
-        return x?.ifEmpty { null } ?: s.locale.substringBefore('_').substringBefore('-').ifEmpty { null }
+        // languageTag is empty for subtypes that only set imeSubtypeLocale (ours do), so the old field is the fallback
+        @Suppress("DEPRECATION") val loc = s.languageTag.ifEmpty { s.locale }
+        return x?.ifEmpty { null } ?: loc.substringBefore('_').substringBefore('-').ifEmpty { null }
     }
 
     /** The language merged with English ("es", "de", "fr"), or "" when English stands alone. */

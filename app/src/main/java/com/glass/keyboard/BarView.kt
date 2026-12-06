@@ -38,7 +38,6 @@ class BarView(ctx: Context, private val cb: Callback) : View(ctx) {
     // Tool highlight: the accent pill fades in and out when a tool turns on or off.
     private val toolGlow = HashMap<String, Float>()
     private var toolT = 0L
-    var centerIndex = 1
     var undoWord: String? = null
         set(v) {
             if (v != null && v != field) popIn()
