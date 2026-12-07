@@ -280,6 +280,15 @@
     <string name="your_apps">Your apps</string>
     <string name="app_modes_empty">Type in any app and it shows up here.</string>
     <string name="app_modes_note">The apps you typed in lately. Only their names are kept, on this phone.</string>
+    <string name="all_apps">All apps</string>
+    <string name="all_apps_show">Show all my apps</string>
+    <string name="all_apps_show_sub">Asks for permission to read the installed apps</string>
+    <string name="all_apps_search">Search apps</string>
+    <string name="all_apps_loading">Loading your apps…</string>
+    <string name="all_apps_hide">Stop showing all apps</string>
+    <string name="all_apps_note">The apps on your phone, read only on the phone to set a mode for one. Nothing about them is sent anywhere.</string>
+    <string name="all_apps_ask">To list your apps here, the keyboard reads the names and icons of the apps installed on this phone. They stay on the phone and are never sent anywhere.</string>
+    <string name="all_apps_allow">Allow</string>
     <string name="app_mode_default">As usual</string>
     <string name="app_mode_no_correct">No auto-correct</string>
     <string name="app_mode_no_correct_long">Auto-correct off in this app</string>

@@ -279,6 +279,15 @@
     <string name="your_apps">Vos applis</string>
     <string name="app_modes_empty">Tapez dans une appli et elle apparaîtra ici.</string>
     <string name="app_modes_note">Les applis où vous avez tapé récemment. Seuls leurs noms sont gardés, sur ce téléphone.</string>
+    <string name="all_apps">Toutes les applis</string>
+    <string name="all_apps_show">Afficher toutes mes applis</string>
+    <string name="all_apps_show_sub">Demande l\'autorisation de lire les applis installées</string>
+    <string name="all_apps_search">Rechercher une appli</string>
+    <string name="all_apps_loading">Chargement de vos applis…</string>
+    <string name="all_apps_hide">Ne plus afficher toutes les applis</string>
+    <string name="all_apps_note">Les applis de votre téléphone, lues uniquement sur le téléphone pour leur choisir un mode. Rien n\'est envoyé.</string>
+    <string name="all_apps_ask">Pour lister vos applis ici, le clavier lit les noms et icônes des applis installées. Ils restent sur le téléphone et ne sont jamais envoyés.</string>
+    <string name="all_apps_allow">Autoriser</string>
     <string name="app_mode_default">Comme d\'habitude</string>
     <string name="app_mode_no_correct">Sans correction</string>
     <string name="app_mode_no_correct_long">Correction automatique désactivée dans cette appli</string>

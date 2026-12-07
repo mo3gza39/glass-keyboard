@@ -279,6 +279,15 @@
     <string name="your_apps">Tus apps</string>
     <string name="app_modes_empty">Escribe en cualquier app y aparecerá aquí.</string>
     <string name="app_modes_note">Las apps donde escribiste hace poco. Solo se guardan sus nombres, en este teléfono.</string>
+    <string name="all_apps">Todas las apps</string>
+    <string name="all_apps_show">Mostrar todas mis apps</string>
+    <string name="all_apps_show_sub">Pide permiso para leer las apps instaladas</string>
+    <string name="all_apps_search">Buscar apps</string>
+    <string name="all_apps_loading">Cargando tus apps…</string>
+    <string name="all_apps_hide">Dejar de mostrar todas las apps</string>
+    <string name="all_apps_note">Las apps de tu teléfono, leídas solo en el teléfono para elegir un modo. No se envía nada.</string>
+    <string name="all_apps_ask">Para listar tus apps aquí, el teclado lee los nombres e iconos de las apps instaladas. Se quedan en el teléfono y nunca se envían.</string>
+    <string name="all_apps_allow">Permitir</string>
     <string name="app_mode_default">Como siempre</string>
     <string name="app_mode_no_correct">Sin corrección</string>
     <string name="app_mode_no_correct_long">Corrección automática desactivada en esta app</string>

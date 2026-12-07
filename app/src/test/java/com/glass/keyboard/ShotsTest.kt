@@ -122,6 +122,17 @@ class ShotsRobolectricTest {
         assertEquals(ctx.packageName, AppModes.label(p, ctx.packageName))
     }
 
+    @Test fun theInstalledAppsAreReadOnlyOnceAllowed() {
+        val p = Prefs.of(ctx); p.edit().clear().commit()
+        assertFalse(InstalledApps.romAsks(ctx))          // a phone without its own permission for it
+        assertFalse(InstalledApps.allowed(ctx, p))       // so the keyboard asks first
+        InstalledApps.setAllowed(p, true)
+        assertTrue(InstalledApps.allowed(ctx, p))
+        assertTrue(InstalledApps.list(ctx).none { it.first == ctx.packageName })   // never the keyboard itself
+        InstalledApps.setAllowed(p, false)
+        assertFalse(InstalledApps.allowed(ctx, p))
+    }
+
     @Test fun croppingCutsThePictureAndKeepsTheTextsInPlace() {
         val c = ShotCanvas(ctx, picture())
         c.texts += ShotText("hi", 200f, 400f, Color.YELLOW, 40f)

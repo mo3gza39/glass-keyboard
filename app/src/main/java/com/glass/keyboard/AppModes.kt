@@ -118,3 +118,36 @@ object AppModes {
     fun icon(ctx: Context, pkg: String): android.graphics.Bitmap? =
         iconFile(ctx, pkg).takeIf { it.exists() }?.let { runCatching { android.graphics.BitmapFactory.decodeFile(it.absolutePath) }.getOrNull() }
 }
+
+/**
+ * The apps on the phone, for per-app modes: only after you allow it. Phones that have their own "read installed apps"
+ * permission (Xiaomi, Redmi, POCO) ask through it; on others the keyboard asks you itself first. Nothing leaves the phone.
+ */
+object InstalledApps {
+    const val ROM_PERMISSION = "com.android.permission.GET_INSTALLED_APPS"
+    private const val CONSENT = "installed_apps_ok"
+
+    /** This phone has its own permission for reading the installed apps (Xiaomi's security app adds it). */
+    fun romAsks(ctx: Context): Boolean = runCatching {
+        ctx.packageManager.getPermissionInfo(ROM_PERMISSION, 0).packageName == "com.lbe.security.miui"
+    }.getOrDefault(false)
+
+    fun allowed(ctx: Context, p: SharedPreferences): Boolean =
+        if (romAsks(ctx)) ctx.checkSelfPermission(ROM_PERMISSION) == android.content.pm.PackageManager.PERMISSION_GRANTED && p.getBoolean(CONSENT, true)
+        else p.getBoolean(CONSENT, false)
+
+    fun setAllowed(p: SharedPreferences, on: Boolean) { p.edit().putBoolean(CONSENT, on).apply() }
+
+    /** The apps with an icon on the home screen (package and name), by name; never the keyboard itself. Off the main thread. */
+    fun list(ctx: Context): List<Pair<String, String>> {
+        val pm = ctx.packageManager
+        val i = android.content.Intent(android.content.Intent.ACTION_MAIN).addCategory(android.content.Intent.CATEGORY_LAUNCHER)
+        return runCatching { pm.queryIntentActivities(i, 0) }.getOrDefault(emptyList())
+            .map { it.activityInfo.packageName to (runCatching { it.loadLabel(pm).toString() }.getOrNull() ?: it.activityInfo.packageName) }
+            .filter { it.first != ctx.packageName }
+            .distinctBy { it.first }
+            .sortedBy { it.second.lowercase() }
+    }
+
+    fun icon(ctx: Context, pkg: String): android.graphics.drawable.Drawable? = runCatching { ctx.packageManager.getApplicationIcon(pkg) }.getOrNull()
+}

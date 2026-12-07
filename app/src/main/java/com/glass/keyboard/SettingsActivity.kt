@@ -477,7 +477,7 @@ class SettingsActivity : Activity() {
     // ------------------------------------------------------------------ clipboard page
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode == 7) build()   // the screenshots switch: the "allow" row goes once allowed
+        if (requestCode == 7 || requestCode == 8) build()   // the screenshots switch / the installed apps: the page shows what is now allowed
     }
 
     private var clipTab = "all"

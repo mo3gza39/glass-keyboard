@@ -279,6 +279,15 @@
     <string name="your_apps">Deine Apps</string>
     <string name="app_modes_empty">Tippe in einer App, dann erscheint sie hier.</string>
     <string name="app_modes_note">Die Apps, in denen du zuletzt getippt hast. Nur ihre Namen werden gespeichert, auf diesem Handy.</string>
+    <string name="all_apps">Alle Apps</string>
+    <string name="all_apps_show">Alle meine Apps zeigen</string>
+    <string name="all_apps_show_sub">Fragt nach der Berechtigung, installierte Apps zu lesen</string>
+    <string name="all_apps_search">Apps suchen</string>
+    <string name="all_apps_loading">Apps werden geladen…</string>
+    <string name="all_apps_hide">Nicht mehr alle Apps zeigen</string>
+    <string name="all_apps_note">Die Apps auf deinem Handy, nur auf dem Handy gelesen, um einen Modus festzulegen. Nichts wird gesendet.</string>
+    <string name="all_apps_ask">Um deine Apps hier zu zeigen, liest die Tastatur Namen und Symbole der installierten Apps. Sie bleiben auf dem Handy und werden nie gesendet.</string>
+    <string name="all_apps_allow">Erlauben</string>
     <string name="app_mode_default">Wie üblich</string>
     <string name="app_mode_no_correct">Ohne Korrektur</string>
     <string name="app_mode_no_correct_long">Autokorrektur in dieser App aus</string>

@@ -31,16 +31,59 @@ private fun fmt(n: Long) = String.format(Locale.US, "%,d", n)
 internal fun SettingsActivity.appModesPage() = section(SettingsPage.APP_MODES) {
     switchRow(getString(R.string.remember_language_per_app), getString(R.string.remember_language_per_app_sub), AppModes.REMEMBER, false)
     header(getString(R.string.your_apps))
-    val apps = (AppModes.configured(prefs).keys.toList() + AppModes.recent(prefs)).distinct()
-    if (apps.isEmpty()) { note(getString(R.string.app_modes_empty)); return@section }
-    apps.forEach { pkg ->
-        val row = actionRow(AppModes.label(prefs, pkg), modeSummary(AppModes.get(prefs, pkg)), "›") { editAppMode(pkg) }
-        // the icons are small files read in the background: the page opens at once, they appear a moment later
-        val iv = ImageView(this@appModesPage)
-        row.addView(iv, 0, LinearLayout.LayoutParams(dp(32), dp(32)).apply { marginEnd = dp(14) })
-        scope.launch { withContext(Dispatchers.IO) { AppModes.icon(this@appModesPage, pkg) }?.let { iv.setImageBitmap(it) } }
+    val mine = (AppModes.configured(prefs).keys.toList() + AppModes.recent(prefs)).distinct()
+    if (mine.isEmpty()) note(getString(R.string.app_modes_empty))
+    mine.forEach { pkg -> appRow(this, pkg, AppModes.label(prefs, pkg)) { AppModes.icon(this@appModesPage, pkg)?.let { b -> android.graphics.drawable.BitmapDrawable(resources, b) } } }
+    // every app on the phone: only once you allow it (the phone's own permission where it has one)
+    header(getString(R.string.all_apps))
+    if (!InstalledApps.allowed(this@appModesPage, prefs)) {
+        actionRow(getString(R.string.all_apps_show), getString(R.string.all_apps_show_sub), "›") { askForApps() }
+        note(getString(R.string.app_modes_note))
+        return@section
     }
-    note(getString(R.string.app_modes_note))
+    val search = android.widget.EditText(this@appModesPage).apply {
+        hint = getString(R.string.all_apps_search); setSingleLine(); textSize = 15f; textDirection = View.TEXT_DIRECTION_LOCALE
+        setTextColor(fg); setHintTextColor(muted); background = null; setPadding(dp(16), dp(12), dp(16), dp(12))
+    }
+    add(search)
+    val listBox = LinearLayout(this@appModesPage).apply { orientation = LinearLayout.VERTICAL }
+    add(listBox)
+    val loading = TextView(this@appModesPage).apply { text = getString(R.string.all_apps_loading); textSize = 13f; setTextColor(muted); setPadding(dp(16), dp(12), dp(16), dp(12)) }
+    listBox.addView(loading)
+    actionRow(getString(R.string.all_apps_hide), null, null) { InstalledApps.setAllowed(prefs, false); build() }
+    scope.launch {
+        val apps = withContext(Dispatchers.IO) { InstalledApps.list(this@appModesPage) }
+        fun render(q: String) {
+            listBox.removeAllViews()
+            val sec = Section(listBox)
+            val shown = apps.filter { q.isBlank() || it.second.contains(q, ignoreCase = true) }
+            if (shown.isEmpty()) sec.note(getString(R.string.no_results))
+            shown.forEach { (pkg, name) -> appRow(sec, pkg, name) { InstalledApps.icon(this@appModesPage, pkg) } }
+        }
+        render("")
+        search.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun afterTextChanged(e: android.text.Editable?) { render(e?.toString() ?: "") }
+        })
+    }
+    note(getString(R.string.all_apps_note))
+}
+
+/** One app: its icon (read in the background, so the page opens at once), name and mode; tap to set its mode. */
+private fun SettingsActivity.appRow(sec: SettingsActivity.Section, pkg: String, name: String, icon: () -> android.graphics.drawable.Drawable?) {
+    val row = sec.actionRow(name, modeSummary(AppModes.get(prefs, pkg)), "›") { editAppMode(pkg, name) }
+    val iv = ImageView(this)
+    row.addView(iv, 0, LinearLayout.LayoutParams(dp(32), dp(32)).apply { marginEnd = dp(14) })
+    scope.launch { withContext(Dispatchers.IO) { icon() }?.let { iv.setImageDrawable(it) } }
+}
+
+/** Asks for the installed apps: the phone's own permission where it has one, else the keyboard asks you first. */
+private fun SettingsActivity.askForApps() {
+    if (InstalledApps.romAsks(this)) { InstalledApps.setAllowed(prefs, true); requestPermissions(arrayOf(InstalledApps.ROM_PERMISSION), 8); return }
+    android.app.AlertDialog.Builder(this, dialogTheme).setTitle(R.string.all_apps_show).setMessage(R.string.all_apps_ask)
+        .setPositiveButton(R.string.all_apps_allow) { _, _ -> InstalledApps.setAllowed(prefs, true); build() }
+        .setNegativeButton(android.R.string.cancel, null).show()
 }
 
 /** "العربية · Incognito · No auto-correct", or "As usual". */
@@ -52,7 +95,7 @@ private fun SettingsActivity.modeSummary(m: AppModes.Mode): String {
     return if (parts.isEmpty()) getString(R.string.app_mode_default) else parts.joinToString(" · ")
 }
 
-private fun SettingsActivity.editAppMode(pkg: String) {
+private fun SettingsActivity.editAppMode(pkg: String, name: String = AppModes.label(prefs, pkg)) {
     val m = AppModes.get(prefs, pkg)
     val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(22), dp(8), dp(22), 0) }
     box.addView(TextView(this).apply { text = getString(R.string.app_mode_language); textSize = 14f; setTextColor(muted); setPadding(0, dp(6), 0, dp(2)) })
@@ -67,7 +110,7 @@ private fun SettingsActivity.editAppMode(pkg: String) {
     val noc = CheckBox(this).apply { text = getString(R.string.app_mode_no_correct_long); isChecked = m.noCorrect; setTextColor(fg) }
     box.addView(inc, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(10) })
     box.addView(noc)
-    android.app.AlertDialog.Builder(this, dialogTheme).setTitle(AppModes.label(prefs, pkg)).setView(android.widget.ScrollView(this).apply { addView(box) })
+    android.app.AlertDialog.Builder(this, dialogTheme).setTitle(name).setView(android.widget.ScrollView(this).apply { addView(box) })
         .setPositiveButton(getString(R.string.save)) { _, _ ->
             val lang = opts.getOrNull(group.checkedRadioButtonId - 1000)?.first ?: ""
             AppModes.set(prefs, pkg, AppModes.Mode(lang, inc.isChecked, noc.isChecked)); build()

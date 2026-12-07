@@ -13,9 +13,14 @@
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
     <!-- Never granted by the system itself: only if the user runs one adb command, so that the keyboard can pick its own spell checker. -->
     <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" tools:ignore="ProtectedPermissions" />
-    <!-- The keyboard never asks to see the apps on the phone: per-app modes keep the name and icon of the app you type in,
-         which Android shows the keyboard while it types there. -->
+    <!-- Per-app modes, "all apps": the apps with a home-screen icon, read only after you allow it in that page (on Xiaomi,
+         Redmi and POCO through the phone's own "read installed apps" permission below). Never sent anywhere. -->
+    <uses-permission android:name="com.android.permission.GET_INSTALLED_APPS" />
     <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
         <!-- Voice typing: the phone's speech recognition service (Android 11+ hides it without this) -->
         <intent>
             <action android:name="android.speech.RecognitionService" />

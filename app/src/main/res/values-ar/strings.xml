@@ -279,6 +279,15 @@
     <string name="your_apps">تطبيقاتك</string>
     <string name="app_modes_empty">اكتب في أي تطبيق وهيظهر هنا.</string>
     <string name="app_modes_note">التطبيقات اللي كتبت فيها مؤخرًا. بيتحفظ اسمها بس، على الموبايل ده.</string>
+    <string name="all_apps">كل التطبيقات</string>
+    <string name="all_apps_show">اعرض كل تطبيقاتي</string>
+    <string name="all_apps_show_sub">بيطلب إذن قراءة التطبيقات المثبتة</string>
+    <string name="all_apps_search">دوّر على تطبيق</string>
+    <string name="all_apps_loading">بيحمّل تطبيقاتك…</string>
+    <string name="all_apps_hide">متعرضش كل التطبيقات</string>
+    <string name="all_apps_note">التطبيقات اللي على موبايلك، بتتقري على الموبايل بس عشان تختار وضع لأي واحد منها. ومفيش حاجة عنها بتطلع برا.</string>
+    <string name="all_apps_ask">عشان تظهر تطبيقاتك هنا، الكيبورد هيقرا أسماء وأيقونات التطبيقات المثبتة على الموبايل. بتفضل على موبايلك ومبتتبعتش لأي حتة.</string>
+    <string name="all_apps_allow">اسمح</string>
     <string name="app_mode_default">عادي</string>
     <string name="app_mode_no_correct">من غير تصحيح</string>
     <string name="app_mode_no_correct_long">التصحيح التلقائي مقفول في التطبيق ده</string>
