@@ -134,6 +134,8 @@ class ShotsRobolectricTest {
         // the gallery itself is not looked at here (the test hands the keyboard its screenshot)
         Prefs.of(ctx).edit().clear().putString(Prefs.LANG, "en").putString(Prefs.SOUND, "off").putBoolean(Prefs.SHOTS, false).commit()
         shadowOf(ctx as android.app.Application).grantPermissions(Shots.permission())
+        // FileProvider remembers each app folder for good, and every test gets a new one: forget the last test's
+        androidx.core.content.FileProvider::class.java.getDeclaredField("sCache").apply { isAccessible = true }.let { (it.get(null) as MutableMap<*, *>).clear() }
         ime = Robolectric.buildService(GlassIME::class.java).create().get()
         ime.onCreateInputView()
         val field = EditText(ctx).apply { inputType = InputType.TYPE_CLASS_TEXT }
