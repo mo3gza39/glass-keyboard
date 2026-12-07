@@ -282,7 +282,7 @@ class BarView(ctx: Context, private val cb: Callback) : View(ctx) {
         c.restore()
     }
 
-    /** The screenshot: its picture and "Screenshot" at the start, then Send (accent), Edit and ✕ at the end (mirrored right-to-left). */
+    /** The screenshot: its picture and "Screenshot" on the left, Send (accent), Edit and ✕ on the right. */
     private fun drawShot(c: Canvas, top: Float, bandH: Float, pad: Float) {
         val hu = hu
         val rtl = layoutDirection == LAYOUT_DIRECTION_RTL
@@ -293,12 +293,12 @@ class BarView(ctx: Context, private val cb: Callback) : View(ctx) {
         val sendL = context.getString(R.string.shots_send); val editL = context.getString(R.string.shots_edit)
         val sendW = tp.measureText(sendL) + 64f * hu; val editW = tp.measureText(editL) + 56f * hu; val noW = h * 1.15f
         val picW = h * 0.62f
-        // laid out left to right, then mirrored for right-to-left
-        fun place(rr: RectF, l: Float, w: Float) { if (!rtl) rr.set(l, y0, l + w, y0 + h) else rr.set(width - l - w, y0, width - l, y0 + h) }
-        place(shotPic, edge, picW)
-        place(shotNo, width - edge - noW, noW)
-        place(shotEdit, width - edge - noW - gap - editW, editW)
-        place(shotSend, width - edge - noW - gap - editW - gap - sendW, sendW)
+        // the picture always on the left, the buttons on the right; right-to-left they read Send, Edit, ✕ from the right edge
+        fun at(rr: RectF, l: Float, w: Float) = rr.set(l, y0, l + w, y0 + h)
+        at(shotPic, edge, picW)
+        val order = if (rtl) listOf(shotSend to sendW, shotEdit to editW, shotNo to noW) else listOf(shotNo to noW, shotEdit to editW, shotSend to sendW)
+        var x = width - edge
+        for ((rr, w) in order) { at(rr, x - w, w); x -= w + gap }
         c.saveLayerAlpha(null, (255 * pop.coerceIn(0f, 1f)).toInt())
         // the picture, cut to its top part (where a chat or a page starts), with rounded corners and a thin rim
         val rad = 10f * hu
@@ -323,8 +323,8 @@ class BarView(ctx: Context, private val cb: Callback) : View(ctx) {
         tp.textSize = 40f * hu; c.drawText("✕", shotNo.centerX(), shotNo.centerY() + 14 * hu, tp)
         // "Screenshot" between the picture and the buttons, if it fits
         tp.textSize = 34f * hu; tp.color = theme.hint
-        val from = if (!rtl) shotPic.right + gap else shotSend.right + gap
-        val to = if (!rtl) shotSend.left - gap else shotPic.left - gap
+        val from = shotPic.right + gap
+        val to = minOf(shotSend.left, shotEdit.left, shotNo.left) - gap
         val label = context.getString(R.string.shots_label)
         if (to - from > 60f * hu) c.drawText(if (tp.measureText(label) <= to - from) label else fitEnd(label, to - from), (from + to) / 2, top + bandH / 2 + 12 * hu, tp)
         c.restore()
