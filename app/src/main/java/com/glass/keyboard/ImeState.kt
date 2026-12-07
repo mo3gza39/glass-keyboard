@@ -5,7 +5,7 @@ internal enum class Mode(
     /** The toolbar button that opens it (it shows as active while the panel is open); null for the letters. */
     val tool: String?
 ) {
-    KEYS(null), EMOJI("emoji"), CLIP("clip"), QUICK_SETTINGS("settings"), GIF("gif"), SIZE("size"), MORE("more");
+    KEYS(null), EMOJI("emoji"), CLIP("clip"), QUICK_SETTINGS("settings"), GIF("gif"), SIZE("size"), MORE("more"), CALC("calc"), VOICE("voice");
 
     companion object {
         /** The panel a toolbar button opens, or null when the button does something else. */

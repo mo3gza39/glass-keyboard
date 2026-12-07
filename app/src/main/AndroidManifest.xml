@@ -5,6 +5,8 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- to warn before a big download on mobile data -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Voice typing (the 🎤 tool): asked the first time you tap it, never before -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <!-- Never granted by the system itself: only if the user runs one adb command, so that the keyboard can pick its own spell checker. -->
     <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" tools:ignore="ProtectedPermissions" />
     <!-- Per-app modes: the names and icons of the apps you typed in (Android 11+ hides other apps without this).
@@ -13,6 +15,10 @@
         <intent>
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+        <!-- Voice typing: the phone's speech recognition service (Android 11+ hides it without this) -->
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
         </intent>
     </queries>
     <application
@@ -61,5 +67,12 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <!-- Only asks for the microphone for voice typing (a keyboard can't ask by itself), then closes -->
+        <activity
+            android:name=".MicPermissionActivity"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:exported="false" />
     </application>
 </manifest>

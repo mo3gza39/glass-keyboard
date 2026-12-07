@@ -245,9 +245,10 @@ class SettingsActivity : Activity() {
         }
 
         section(SettingsPage.LOOK) {
-            segmentRow(this@SettingsActivity.getString(R.string.theme), listOf("auto" to this@SettingsActivity.getString(R.string.auto), "light" to this@SettingsActivity.getString(R.string.light), "dark" to this@SettingsActivity.getString(R.string.dark), "glass" to this@SettingsActivity.getString(R.string.glass), "liquid" to "Liquid"), prefs.getString(Prefs.THEME, "auto")) {
+            segmentRow(this@SettingsActivity.getString(R.string.theme), listOf("auto" to this@SettingsActivity.getString(R.string.auto), "light" to this@SettingsActivity.getString(R.string.light), "dark" to this@SettingsActivity.getString(R.string.dark), "glass" to this@SettingsActivity.getString(R.string.glass), "liquid" to "Liquid", "material" to this@SettingsActivity.getString(R.string.theme_material)), prefs.getString(Prefs.THEME, "auto")) {
                 prefs.edit().putString(Prefs.THEME, it).apply()
             }
+            note(this@SettingsActivity.getString(R.string.theme_material_note))
             val hasBg = Glass.bgFile(this@SettingsActivity).exists()
             actionRow(if (hasBg) this@SettingsActivity.getString(R.string.change_the_glass_background_picture) else this@SettingsActivity.getString(R.string.pick_a_picture_for_the_glass), this@SettingsActivity.getString(R.string.the_picture_is_blurred_behind_the), null) {
                 startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("image/*"), PICK_BG)
@@ -312,6 +313,8 @@ class SettingsActivity : Activity() {
         section(SettingsPage.TYPING) {
             switchRow(a.getString(R.string.auto_correction), a.getString(R.string.fixes_the_word_when_you_press), Prefs.AUTOCORRECT, true)
             switchRow(a.getString(R.string.suggestion_strip), a.getString(R.string.next_word_corrections_and_emoji_above), Prefs.SUGG, true)
+            switchRow(a.getString(R.string.space_after_pick), a.getString(R.string.space_after_pick_sub), Prefs.SPACE_AFTER_PICK, true)
+            switchRow(a.getString(R.string.block_offensive), a.getString(R.string.block_offensive_sub), Prefs.BLOCK_OFFENSIVE, BuildConfig.BLOCK_OFFENSIVE)
             note(a.getString(R.string.correction_for_each_language_is_on))
             if (Build.VERSION.SDK_INT >= 30) switchRow(a.getString(R.string.autofill_suggestions),
                 a.getString(R.string.passwords_cards_and_addresses_saved_in), Prefs.INLINE_AUTOFILL, true)
@@ -718,7 +721,7 @@ class SettingsActivity : Activity() {
         box.addView(keys, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(14) })
 
         // theme and size; the arrow opens the look page
-        val themeName = mapOf("auto" to R.string.auto, "light" to R.string.light, "dark" to R.string.dark, "glass" to R.string.glass)[prefs.getString(Prefs.THEME, "auto")]
+        val themeName = mapOf("auto" to R.string.auto, "light" to R.string.light, "dark" to R.string.dark, "glass" to R.string.glass, "material" to R.string.theme_material)[prefs.getString(Prefs.THEME, "auto")]
         val info = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(10), 0, 0)
             setOnClickListener { page = SettingsPage.LOOK; build() }

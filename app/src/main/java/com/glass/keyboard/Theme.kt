@@ -6,6 +6,7 @@ import android.content.res.Configuration
 
 object Prefs {
     fun of(c: Context): SharedPreferences = c.getSharedPreferences("glass", Context.MODE_PRIVATE)
+    fun blockOffensive(p: SharedPreferences) = p.getBoolean(BLOCK_OFFENSIVE, BuildConfig.BLOCK_OFFENSIVE)
     const val THEME = "theme"        // auto | light | dark | glass
     const val SOUND = "sound"        // modern | classic | off
     const val VOLUME = "volume"      // 0..100
@@ -29,6 +30,8 @@ object Prefs {
     const val CLIP_KEEP = "clip_keep"  // hours an unpinned clipboard item is kept: 1, 24, 168 (a week, default), 0 = until deleted
     const val MY_EMAILS = "my_emails"  // your own addresses, offered first in email fields
     const val SNIPPETS = "snippets"    // text shortcuts: ";sig" → your signature (see Snippets)
+    const val BLOCK_OFFENSIVE = "block_offensive"   // swear words and slurs never offered (on in Build, off in V)
+    const val SPACE_AFTER_PICK = "space_after_pick" // a space after a picked suggestion (on by default)
     const val COMMANDS = "commands"    // quick commands /ar /en /fix typed at the end of a sentence
     const val INLINE_AUTOFILL = "inline_autofill"  // passwords / cards / addresses from the autofill service in the strip (Android 11+)
     const val ONE_HAND = "one_hand"    // off | left | right: the letters narrower, on one side of the screen
@@ -111,6 +114,7 @@ class KbTheme(
                 "dark" -> DARK
                 "glass" -> if (sysDark) GLASS else GLASS_LIGHT
                 "liquid" -> if (sysDark) LIQUID else LIQUID_LIGHT
+                "material" -> MaterialTheme.of(c, sysDark)
                 else -> if (sysDark) DARK else LIGHT
             }
         }

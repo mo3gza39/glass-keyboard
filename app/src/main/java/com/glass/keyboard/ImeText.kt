@@ -3,16 +3,16 @@ package com.glass.keyboard
 import android.text.InputType
 import android.view.KeyEvent
 
-/* Reading and changing the text around the cursor (in the app's field, or in the translation box when it is open). */
+/* Reading and changing the text around the cursor (in the app's field, or in the keyboard's own box — translation or clipboard search — when one is open). */
 
 internal inline fun <T> GlassIME.withTextContext(block: () -> T): T {
     if (ctxCache != null) return block()
-    ctxCache = if (tr.on) null else currentInputConnection?.getTextBeforeCursor(160, 0)?.toString() ?: ""
+    ctxCache = if (boxOn) null else currentInputConnection?.getTextBeforeCursor(160, 0)?.toString() ?: ""
     try { return block() } finally { ctxCache = null }
 }
 
 internal fun GlassIME.textBefore(n: Int): String =
-    if (tr.on) tr.ed.before().takeLast(n) else ctxCache?.takeLast(n) ?: currentInputConnection?.getTextBeforeCursor(n, 0)?.toString() ?: ""
+    if (boxOn) bx.ed.before().takeLast(n) else ctxCache?.takeLast(n) ?: currentInputConnection?.getTextBeforeCursor(n, 0)?.toString() ?: ""
 
 internal fun GlassIME.isWordChar(c: Char) = c.isLetter() || c == '\'' || c == '’' || c in 'ً'..'ْ' || c in '\u0653'..'\u0655' || c == '\u0670'
 
@@ -44,17 +44,17 @@ internal fun GlassIME.previousWord2(): String? {
 }
 
 internal fun GlassIME.commit(s: String) {
-    if (tr.on) { tr.ed.insert(s); tr.refresh() } else currentInputConnection?.commitText(s, 1)
+    if (boxOn) { bx.ed.insert(s); bx.refresh() } else currentInputConnection?.commitText(s, 1)
 }
 
 internal fun GlassIME.replaceBefore(len: Int, s: String) {
-    if (tr.on) { tr.ed.replaceBefore(len, s); tr.refresh(); return }
+    if (boxOn) { bx.ed.replaceBefore(len, s); bx.refresh(); return }
     currentInputConnection?.let { it.beginBatchEdit(); it.deleteSurroundingText(len, 0); it.commitText(s, 1); it.endBatchEdit() }
 }
 
 internal fun GlassIME.deleteBack() {
-    if (tr.on) {
-        tr.ed.deleteChar(); tr.refresh(); return
+    if (boxOn) {
+        bx.ed.deleteChar(); bx.refresh(); return
     }
     val ic = currentInputConnection ?: return
     if (!ic.getSelectedText(0).isNullOrEmpty()) ic.commitText("", 1) else sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL)
@@ -74,7 +74,7 @@ internal fun GlassIME.tailWords(t: String, n: Int): Int {
 internal fun GlassIME.deleteWordBack() {
     val t = textBefore(64)
     val n = tailWords(t, 1).coerceAtLeast(1)
-    if (tr.on) { tr.ed.deleteBefore(n); tr.refresh() } else currentInputConnection?.deleteSurroundingText(n, 0)
+    if (boxOn) { bx.ed.deleteBefore(n); bx.refresh() } else currentInputConnection?.deleteSurroundingText(n, 0)
 }
 
 /**
@@ -92,7 +92,7 @@ internal fun GlassIME.liveCursor(ic: android.view.inputmethod.InputConnection): 
  * position, not with the arrow keys, which move to the left or right on screen and so go the wrong way in Arabic.
  */
 internal fun GlassIME.moveCursorBy(n: Int) {
-    if (tr.on) { tr.ed.moveBy(n); tr.refreshCaret(); return }
+    if (boxOn) { bx.ed.moveBy(n); bx.refreshCaret(); return }
     val ic = currentInputConnection ?: return
     lastCorrection = null
     val at = liveCursor(ic)

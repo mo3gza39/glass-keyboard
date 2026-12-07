@@ -6,12 +6,12 @@ import android.view.View
  * The translation box above the toolbar: what you type there (with its own cursor), the language it goes to, and the
  * translation under it. While it is open, the keys type into [ed] instead of the app's field.
  */
-internal class TranslationController(private val ime: GlassIME) {
+internal class TranslationController(private val ime: GlassIME) : TypingBox {
     /** True while the box is open. */
     var on = false
         private set
     /** What you type in the box, with its own cursor. */
-    val ed = TextEdit()
+    override val ed = TextEdit()
     /** The language it translates into. */
     var to = "en"
     private var bar: TranslateBar? = null
@@ -25,6 +25,7 @@ internal class TranslationController(private val ime: GlassIME) {
     /** Opens or closes the box (the toolbar button and the box's ✕). */
     fun toggle() {
         on = !on; ed.clear()
+        if (on && ime.cs.on) ime.cs.close()
         if (on) { if (to == ime.lang) to = ime.langs.firstOrNull { it != ime.lang } ?: "en"; build(); refresh() }
         else close()
     }
@@ -63,13 +64,13 @@ internal class TranslationController(private val ime: GlassIME) {
     }
 
     /** The cursor moved inside the box: redraw it and refresh the suggestions for the word under it. */
-    fun refreshCaret() {
+    override fun refreshCaret() {
         bar?.src?.caret = ed.cursor
         ime.taps.clear(); ime.updateShiftAuto(); ime.updateSuggestions()
     }
 
     /** The text changed: show it, and translate it once typing pauses for 300 ms. */
-    fun refresh() {
+    override fun refresh() {
         val b = bar ?: return
         b.src.text = ed.toString(); b.src.caret = ed.cursor
         val text = ed.toString().trim()
@@ -98,7 +99,7 @@ internal class TranslationController(private val ime: GlassIME) {
     }
 
     /** ✓ or enter: the translation goes into the app's field and the box empties. */
-    fun send() {
+    override fun send() {
         val out = bar?.dst?.text?.toString().orEmpty()
         if (out.isEmpty()) return
         ime.currentInputConnection?.commitText(out, 1)

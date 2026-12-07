@@ -46,6 +46,8 @@ android {
             versionName = versions.getProperty("v2Name")
             // the GIF key can be typed into the app once (kept encrypted on the phone)
             buildConfigField("boolean", "USER_GIPHY_KEY", "true")
+            // your own words (from SwiftKey) are kept as they are: swear words are offered unless you turn blocking on
+            buildConfigField("boolean", "BLOCK_OFFENSIVE", "false")
         }
         // Build: the edition for users, published on GitHub. Public word lists only.
         create("public") {
@@ -54,6 +56,7 @@ android {
             versionCode = versions.getProperty("buildNumber").toInt()
             versionName = "Build " + versions.getProperty("buildNumber")
             buildConfigField("boolean", "USER_GIPHY_KEY", "false")
+            buildConfigField("boolean", "BLOCK_OFFENSIVE", "true")
         }
     }
     buildTypes {

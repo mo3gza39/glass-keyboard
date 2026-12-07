@@ -178,8 +178,32 @@ internal fun SettingsActivity.learnedPage() = section(SettingsPage.LEARNED) {
     add(search, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { setMargins(dp(14), dp(4), dp(14), dp(6)) }, divider = false)
     add(count, divider = false)
     add(list, divider = false)
+    // words removed from the suggestions with a long press, each with ↺ to let it be suggested again
+    val hiddenBox = LinearLayout(this@learnedPage).apply { orientation = LinearLayout.VERTICAL }
+    add(hiddenBox, divider = false)
 
     val d = Lexicon.get(this@learnedPage, lang)
+    fun renderHidden(hw: List<String>) {
+        hiddenBox.removeAllViews()
+        hiddenBox.addView(TextView(this@learnedPage).apply {
+            text = getString(R.string.hidden_suggestions); textSize = 14f; typeface = semi; setTextColor(fg); setPadding(dp(16), dp(16), dp(16), dp(2))
+        })
+        hiddenBox.addView(TextView(this@learnedPage).apply {
+            text = getString(if (hw.isEmpty()) R.string.hidden_suggestions_none else R.string.hidden_suggestions_note); textSize = 13f; setTextColor(muted)
+            setPadding(dp(16), dp(2), dp(16), dp(6))
+        })
+        hw.forEach { w ->
+            hiddenBox.addView(LinearLayout(this@learnedPage).apply {
+                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(16), dp(6), dp(8), dp(6))
+                addView(TextView(this@learnedPage).apply { text = w; textSize = 16f; setTextColor(muted) }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                addView(TextView(this@learnedPage).apply {
+                    text = "↺"; textSize = 18f; setTextColor(link); setPadding(dp(12), dp(6), dp(12), dp(6))
+                    contentDescription = getString(R.string.hidden_suggestions_restore, w)
+                    setOnClickListener { d.unhide(w); renderHidden(d.hiddenWords()) }
+                })
+            })
+        }
+    }
     var words: MutableList<Pair<String, Int>> = ArrayList()
     fun render() {
         list.removeAllViews()
@@ -211,7 +235,8 @@ internal fun SettingsActivity.learnedPage() = section(SettingsPage.LEARNED) {
         var waited = 0
         while (!d.learnedReady && waited < 8000) { delay(100); waited += 100 }
         val l = d.learnedWords().toMutableList()
-        withContext(Dispatchers.Main) { if (!isDestroyed && page == SettingsPage.LEARNED && LearnedState.lang == lang) { words = l; render() } }
+        val hw = d.hiddenWords()
+        withContext(Dispatchers.Main) { if (!isDestroyed && page == SettingsPage.LEARNED && LearnedState.lang == lang) { words = l; render(); renderHidden(hw) } }
     }
 }
 

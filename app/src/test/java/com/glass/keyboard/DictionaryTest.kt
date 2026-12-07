@@ -16,7 +16,8 @@ class DictionaryTest {
     @Test fun english() {
         val d = dict("en")
         assertEquals("the", d.candidates("th", null).first())
-        assertEquals("help", d.correction("helo", null))
+        // "helo" is in the list (subtitles): a listed word is never changed now; a typo that is not a word still is
+        assertEquals("help", d.correction("hepl", null))
         assertEquals("I'm", d.correction("im", null))
         assertEquals("I", d.correction("i", null))
         assertEquals("the", d.correction("teh", null))

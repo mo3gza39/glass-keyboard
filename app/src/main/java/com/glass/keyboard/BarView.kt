@@ -20,6 +20,10 @@ class BarView(ctx: Context, private val cb: Callback) : View(ctx) {
         fun onUndoCorrection()
         fun onToggleSuggestions()
         fun onClipOffer()
+        /** A suggestion was held down: ask whether to remove it from the suggestions. */
+        fun onSuggestionLong(index: Int, word: String)
+        /** The answer to that question: [remove] true = never suggest [word] again. */
+        fun onRemoveSuggestion(word: String, remove: Boolean)
     }
 
     companion object {
@@ -44,6 +48,12 @@ class BarView(ctx: Context, private val cb: Callback) : View(ctx) {
             if (v != null && v != field) popIn()
             field = v; invalidate()
         }
+    /**
+     * A held-down suggestion: the strip asks "Remove «word» from the suggestions?" with Remove and ✕ (like SwiftKey),
+     * until it is answered or you type on.
+     */
+    var removeAsk: String? = null; set(v) { if (v != field) { if (v != null) popIn(); field = v; invalidate() } }
+    private val askYes = RectF(); private val askNo = RectF()
     /** The slot space will write (the auto-correction), marked so you see it before you press space; -1 for none. */
     var autoSlot = -1; set(v) { if (v != field) { field = v; invalidate() } }
     private var pop = 1f
@@ -127,7 +137,19 @@ class BarView(ctx: Context, private val cb: Callback) : View(ctx) {
     }
     private val hideLabel = Runnable { labelPopup?.dismiss(); labelPopup = null }
 
-    override fun onDetachedFromWindow() { removeCallbacks(showLabel); removeCallbacks(hideLabel); hideLabel.run(); super.onDetachedFromWindow() }
+    /** Long press on a suggestion: the slot under the finger is offered for removal (not emoji, not the undo or clipboard pill). */
+    private val holdSuggestion = Runnable {
+        val hu = hu
+        val area0 = 24f * hu; val sw = (width - area0 * 2) / 3f
+        val i = ((downX - area0) / sw).toInt()
+        if (incognito && i == 2) return@Runnable
+        val w = suggestions.getOrNull(i)?.takeIf { it.isNotBlank() } ?: return@Runnable
+        labelShown = true
+        performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+        cb.onSuggestionLong(i, w)
+    }
+
+    override fun onDetachedFromWindow() { removeCallbacks(holdSuggestion); removeCallbacks(showLabel); removeCallbacks(hideLabel); hideLabel.run(); super.onDetachedFromWindow() }
 
     override fun onMeasure(wSpec: Int, hSpec: Int) {
         val w = MeasureSpec.getSize(wSpec)
@@ -176,6 +198,7 @@ class BarView(ctx: Context, private val cb: Callback) : View(ctx) {
         val pad = minOf(14f * hu, bandH * 0.22f)
 
         if (cursorHint) { drawCursorHint(c, top + bandH / 2, hu); return }
+        removeAsk?.let { drawRemoveAsk(c, it, top, bandH, pad); return }
         val undo = undoWord
         if (undo != null && !incognito) {
             tp.typeface = bold; tp.textSize = 40f * hu; tp.color = theme.fg
@@ -220,6 +243,35 @@ class BarView(ctx: Context, private val cb: Callback) : View(ctx) {
         p.alpha = 255
         tp.typeface = bold
         drawSlots(c, 3, area0, sw, cy, hu * sc)
+    }
+
+    /** "Remove «word» from the suggestions?" with Remove (accent) and ✕ pills, mirrored for right-to-left. */
+    private fun drawRemoveAsk(c: Canvas, word: String, top: Float, bandH: Float, pad: Float) {
+        val hu = hu
+        val rtl = layoutDirection == LAYOUT_DIRECTION_RTL
+        tp.clearShadowLayer(); tp.typeface = bold
+        val h = bandH - pad * 2
+        // the two buttons at the end of the line (left in right-to-left)
+        tp.textSize = 36f * hu
+        val yesLabel = context.getString(R.string.remove_suggestion_yes)
+        val yesW = tp.measureText(yesLabel) + 64f * hu; val noW = h * 1.15f
+        val edge = 24f * hu; val gap = 14f * hu
+        if (!rtl) { askNo.set(width - edge - noW, top + pad, width - edge, top + pad + h); askYes.set(askNo.left - gap - yesW, askNo.top, askNo.left - gap, askNo.bottom) }
+        else { askNo.set(edge, top + pad, edge + noW, top + pad + h); askYes.set(askNo.right + gap, askNo.top, askNo.right + gap + yesW, askNo.bottom) }
+        c.saveLayerAlpha(null, (255 * pop.coerceIn(0f, 1f)).toInt())
+        p.color = theme.acc; c.drawRoundRect(askYes, h / 2, h / 2, p)
+        tp.color = if (theme.glass) theme.popSelFg else theme.bar
+        c.drawText(yesLabel, askYes.centerX(), askYes.centerY() + 12 * hu, tp)
+        p.color = theme.pill(); c.drawRoundRect(askNo, h / 2, h / 2, p)
+        tp.color = theme.fg; tp.textSize = 40f * hu
+        c.drawText("✕", askNo.centerX(), askNo.centerY() + 14 * hu, tp)
+        // the question in the rest of the line
+        tp.textSize = 36f * hu; tp.color = theme.fg
+        val from = if (!rtl) edge else askYes.right + gap; val to = if (!rtl) askYes.left - gap else width - edge
+        val q = context.getString(R.string.remove_suggestion_ask, word)
+        val text = if (tp.measureText(q) <= to - from) q else fitEnd(q, to - from)
+        c.drawText(text, (from + to) / 2, top + bandH / 2 + 12 * hu, tp)
+        c.restore()
     }
 
     private val hintStroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND }
@@ -327,14 +379,22 @@ class BarView(ctx: Context, private val cb: Callback) : View(ctx) {
         when (e.action) {
             MotionEvent.ACTION_DOWN -> {
                 downX = e.x; downY = e.y; labelShown = false
-                if (downY < TOOL_H * u) postDelayed(showLabel, android.view.ViewConfiguration.getLongPressTimeout().toLong())
+                val hold = android.view.ViewConfiguration.getLongPressTimeout().toLong()
+                if (downY < TOOL_H * u) postDelayed(showLabel, hold)
+                else if (stripShown && !cursorHint && undoWord == null && clipOffer == null && removeAsk == null) postDelayed(holdSuggestion, hold)
             }
-            MotionEvent.ACTION_MOVE -> if (kotlin.math.abs(e.x - downX) > slop || kotlin.math.abs(e.y - downY) > slop) removeCallbacks(showLabel)
-            MotionEvent.ACTION_CANCEL -> removeCallbacks(showLabel)
+            MotionEvent.ACTION_MOVE -> if (kotlin.math.abs(e.x - downX) > slop || kotlin.math.abs(e.y - downY) > slop) { removeCallbacks(showLabel); removeCallbacks(holdSuggestion) }
+            MotionEvent.ACTION_CANCEL -> { removeCallbacks(showLabel); removeCallbacks(holdSuggestion) }
             MotionEvent.ACTION_UP -> {
-                removeCallbacks(showLabel)
+                removeCallbacks(showLabel); removeCallbacks(holdSuggestion)
                 val u = u; val hu = hu
-                if (labelShown) return true   // it was a long press to read the name: the button is not run
+                if (labelShown) return true   // it was a long press (a tool's name, or a suggestion to remove): no tap
+                val ask = removeAsk
+                if (ask != null && downY >= TOOL_H * u) {
+                    // a tap anywhere else in the strip keeps the word (like ✕)
+                    cb.onRemoveSuggestion(ask, askYes.contains(downX, downY))
+                    return true
+                }
                 if (downY < TOOL_H * u) { tools.getOrNull((downX / (width / tools.size.toFloat())).toInt())?.let { cb.onTool(it.id) }; return true }
                 if (!stripShown) return true
                 if (incognito) {

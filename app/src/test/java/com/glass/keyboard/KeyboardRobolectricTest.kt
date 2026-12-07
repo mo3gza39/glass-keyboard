@@ -135,4 +135,48 @@ class KeyboardRobolectricTest {
         assertTrue(digits.isNotEmpty())
         assertTrue("digits: $digits", digits.all { it in '0'..'9' })
     }
+
+    @Test fun clipboardSearchFindsAndPastesAClip() {
+        focus()
+        ime.clips.clearAll()
+        ime.clips.add("my address is 12 Nile St")
+        ime.clips.add("see you tomorrow")
+        ime.showMode(Mode.KEYS); ime.cs.open(); idle()
+        type("nile")
+        assertEquals("", text())   // the search is typed in its own box, not in the field
+        assertEquals(listOf("my address is 12 Nile St"), ime.cs.results(ime.cs.ed.toString()).map { it.text })
+        ime.onEnter(); idle()       // enter pastes the first clip found and closes the search
+        assertEquals("my address is 12 Nile St", text())
+        assertFalse(ime.cs.on)
+    }
+
+    @Test fun theCalculatorWritesTheSumAndItsResult() {
+        focus()
+        ime.runTool("calc", fromPanel = false); idle()
+        assertEquals(Mode.CALC, ime.mode)
+        ime.calcExpr = "12×3+4"
+        ime.commit(Calc.line(ime.calcExpr)); idle()
+        assertEquals("12×3+4 = 40", text())
+    }
+
+    @Test fun holdingASuggestionRemovesItForGood() {
+        dictReady("en")
+        focus()
+        ime.askRemoveSuggestion("though")
+        assertEquals("though", ime.bar.removeAsk)
+        ime.answerRemoveSuggestion(true); idle()
+        assertEquals(null, ime.bar.removeAsk)
+        assertTrue("though" in ime.dict("en").hiddenWords())
+        assertFalse(ime.dict("en").candidates("thou", null, 10).contains("though"))
+        ime.dict("en").unhide("though")
+    }
+
+    @Test fun theSpaceAfterAPickedSuggestionCanBeTurnedOff() {
+        dictReady("en")
+        Prefs.of(ctx).edit().putBoolean(Prefs.SPACE_AFTER_PICK, false).commit()
+        focus()
+        type("hel")
+        ime.handleSuggestion(1, "hello"); idle()
+        assertEquals("hello", text())
+    }
 }
