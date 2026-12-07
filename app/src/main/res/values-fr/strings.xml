@@ -375,6 +375,7 @@
     <string name="shots_text">Texte</string>
     <string name="shots_pen">Stylo</string>
     <string name="shots_crop_apply">Rogner</string>
+    <string name="shots_hint_zoom">Pincez pour zoomer, glissez pour vous déplacer · ou choisissez un outil</string>
     <string name="shots_hint_crop">Faites glisser les coins ou les bords du cadre</string>
     <string name="shots_hint_pixel">Passez le doigt sur ce que vous voulez cacher</string>
     <string name="shots_hint_text">Touchez pour écrire · glissez pour déplacer · touchez deux fois pour modifier</string>

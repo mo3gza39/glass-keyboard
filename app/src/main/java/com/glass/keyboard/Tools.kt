@@ -53,5 +53,5 @@ object Tools {
     fun bar(p: SharedPreferences): List<String> =
         p.getString("toolbar", null)?.split(",")?.filter { it in byId }?.take(MAX) ?: DEFAULT
 
-    fun setBar(p: SharedPreferences, ids: List<String>) = p.edit().putString("toolbar", ids.joinToString(",")).apply()
+    fun setBar(p: SharedPreferences, ids: List<String>) = p.edit().putString("toolbar", ids.joinToString(",")).commit()   // written at once: an update right after must not lose it
 }

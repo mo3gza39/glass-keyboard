@@ -12,7 +12,8 @@ import org.json.JSONObject
  * With "remember the language in each app" on, an app without a fixed language opens in the one you last used there.
  *
  * All of it is kept in the keyboard's own settings, on the phone. The list of apps to choose from is the apps you typed
- * in lately; nothing else about them is kept.
+ * in lately. The keyboard never lists the apps on the phone (it has no permission to): Android shows it the one app you are
+ * typing in, and only then its name and icon are kept, to show them in the settings.
  */
 object AppModes {
     class Mode(val lang: String = "", val incognito: Boolean = false, val noCorrect: Boolean = false) {
@@ -77,14 +78,43 @@ object AppModes {
 
     fun recent(p: SharedPreferences): List<String> = (p.getString(RECENT, "") ?: "").split(',').filter { it.isNotEmpty() }
 
+    private const val LABELS = "app_labels"   // {"com.whatsapp": "WhatsApp", …}: names kept while typing there
+    private fun iconFile(ctx: Context, pkg: String) = java.io.File(java.io.File(ctx.filesDir, "app_icons"), pkg.filter { it.isLetterOrDigit() || it == '.' || it == '_' } + ".png")
+
+    /**
+     * Keeps the name and a small icon of [pkg], the app being typed in (Android lets the keyboard see that app while it
+     * types there). Done once a week at most, off the main thread.
+     */
+    fun remember(ctx: Context, p: SharedPreferences, pkg: String?) {
+        if (pkg.isNullOrEmpty()) return
+        val f = iconFile(ctx, pkg)
+        if (obj(p, LABELS).has(pkg) && f.exists() && System.currentTimeMillis() - f.lastModified() < 7 * 24 * 3600_000L) return
+        Background.run(kotlinx.coroutines.Dispatchers.IO) {
+            val pm = ctx.packageManager
+            val info = runCatching { pm.getApplicationInfo(pkg, 0) }.getOrNull() ?: return@run
+            val name = runCatching { pm.getApplicationLabel(info).toString() }.getOrNull()
+            if (!name.isNullOrBlank()) synchronized(this) { val o = obj(p, LABELS); o.put(pkg, name); p.edit().putString(LABELS, o.toString()).apply() }
+            runCatching {
+                val d = pm.getApplicationIcon(info)
+                val px = 96
+                val b = android.graphics.Bitmap.createBitmap(px, px, android.graphics.Bitmap.Config.ARGB_8888)
+                d.setBounds(0, 0, px, px); d.draw(android.graphics.Canvas(b))
+                f.parentFile?.mkdirs()
+                val part = java.io.File(f.parentFile, f.name + ".part")
+                part.outputStream().use { b.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+                part.renameTo(f)
+            }
+        }
+    }
+
     /** Everything about apps forgotten (part of "delete all my data"). */
-    fun clear(p: SharedPreferences) { p.edit().remove(KEY).remove(RECENT).remove(LAST_LANG).apply() }
+    fun clear(p: SharedPreferences) { p.edit().remove(KEY).remove(RECENT).remove(LAST_LANG).remove(LABELS).apply() }
+    fun clearIcons(ctx: Context) { java.io.File(ctx.filesDir, "app_icons").deleteRecursively() }
 
-    /** The app's name as the launcher shows it, or its package name when the app can't be looked up. */
-    fun label(ctx: Context, pkg: String): String = runCatching {
-        val pm = ctx.packageManager
-        pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
-    }.getOrNull() ?: pkg
+    /** The app's name, as kept while you typed there; its package name if it was never kept. */
+    fun label(p: SharedPreferences, pkg: String): String = obj(p, LABELS).optString(pkg, "").ifEmpty { pkg }
 
-    fun icon(ctx: Context, pkg: String): android.graphics.drawable.Drawable? = runCatching { ctx.packageManager.getApplicationIcon(pkg) }.getOrNull()
+    /** The app's icon, as kept while you typed there (read from a small file: call off the main thread). */
+    fun icon(ctx: Context, pkg: String): android.graphics.Bitmap? =
+        iconFile(ctx, pkg).takeIf { it.exists() }?.let { runCatching { android.graphics.BitmapFactory.decodeFile(it.absolutePath) }.getOrNull() }
 }

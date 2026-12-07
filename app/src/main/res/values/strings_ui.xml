@@ -376,6 +376,7 @@
     <string name="shots_text">Text</string>
     <string name="shots_pen">Pen</string>
     <string name="shots_crop_apply">Apply crop</string>
+    <string name="shots_hint_zoom">Pinch to zoom in, drag to move around · or pick a tool</string>
     <string name="shots_hint_crop">Drag the corners or edges of the box</string>
     <string name="shots_hint_pixel">Paint over what you want to hide</string>
     <string name="shots_hint_text">Tap to write · drag to move · tap twice to change</string>

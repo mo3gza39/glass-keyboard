@@ -34,11 +34,11 @@ internal fun SettingsActivity.appModesPage() = section(SettingsPage.APP_MODES) {
     val apps = (AppModes.configured(prefs).keys.toList() + AppModes.recent(prefs)).distinct()
     if (apps.isEmpty()) { note(getString(R.string.app_modes_empty)); return@section }
     apps.forEach { pkg ->
-        val row = actionRow(AppModes.label(this@appModesPage, pkg), modeSummary(AppModes.get(prefs, pkg)), "›") { editAppMode(pkg) }
-        AppModes.icon(this@appModesPage, pkg)?.let { d ->
-            row.addView(ImageView(this@appModesPage).apply { setImageDrawable(d) },
-                0, LinearLayout.LayoutParams(dp(32), dp(32)).apply { marginEnd = dp(14) })
-        }
+        val row = actionRow(AppModes.label(prefs, pkg), modeSummary(AppModes.get(prefs, pkg)), "›") { editAppMode(pkg) }
+        // the icons are small files read in the background: the page opens at once, they appear a moment later
+        val iv = ImageView(this@appModesPage)
+        row.addView(iv, 0, LinearLayout.LayoutParams(dp(32), dp(32)).apply { marginEnd = dp(14) })
+        scope.launch { withContext(Dispatchers.IO) { AppModes.icon(this@appModesPage, pkg) }?.let { iv.setImageBitmap(it) } }
     }
     note(getString(R.string.app_modes_note))
 }
@@ -67,7 +67,7 @@ private fun SettingsActivity.editAppMode(pkg: String) {
     val noc = CheckBox(this).apply { text = getString(R.string.app_mode_no_correct_long); isChecked = m.noCorrect; setTextColor(fg) }
     box.addView(inc, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(10) })
     box.addView(noc)
-    android.app.AlertDialog.Builder(this, dialogTheme).setTitle(AppModes.label(this, pkg)).setView(android.widget.ScrollView(this).apply { addView(box) })
+    android.app.AlertDialog.Builder(this, dialogTheme).setTitle(AppModes.label(prefs, pkg)).setView(android.widget.ScrollView(this).apply { addView(box) })
         .setPositiveButton(getString(R.string.save)) { _, _ ->
             val lang = opts.getOrNull(group.checkedRadioButtonId - 1000)?.first ?: ""
             AppModes.set(prefs, pkg, AppModes.Mode(lang, inc.isChecked, noc.isChecked)); build()

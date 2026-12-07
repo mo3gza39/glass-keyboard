@@ -4,7 +4,7 @@
     <item>
         <shape>
             <corners android:radius="22dp" />
-            <gradient android:angle="315" android:startColor="#FF4F46E5" android:centerColor="#FF6366F1" android:endColor="#FF22B8CF" />
+            <gradient android:angle="315" android:startColor="#FF4338CA" android:centerColor="#FF5B5FEF" android:endColor="#FF14B8C8" />
         </shape>
     </item>
     <item android:drawable="@drawable/ic_launcher_fg" />

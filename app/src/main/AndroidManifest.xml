@@ -13,13 +13,9 @@
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
     <!-- Never granted by the system itself: only if the user runs one adb command, so that the keyboard can pick its own spell checker. -->
     <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" tools:ignore="ProtectedPermissions" />
-    <!-- Per-app modes: the names and icons of the apps you typed in (Android 11+ hides other apps without this).
-         Only apps with a launcher icon; the keyboard never lists or reads anything else about them. -->
+    <!-- The keyboard never asks to see the apps on the phone: per-app modes keep the name and icon of the app you type in,
+         which Android shows the keyboard while it types there. -->
     <queries>
-        <intent>
-            <action android:name="android.intent.action.MAIN" />
-            <category android:name="android.intent.category.LAUNCHER" />
-        </intent>
         <!-- Voice typing: the phone's speech recognition service (Android 11+ hides it without this) -->
         <intent>
             <action android:name="android.speech.RecognitionService" />

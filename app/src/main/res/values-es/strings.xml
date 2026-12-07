@@ -375,6 +375,7 @@
     <string name="shots_text">Texto</string>
     <string name="shots_pen">Lápiz</string>
     <string name="shots_crop_apply">Recortar</string>
+    <string name="shots_hint_zoom">Pellizca para ampliar y arrastra para moverte · o elige una herramienta</string>
     <string name="shots_hint_crop">Arrastra las esquinas o los bordes del cuadro</string>
     <string name="shots_hint_pixel">Pasa el dedo por lo que quieras ocultar</string>
     <string name="shots_hint_text">Toca para escribir · arrastra para mover · toca dos veces para cambiar</string>

@@ -373,7 +373,7 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
         appPkg = pkg
         val appMode = AppModes.get(prefs, pkg)
         autoIncognito = password || appMode.incognito || (info.imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING) != 0
-        if (!autoIncognito && !incognito) AppModes.seen(prefs, pkg)
+        if (!autoIncognito && !incognito) { AppModes.seen(prefs, pkg); AppModes.remember(this, prefs, pkg) }
         // a new app opens in its own language (fixed, or the last one used there), else in the keyboard's usual one
         if (newApp && !restarting) (AppModes.startLang(prefs, pkg, langs) ?: prefs.getString(Prefs.LANG, lang)?.takeIf { it in langs })
             ?.takeIf { it != lang }?.let { l -> lang = l; dict(l); emojiFor(l) }

@@ -375,6 +375,7 @@
     <string name="shots_text">Text</string>
     <string name="shots_pen">Stift</string>
     <string name="shots_crop_apply">Zuschneiden</string>
+    <string name="shots_hint_zoom">Mit zwei Fingern zoomen, ziehen zum Verschieben · oder ein Werkzeug wählen</string>
     <string name="shots_hint_crop">Ziehe die Ecken oder Kanten des Rahmens</string>
     <string name="shots_hint_pixel">Wische über das, was du verbergen willst</string>
     <string name="shots_hint_text">Tippen zum Schreiben · ziehen zum Verschieben · zweimal tippen zum Ändern</string>

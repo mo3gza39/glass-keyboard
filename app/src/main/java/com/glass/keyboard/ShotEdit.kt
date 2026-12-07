@@ -27,7 +27,6 @@ import android.view.WindowInsets
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
-import android.widget.SeekBar
 import android.widget.TextView
 import android.widget.Toast
 import java.io.File
@@ -85,7 +84,8 @@ class ShotCanvas(ctx: Context, start: Bitmap) : View(ctx) {
 
     var bmp: Bitmap = start; private set
     val texts = ArrayList<ShotText>()
-    var tool = Tool.PIXEL; set(v) { if (field == Tool.CROP && v != Tool.CROP) applyCrop(); field = v; selected = null; invalidate(); onChange() }
+    /** The tool in use; null = none, and then two fingers zoom in and one finger moves around (a double tap zooms back out). */
+    var tool: Tool? = null; set(v) { if (field == Tool.CROP && v != Tool.CROP) applyCrop(); field = v; selected = null; invalidate(); onChange() }
     var color = Color.WHITE; set(v) { field = v; selected?.let { it.color = v }; invalidate() }
     /** Brush (pixelate, pen) and text sizes, as a share of the picture's width. */
     var brush = 0.06f
@@ -117,7 +117,7 @@ class ShotCanvas(ctx: Context, start: Bitmap) : View(ctx) {
         val s = undo.removeLastOrNull() ?: return
         bmp = s.bmp; texts.clear(); texts += s.texts; selected = null
         crop = CropBox(bmp.width.toFloat(), bmp.height.toFloat())
-        invalidate(); onChange()
+        user.reset(); invalidate(); onChange()
     }
 
     /** Cuts the picture to the crop box (texts keep their place on the picture). */
@@ -129,7 +129,7 @@ class ShotCanvas(ctx: Context, start: Bitmap) : View(ctx) {
         bmp = Bitmap.createBitmap(bmp, l, t, w.coerceAtMost(bmp.width - l), h.coerceAtMost(bmp.height - t)).copy(Bitmap.Config.ARGB_8888, true)
         texts.forEach { it.x -= l; it.y -= t }
         crop = CropBox(bmp.width.toFloat(), bmp.height.toFloat())
-        invalidate(); onChange()
+        user.reset(); invalidate(); onChange()
     }
 
     /** The finished picture: the edited image with its texts written on it. */
@@ -143,12 +143,43 @@ class ShotCanvas(ctx: Context, start: Bitmap) : View(ctx) {
 
     // ---------------------------------------------------------------- drawing
 
+    /** The zoom on top of the fitted picture (identity = the whole picture fits the screen). */
+    private val user = Matrix()
+    val zoom get() = FloatArray(9).also { user.getValues(it) }[0]
+
     private fun fit() {
         val pad = 12 * dp
         val s = minOf((width - pad * 2) / bmp.width, (height - pad * 2) / bmp.height)
         m.reset(); m.postScale(s, s); m.postTranslate((width - bmp.width * s) / 2, (height - bmp.height * s) / 2)
+        m.postConcat(user)
+        // never lose the picture: smaller than the screen it stays centred, bigger it always covers the screen's edge
+        val r = RectF(0f, 0f, bmp.width.toFloat(), bmp.height.toFloat()); m.mapRect(r)
+        fun shift(lo: Float, hi: Float, size: Float, padding: Float) = when {
+            hi - lo <= size - padding * 2 -> (size - (hi - lo)) / 2 - lo
+            lo > padding -> padding - lo
+            hi < size - padding -> size - padding - hi
+            else -> 0f
+        }
+        val dx = shift(r.left, r.right, width.toFloat(), pad); val dy = shift(r.top, r.bottom, height.toFloat(), pad)
+        if (dx != 0f || dy != 0f) { user.postTranslate(dx, dy); m.postTranslate(dx, dy) }
         m.invert(inv)
     }
+
+    /** Back to the whole picture. */
+    fun resetZoom() { user.reset(); invalidate() }
+
+    /** Zooms by [f] around (fx, fy) on the screen, between the whole picture and 6×. */
+    fun zoomBy(f: Float, fx: Float, fy: Float) {
+        val z = zoom; val k = (z * f).coerceIn(1f, 6f) / z
+        user.postScale(k, k, fx, fy); invalidate()
+    }
+
+    private val scaler = android.view.ScaleGestureDetector(ctx, object : android.view.ScaleGestureDetector.SimpleOnScaleGestureListener() {
+        override fun onScale(d: android.view.ScaleGestureDetector): Boolean { zoomBy(d.scaleFactor, d.focusX, d.focusY); return true }
+    })
+    private val taps = android.view.GestureDetector(ctx, object : android.view.GestureDetector.SimpleOnGestureListener() {
+        override fun onDoubleTap(e: MotionEvent): Boolean { if (zoom > 1.05f) resetZoom() else zoomBy(2.5f, e.x, e.y); return true }
+    })
     private val scale get() = FloatArray(9).also { m.getValues(it) }[0]
 
     private fun drawText(c: Canvas, t: ShotText) {
@@ -237,12 +268,13 @@ class ShotCanvas(ctx: Context, start: Bitmap) : View(ctx) {
 
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(e: MotionEvent): Boolean {
+        if (tool == null) return look(e)
         val (px, py) = toPic(e.x, e.y).let { it[0] to it[1] }
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 downX = e.x; downY = e.y; lastX = px; lastY = py; moved = false
                 parent?.requestDisallowInterceptTouchEvent(true)
-                when (tool) {
+                when (tool!!) {
                     Tool.CROP -> crop.start(px, py, 28f * dp / scale)
                     Tool.PIXEL, Tool.PEN -> { beginStroke(); paint(px, py, px, py); invalidate() }
                     Tool.TEXT -> { dragText = texts.lastOrNull { bounds(it).apply { inset(-16f / scale, -16f / scale) }.contains(px, py) }; if (dragText != null) push() }
@@ -250,7 +282,7 @@ class ShotCanvas(ctx: Context, start: Bitmap) : View(ctx) {
             }
             MotionEvent.ACTION_MOVE -> {
                 if (hypot(e.x - downX, e.y - downY) > 6 * dp) moved = true
-                when (tool) {
+                when (tool!!) {
                     Tool.CROP -> { crop.drag(px - lastX, py - lastY); invalidate() }
                     Tool.PIXEL, Tool.PEN -> { paint(lastX, lastY, px, py); invalidate() }
                     Tool.TEXT -> dragText?.let { it.x += px - lastX; it.y += py - lastY; selected = it; invalidate() }
@@ -258,7 +290,7 @@ class ShotCanvas(ctx: Context, start: Bitmap) : View(ctx) {
                 lastX = px; lastY = py
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                when (tool) {
+                when (tool!!) {
                     Tool.CROP -> crop.end()
                     Tool.PIXEL, Tool.PEN -> endStroke()
                     Tool.TEXT -> if (!moved && e.actionMasked == MotionEvent.ACTION_UP) {
@@ -275,6 +307,28 @@ class ShotCanvas(ctx: Context, start: Bitmap) : View(ctx) {
                 }
                 dragText = null
                 invalidate()
+            }
+        }
+        return true
+    }
+
+    private var panX = 0f; private var panY = 0f; private var panId = -1
+
+    /** No tool: pinch to zoom, one finger to move around, double tap to zoom in or back out. */
+    private fun look(e: MotionEvent): Boolean {
+        parent?.requestDisallowInterceptTouchEvent(true)
+        scaler.onTouchEvent(e); taps.onTouchEvent(e)
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN -> { panId = e.getPointerId(0); panX = e.x; panY = e.y }
+            MotionEvent.ACTION_POINTER_UP -> {
+                // the finger left: keep moving with one still down
+                val k = if (e.actionIndex == 0) 1 else 0
+                panId = e.getPointerId(k); panX = e.getX(k); panY = e.getY(k)
+            }
+            MotionEvent.ACTION_MOVE -> {
+                val k = e.findPointerIndex(panId)
+                if (k >= 0 && !scaler.isInProgress && zoom > 1.01f) { user.postTranslate(e.getX(k) - panX, e.getY(k) - panY); invalidate() }
+                if (k >= 0) { panX = e.getX(k); panY = e.getY(k) }
             }
         }
         return true
@@ -349,11 +403,11 @@ class ShotEditActivity : Activity() {
                 .also { colorRow.addView(it, LinearLayout.LayoutParams(dp(32f), dp(32f)).apply { marginStart = dp(7f); marginEnd = dp(7f) }) }
         }
         dotViews = dots
-        val size = SeekBar(this).apply { max = 100 }
+        val size = SizeSlider(this, acc).also { sizeView = it }
         val applyCrop = label(getString(R.string.shots_crop_apply), 14f) { canvas.applyCrop() }.apply { background = pillBg(0xFF2C2C30.toInt()) }
         opts.addView(hint)
         opts.addView(colorRow)
-        opts.addView(size, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(6f) })
+        opts.addView(size, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(44f)).apply { topMargin = dp(2f) })
         opts.addView(applyCrop, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { gravity = Gravity.CENTER_HORIZONTAL })
         root.addView(opts)
 
@@ -363,27 +417,24 @@ class ShotEditActivity : Activity() {
         fun show() {
             val t = canvas.tool
             toolViews.forEach { (k, v) -> v.background = if (k == t) pillBg(0xFF34343A.toInt()) else null; v.setTextColor(if (k == t) fg else dim) }
-            hint.text = getString(when (t) { ShotCanvas.Tool.CROP -> R.string.shots_hint_crop; ShotCanvas.Tool.PIXEL -> R.string.shots_hint_pixel
+            hint.text = getString(when (t) { null -> R.string.shots_hint_zoom; ShotCanvas.Tool.CROP -> R.string.shots_hint_crop; ShotCanvas.Tool.PIXEL -> R.string.shots_hint_pixel
                 ShotCanvas.Tool.TEXT -> R.string.shots_hint_text; ShotCanvas.Tool.PEN -> R.string.shots_hint_pen })
             colorRow.visibility = if (t == ShotCanvas.Tool.TEXT || t == ShotCanvas.Tool.PEN) View.VISIBLE else View.GONE
-            size.visibility = if (t == ShotCanvas.Tool.CROP) View.GONE else View.VISIBLE
+            size.visibility = if (t == null || t == ShotCanvas.Tool.CROP) View.GONE else View.VISIBLE
             applyCrop.visibility = if (t == ShotCanvas.Tool.CROP) View.VISIBLE else View.GONE
-            size.progress = (((if (t == ShotCanvas.Tool.TEXT) canvas.textSize else canvas.brush) - 0.02f) / 0.13f * 100).toInt().coerceIn(0, 100)
+            size.value = ((if (t == ShotCanvas.Tool.TEXT) canvas.textSize else canvas.brush) - 0.02f) / 0.13f
+            size.dot = if (t == ShotCanvas.Tool.PEN || t == ShotCanvas.Tool.TEXT) canvas.color else Color.WHITE
             undo.alpha = if (canvas.canUndo) 1f else 0.35f
             refreshDots()
         }
-        size.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-            override fun onProgressChanged(s: SeekBar, v: Int, fromUser: Boolean) {
-                if (!fromUser) return
-                val f = 0.02f + v / 100f * 0.13f
-                if (canvas.tool == ShotCanvas.Tool.TEXT) canvas.textSize = f else canvas.brush = f
-            }
-            override fun onStartTrackingTouch(s: SeekBar) {}
-            override fun onStopTrackingTouch(s: SeekBar) {}
-        })
+        size.onChange = { v ->
+            val f = 0.02f + v * 0.13f
+            if (canvas.tool == ShotCanvas.Tool.TEXT) canvas.textSize = f else canvas.brush = f
+        }
         for ((t, name) in listOf(ShotCanvas.Tool.CROP to R.string.shots_crop, ShotCanvas.Tool.PIXEL to R.string.shots_pixel,
             ShotCanvas.Tool.TEXT to R.string.shots_text, ShotCanvas.Tool.PEN to R.string.shots_pen)) {
-            val v = label(getString(name), 14f) { canvas.tool = t; show() }
+            // a second tap on the tool in use puts it down: back to zooming and moving around
+            val v = label(getString(name), 14f) { canvas.tool = if (canvas.tool == t) null else t; show() }
             toolViews[t] = v
             tools.addView(v, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(3f); marginEnd = dp(3f) })
         }
@@ -402,7 +453,9 @@ class ShotEditActivity : Activity() {
     }
 
     private var dotViews: List<View> = emptyList()
+    private var sizeView: SizeSlider? = null
     private fun refreshDots() = dotViews.forEachIndexed { i, v ->
+        sizeView?.let { if (canvas.tool == ShotCanvas.Tool.PEN || canvas.tool == ShotCanvas.Tool.TEXT) it.dot = canvas.color }
         val on = colors[i] == canvas.color
         v.background = roundBg(colors[i], dp(16f).toFloat(), if (on) 0xFF3E8BFF.toInt() else 0xFF555555.toInt(), dp(if (on) 3f else 1f))
     }
@@ -436,5 +489,58 @@ class ShotEditActivity : Activity() {
         Shots.offer(this, s)
         Toast.makeText(this, R.string.shots_ready, Toast.LENGTH_LONG).show()
         finish()
+    }
+}
+
+/**
+ * The brush / text size: a soft track with the accent fill, a round handle, and a dot at the start that shows the size
+ * (in the pen or text colour). Drawn by hand to match the keyboard; the phone's own slider looked out of place.
+ */
+@SuppressLint("ViewConstructor")
+class SizeSlider(ctx: Context, private val acc: Int) : View(ctx) {
+    /** 0 (smallest) to 1 (biggest). */
+    var value = 0.3f; set(v) { field = v.coerceIn(0f, 1f); invalidate() }
+    var dot = Color.WHITE; set(v) { field = v; invalidate() }
+    var onChange: (Float) -> Unit = {}
+    private val dp = resources.displayMetrics.density
+    private val p = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val track = RectF()
+    private val rtl get() = layoutDirection == LAYOUT_DIRECTION_RTL
+    // room for the size dot at the start
+    private val lead get() = 40 * dp
+    private val x0 get() = if (rtl) width - lead else lead
+    private val x1 get() = if (rtl) 10 * dp else width - 10 * dp
+    private fun xAt(v: Float) = x0 + (x1 - x0) * v
+
+    override fun onDraw(c: Canvas) {
+        val cy = height / 2f
+        // the size dot: as big as the brush will be (within the room it has)
+        val r = 3 * dp + value * 11 * dp
+        val dx = if (rtl) width - lead / 2 else lead / 2
+        p.color = dot; c.drawCircle(dx, cy, r, p)
+        p.style = Paint.Style.STROKE; p.strokeWidth = 1 * dp; p.color = 0x66FFFFFF; c.drawCircle(dx, cy, r, p); p.style = Paint.Style.FILL
+        // the track and its filled part
+        val th = 6 * dp
+        p.color = 0xFF2C2C30.toInt()
+        track.set(minOf(x0, x1), cy - th / 2, maxOf(x0, x1), cy + th / 2); c.drawRoundRect(track, th / 2, th / 2, p)
+        val xv = xAt(value)
+        p.color = acc
+        track.set(minOf(x0, xv), cy - th / 2, maxOf(x0, xv), cy + th / 2); c.drawRoundRect(track, th / 2, th / 2, p)
+        // the handle
+        p.color = 0x33000000; c.drawCircle(xv, cy + 1.5f * dp, 12 * dp, p)
+        p.color = Color.WHITE; c.drawCircle(xv, cy, 11 * dp, p)
+        p.color = acc; c.drawCircle(xv, cy, 4.5f * dp, p)
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    override fun onTouchEvent(e: MotionEvent): Boolean {
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE -> {
+                parent?.requestDisallowInterceptTouchEvent(true)
+                value = (e.x - x0) / (x1 - x0)
+                onChange(value)
+            }
+        }
+        return true
     }
 }

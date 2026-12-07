@@ -375,6 +375,7 @@
     <string name="shots_text">نص</string>
     <string name="shots_pen">قلم</string>
     <string name="shots_crop_apply">قص الصورة</string>
+    <string name="shots_hint_zoom">قرّب بصباعين واسحب عشان تتحرك · أو اختار أداة</string>
     <string name="shots_hint_crop">اسحب أركان المربع أو جوانبه</string>
     <string name="shots_hint_pixel">امسح بصباعك على اللي عايز تخفيه</string>
     <string name="shots_hint_text">دوس عشان تكتب · اسحب عشان تحرّك · دوس مرتين عشان تغيّر</string>

@@ -101,6 +101,27 @@ class ShotsRobolectricTest {
         assertEquals(before, c.bmp.getPixel(2, 400))
     }
 
+    @Test fun theEditorOpensReadyToZoomAndATappedToolTakesOver() {
+        val c = ShotCanvas(ctx, picture())
+        assertNull(c.tool)   // no tool: two fingers zoom
+        c.zoomBy(10f, 100f, 100f); assertEquals(6f, c.zoom, 0.01f)   // never closer than 6×
+        c.zoomBy(0.01f, 100f, 100f); assertEquals(1f, c.zoom, 0.01f)  // never smaller than the whole picture
+        c.tool = ShotCanvas.Tool.PIXEL; c.tool = null
+        assertNull(c.tool)
+    }
+
+    @Test fun appNamesAreKeptWhileTypingThereNeverLookedUpLater() {
+        val p = Prefs.of(ctx); p.edit().clear().commit()
+        // never typed in: its package name, nothing asked of the phone
+        assertEquals("com.example.chat", AppModes.label(p, "com.example.chat"))
+        AppModes.remember(ctx, p, ctx.packageName)
+        val t0 = System.currentTimeMillis()
+        while (AppModes.label(p, ctx.packageName) == ctx.packageName && System.currentTimeMillis() - t0 < 5000) Thread.sleep(20)
+        assertNotEquals(ctx.packageName, AppModes.label(p, ctx.packageName))
+        AppModes.clear(p)
+        assertEquals(ctx.packageName, AppModes.label(p, ctx.packageName))
+    }
+
     @Test fun croppingCutsThePictureAndKeepsTheTextsInPlace() {
         val c = ShotCanvas(ctx, picture())
         c.texts += ShotText("hi", 200f, 400f, Color.YELLOW, 40f)

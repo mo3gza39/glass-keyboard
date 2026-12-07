@@ -426,7 +426,7 @@ class SettingsActivity : Activity() {
                 TokenStore.clearAll(filesDir)
                 ClipStore.wipeAll(a)
                 EmojiHistory.clear(prefs)
-                AppModes.clear(prefs); Stats.clear(); NetLog.clear()
+                AppModes.clear(prefs); AppModes.clearIcons(a); Stats.clear(); NetLog.clear()
                 learnedCache = 0; learnedAt = System.currentTimeMillis()   // the numbers on the main page show the wipe at once
                 Toast.makeText(a, a.getString(R.string.cleared), Toast.LENGTH_SHORT).show()
                 build()
@@ -861,7 +861,8 @@ class SettingsActivity : Activity() {
                 text = trailing; textSize = 18f; typeface = semi; setTextColor(if (trailing == "✓") good else muted); setPadding(dp(12), 0, 0, 0)
             })
             r.setOnClickListener { click() }
-            r.background = android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(ripple), null, null)
+            // the press fills the row (a mask keeps the ripple inside it; without one it spread as a circle over the page)
+            r.background = android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(ripple), null, android.graphics.drawable.ColorDrawable(Color.WHITE))
             add(r); return r
         }
 
