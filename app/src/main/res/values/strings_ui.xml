@@ -294,6 +294,7 @@
     <string name="app_mode_no_correct_long">Auto-correct off in this app</string>
     <string name="app_mode_incognito">Incognito by itself (nothing learned or sent)</string>
     <string name="app_mode_language">Opens in</string>
+    <string name="app_mode_more">In this app</string>
     <string name="app_mode_keyboard_language">The keyboard\'s language</string>
     <string name="app_mode_reset">Reset</string>
     <string name="typing_stats">Typing stats</string>

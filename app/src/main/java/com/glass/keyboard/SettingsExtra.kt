@@ -8,12 +8,9 @@ import android.text.format.DateUtils
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
-import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.ImageView
 import android.widget.LinearLayout
-import android.widget.RadioButton
-import android.widget.RadioGroup
 import android.widget.TextView
 import android.widget.Toast
 import kotlinx.coroutines.Dispatchers
@@ -31,9 +28,19 @@ private fun fmt(n: Long) = String.format(Locale.US, "%,d", n)
 internal fun SettingsActivity.appModesPage() = section(SettingsPage.APP_MODES) {
     switchRow(getString(R.string.remember_language_per_app), getString(R.string.remember_language_per_app_sub), AppModes.REMEMBER, false)
     header(getString(R.string.your_apps))
-    val mine = (AppModes.configured(prefs).keys.toList() + AppModes.recent(prefs)).distinct()
-    if (mine.isEmpty()) note(getString(R.string.app_modes_empty))
-    mine.forEach { pkg -> appRow(this, pkg, AppModes.label(prefs, pkg)) { AppModes.icon(this@appModesPage, pkg)?.let { b -> android.graphics.drawable.BitmapDrawable(resources, b) } } }
+    val configured = AppModes.configured(prefs).keys
+    val mine = (configured.toList() + AppModes.recent(prefs)).distinct()
+    // the apps you typed in, without the phone's own parts (its system screens) unless you gave one a mode: read in the background
+    val mineBox = LinearLayout(this@appModesPage).apply { orientation = LinearLayout.VERTICAL }
+    add(mineBox, divider = false)
+    scope.launch {
+        val rows = withContext(Dispatchers.IO) { mine.filter { it in configured || InstalledApps.userApp(this@appModesPage, it) }.map { it to InstalledApps.name(this@appModesPage, prefs, it) } }
+        val sec = Section(mineBox)
+        if (rows.isEmpty()) sec.note(getString(R.string.app_modes_empty))
+        rows.forEach { (pkg, name) ->
+            appRow(sec, pkg, name) { InstalledApps.icon(this@appModesPage, pkg) ?: AppModes.icon(this@appModesPage, pkg)?.let { b -> android.graphics.drawable.BitmapDrawable(resources, b) } }
+        }
+    }
     // every app on the phone: only once you allow it (the phone's own permission where it has one)
     header(getString(R.string.all_apps))
     if (!InstalledApps.allowed(this@appModesPage, prefs)) {
@@ -52,7 +59,8 @@ internal fun SettingsActivity.appModesPage() = section(SettingsPage.APP_MODES) {
     listBox.addView(loading)
     actionRow(getString(R.string.all_apps_hide), null, null) { InstalledApps.setAllowed(prefs, false); build() }
     scope.launch {
-        val apps = withContext(Dispatchers.IO) { InstalledApps.list(this@appModesPage) }
+        // the apps you installed (not the phone's own), minus those already listed above
+        val apps = withContext(Dispatchers.IO) { InstalledApps.list(this@appModesPage).filter { it.first !in mine } }
         fun render(q: String) {
             listBox.removeAllViews()
             val sec = Section(listBox)
@@ -72,8 +80,8 @@ internal fun SettingsActivity.appModesPage() = section(SettingsPage.APP_MODES) {
 
 /** One app: its icon (read in the background, so the page opens at once), name and mode; tap to set its mode. */
 private fun SettingsActivity.appRow(sec: SettingsActivity.Section, pkg: String, name: String, icon: () -> android.graphics.drawable.Drawable?) {
-    val row = sec.actionRow(name, modeSummary(AppModes.get(prefs, pkg)), "›") { editAppMode(pkg, name) }
     val iv = ImageView(this)
+    val row = sec.actionRow(name, modeSummary(AppModes.get(prefs, pkg)), "›") { editAppMode(pkg, name, iv.drawable) }
     row.addView(iv, 0, LinearLayout.LayoutParams(dp(32), dp(32)).apply { marginEnd = dp(14) })
     scope.launch { withContext(Dispatchers.IO) { icon() }?.let { iv.setImageDrawable(it) } }
 }
@@ -95,28 +103,77 @@ private fun SettingsActivity.modeSummary(m: AppModes.Mode): String {
     return if (parts.isEmpty()) getString(R.string.app_mode_default) else parts.joinToString(" · ")
 }
 
-private fun SettingsActivity.editAppMode(pkg: String, name: String = AppModes.label(prefs, pkg)) {
+/**
+ * One app's mode, in a sheet drawn like the rest of the settings (the phone's own dialog looked out of place): the
+ * language as choices, incognito and auto-correct as switches, and Reset / Cancel / Save.
+ */
+private fun SettingsActivity.editAppMode(pkg: String, name: String = AppModes.label(prefs, pkg), icon: android.graphics.drawable.Drawable? = null) {
     val m = AppModes.get(prefs, pkg)
-    val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(22), dp(8), dp(22), 0) }
-    box.addView(TextView(this).apply { text = getString(R.string.app_mode_language); textSize = 14f; setTextColor(muted); setPadding(0, dp(6), 0, dp(2)) })
-    val group = RadioGroup(this)
-    val opts = listOf("" to getString(R.string.app_mode_keyboard_language)) + Prefs.enabledLangs(prefs).map { it to (Prefs.LANG_NAMES[it] ?: it) }
-    val buttons = opts.mapIndexed { i, (id, label) ->
-        RadioButton(this).apply { text = label; this.id = 1000 + i; isChecked = id == m.lang; setTextColor(fg) }.also { group.addView(it) }
+    val d = android.app.Dialog(this)
+    d.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE)
+    val box = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL; layoutDirection = L.dir(this@editAppMode)
+        background = cardBg(dp(26).toFloat()); setPadding(dp(20), dp(20), dp(20), dp(14))
     }
-    if (buttons.none { it.isChecked }) buttons.first().isChecked = true
-    box.addView(group)
-    val inc = CheckBox(this).apply { text = getString(R.string.app_mode_incognito); isChecked = m.incognito; setTextColor(fg) }
-    val noc = CheckBox(this).apply { text = getString(R.string.app_mode_no_correct_long); isChecked = m.noCorrect; setTextColor(fg) }
-    box.addView(inc, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(10) })
-    box.addView(noc)
-    android.app.AlertDialog.Builder(this, dialogTheme).setTitle(name).setView(android.widget.ScrollView(this).apply { addView(box) })
-        .setPositiveButton(getString(R.string.save)) { _, _ ->
-            val lang = opts.getOrNull(group.checkedRadioButtonId - 1000)?.first ?: ""
-            AppModes.set(prefs, pkg, AppModes.Mode(lang, inc.isChecked, noc.isChecked)); build()
+    // the app: its icon and name
+    val head = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+    if (icon != null) head.addView(ImageView(this).apply { setImageDrawable(icon) }, LinearLayout.LayoutParams(dp(36), dp(36)).apply { marginEnd = dp(12) })
+    head.addView(TextView(this).apply { text = name; textSize = 19f; setTextColor(fg); typeface = bold; maxLines = 2 })
+    box.addView(head)
+    fun label(t: String) = box.addView(TextView(this).apply { text = t; textSize = 13f; setTextColor(muted); typeface = semi; setPadding(dp(2), dp(18), dp(2), dp(8)) })
+    // the language: one choice per line, the chosen one filled with the accent
+    label(getString(R.string.app_mode_language))
+    val opts = listOf("" to getString(R.string.app_mode_keyboard_language)) + Prefs.enabledLangs(prefs).map { it to (Prefs.LANG_NAMES[it] ?: it) }
+    var lang = m.lang.takeIf { l -> opts.any { it.first == l } } ?: ""
+    val choices = ArrayList<TextView>()
+    fun paint() = choices.forEachIndexed { i, v ->
+        val on = opts[i].first == lang
+        v.background = android.graphics.drawable.GradientDrawable().apply { setColor(if (on) acc else chip); cornerRadius = dp(14).toFloat() }
+        v.setTextColor(if (on) onAcc else fg)
+    }
+    opts.forEach { (id, t) ->
+        val v = TextView(this).apply {
+            text = t; textSize = 15f; typeface = semi; gravity = Gravity.CENTER_VERTICAL or Gravity.START
+            textDirection = View.TEXT_DIRECTION_LOCALE; textAlignment = View.TEXT_ALIGNMENT_VIEW_START
+            setPadding(dp(16), dp(12), dp(16), dp(12)); setOnClickListener { lang = id; paint() }
         }
-        .setNeutralButton(getString(R.string.app_mode_reset)) { _, _ -> AppModes.set(prefs, pkg, AppModes.Mode()); build() }
-        .setNegativeButton(getString(R.string.cancel), null).show()
+        choices += v
+        box.addView(v, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(6) })
+    }
+    paint()
+    // incognito and auto-correct: switches, like every other on / off in the settings
+    label(getString(R.string.app_mode_more))
+    fun toggle(t: String, on: Boolean): android.widget.Switch {
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(4), dp(6), 0, dp(6)) }
+        row.addView(TextView(this).apply { text = t; textSize = 15f; setTextColor(fg) }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        val sw = themedSwitch(on)
+        row.addView(sw); row.setOnClickListener { sw.toggle() }
+        box.addView(row)
+        return sw
+    }
+    val inc = toggle(getString(R.string.app_mode_incognito), m.incognito)
+    val noc = toggle(getString(R.string.app_mode_no_correct_long), m.noCorrect)
+    // Reset on the start side, Cancel and Save on the end side
+    val buttons = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(18), 0, 0) }
+    fun button(t: String, fill: Int?, color: Int, click: () -> Unit) = TextView(this).apply {
+        text = t; textSize = 15f; typeface = bold; setTextColor(color); gravity = Gravity.CENTER
+        setPadding(dp(18), dp(11), dp(18), dp(11))
+        if (fill != null) background = android.graphics.drawable.GradientDrawable().apply { setColor(fill); cornerRadius = dp(22).toFloat() }
+        setOnClickListener { click() }
+    }
+    buttons.addView(button(getString(R.string.app_mode_reset), null, link) { AppModes.set(prefs, pkg, AppModes.Mode()); d.dismiss(); build() })
+    buttons.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
+    buttons.addView(button(getString(R.string.cancel), chip, fg) { d.dismiss() })
+    buttons.addView(button(getString(R.string.save), acc, onAcc) { AppModes.set(prefs, pkg, AppModes.Mode(lang, inc.isChecked, noc.isChecked)); d.dismiss(); build() },
+        LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = dp(8) })
+    box.addView(buttons)
+    d.setContentView(android.widget.ScrollView(this).apply { addView(box) })
+    d.window?.apply {
+        setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT))
+        val w = minOf(resources.displayMetrics.widthPixels - dp(32), dp(440))
+        setLayout(w, ViewGroup.LayoutParams.WRAP_CONTENT)
+    }
+    d.show()
 }
 
 // ------------------------------------------------------------------ typing statistics

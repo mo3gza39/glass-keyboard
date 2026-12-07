@@ -143,11 +143,29 @@ object InstalledApps {
         val pm = ctx.packageManager
         val i = android.content.Intent(android.content.Intent.ACTION_MAIN).addCategory(android.content.Intent.CATEGORY_LAUNCHER)
         return runCatching { pm.queryIntentActivities(i, 0) }.getOrDefault(emptyList())
+            .filter { it.activityInfo.packageName != ctx.packageName && !isSystem(it.activityInfo.applicationInfo) }
             .map { it.activityInfo.packageName to (runCatching { it.loadLabel(pm).toString() }.getOrNull() ?: it.activityInfo.packageName) }
-            .filter { it.first != ctx.packageName }
             .distinctBy { it.first }
             .sortedBy { it.second.lowercase() }
     }
 
     fun icon(ctx: Context, pkg: String): android.graphics.drawable.Drawable? = runCatching { ctx.packageManager.getApplicationIcon(pkg) }.getOrNull()
+
+    /** Part of the phone itself (came with it, even if updated since), not an app you installed. */
+    fun isSystem(a: android.content.pm.ApplicationInfo) = a.flags and android.content.pm.ApplicationInfo.FLAG_SYSTEM != 0
+
+    /**
+     * Whether [pkg] (an app you typed in) is one you installed: the phone's own parts (its system screens, the dialer…)
+     * are left out. When the app can't be looked up, only Android's own packages are left out.
+     */
+    fun userApp(ctx: Context, pkg: String): Boolean {
+        if (pkg == ctx.packageName || pkg == "android" || pkg.startsWith("com.android.")) return false
+        val a = runCatching { ctx.packageManager.getApplicationInfo(pkg, 0) }.getOrNull() ?: return true
+        return !isSystem(a)
+    }
+
+    /** The app's name from the phone (once you allowed reading the apps), else the one kept while you typed there. */
+    fun name(ctx: Context, p: SharedPreferences, pkg: String): String =
+        (if (allowed(ctx, p)) runCatching { ctx.packageManager.let { pm -> pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString() } }.getOrNull() else null)
+            ?: AppModes.label(p, pkg)
 }

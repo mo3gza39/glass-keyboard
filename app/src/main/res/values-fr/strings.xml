@@ -293,6 +293,7 @@
     <string name="app_mode_no_correct_long">Correction automatique désactivée dans cette appli</string>
     <string name="app_mode_incognito">Navigation privée d\'office (rien appris ni envoyé)</string>
     <string name="app_mode_language">S\'ouvre en</string>
+    <string name="app_mode_more">Dans cette appli</string>
     <string name="app_mode_keyboard_language">La langue du clavier</string>
     <string name="app_mode_reset">Réinitialiser</string>
     <string name="typing_stats">Statistiques de frappe</string>

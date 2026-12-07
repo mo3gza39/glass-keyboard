@@ -293,6 +293,7 @@
     <string name="app_mode_no_correct_long">Corrección automática desactivada en esta app</string>
     <string name="app_mode_incognito">Incógnito automático (no aprende ni envía nada)</string>
     <string name="app_mode_language">Se abre en</string>
+    <string name="app_mode_more">En esta app</string>
     <string name="app_mode_keyboard_language">El idioma del teclado</string>
     <string name="app_mode_reset">Restablecer</string>
     <string name="typing_stats">Estadísticas de escritura</string>

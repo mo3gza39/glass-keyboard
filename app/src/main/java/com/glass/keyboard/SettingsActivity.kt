@@ -66,6 +66,13 @@ class SettingsActivity : Activity() {
     internal val ripple get() = if (dark) 0x22FFFFFF else 0x14000000
     /** Light cards get a hairline edge, as Claude's do; dark ones stand out on their own. */
     internal fun cardBg(r: Float) = GradientDrawable().apply { setColor(card); cornerRadius = r; if (!dark) setStroke(dp(1), divider) }
+    /** A switch in the settings' colours. */
+    internal fun themedSwitch(on: Boolean) = Switch(this).apply {
+        isChecked = on
+        val states = arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf())
+        thumbTintList = android.content.res.ColorStateList(states, intArrayOf(acc, if (dark) 0xFFCBD5E1.toInt() else 0xFFFFFFFF.toInt()))
+        trackTintList = android.content.res.ColorStateList(states, intArrayOf((acc and 0x00FFFFFF) or 0x88000000.toInt(), if (dark) 0xFF475569.toInt() else 0xFFD6D3C9.toInt()))
+    }
     internal val semi = Fonts.w(600)
     internal val bold = Fonts.w(700)
     internal fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
@@ -868,12 +875,7 @@ class SettingsActivity : Activity() {
 
         fun switchRowRaw(title: String, sub: String?, on: Boolean, change: (Boolean) -> Unit): LinearLayout {
             val (r, _) = rowBase(title, sub)
-            val sw = Switch(this@SettingsActivity).apply {
-                isChecked = on; setOnCheckedChangeListener { _, c -> change(c) }
-                val states = arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf())
-                thumbTintList = android.content.res.ColorStateList(states, intArrayOf(acc, if (dark) 0xFFCBD5E1.toInt() else 0xFFFFFFFF.toInt()))
-                trackTintList = android.content.res.ColorStateList(states, intArrayOf((acc and 0x00FFFFFF) or 0x88000000.toInt(), if (dark) 0xFF475569.toInt() else 0xFFD6D3C9.toInt()))
-            }
+            val sw = themedSwitch(on).apply { setOnCheckedChangeListener { _, c -> change(c) } }
             r.addView(sw)
             r.setOnClickListener { sw.toggle() }
             add(r); return r

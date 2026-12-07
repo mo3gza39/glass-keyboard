@@ -131,6 +131,10 @@ class ShotsRobolectricTest {
         assertTrue(InstalledApps.list(ctx).none { it.first == ctx.packageName })   // never the keyboard itself
         InstalledApps.setAllowed(p, false)
         assertFalse(InstalledApps.allowed(ctx, p))
+        // the phone's own parts are never listed, apps you installed are
+        assertFalse(InstalledApps.userApp(ctx, "com.android.systemui"))
+        assertFalse(InstalledApps.userApp(ctx, ctx.packageName))
+        assertTrue(InstalledApps.userApp(ctx, "com.whatsapp"))
     }
 
     @Test fun croppingCutsThePictureAndKeepsTheTextsInPlace() {

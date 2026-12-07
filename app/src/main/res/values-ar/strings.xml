@@ -293,6 +293,7 @@
     <string name="app_mode_no_correct_long">التصحيح التلقائي مقفول في التطبيق ده</string>
     <string name="app_mode_incognito">تخفي لوحده (مفيش تعلم ولا حاجة بتتبعت)</string>
     <string name="app_mode_language">يفتح على</string>
+    <string name="app_mode_more">في التطبيق ده</string>
     <string name="app_mode_keyboard_language">لغة الكيبورد العادية</string>
     <string name="app_mode_reset">رجّعه عادي</string>
     <string name="typing_stats">إحصائيات الكتابة</string>
