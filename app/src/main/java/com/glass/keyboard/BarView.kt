@@ -24,6 +24,8 @@ class BarView(ctx: Context, private val cb: Callback) : View(ctx) {
         fun onSuggestionLong(index: Int, word: String)
         /** The answer to that question: [remove] true = never suggest [word] again. */
         fun onRemoveSuggestion(word: String, remove: Boolean)
+        /** The new screenshot in the strip: "send", "edit" or "dismiss". */
+        fun onShot(action: String)
     }
 
     companion object {
@@ -87,6 +89,11 @@ class BarView(ctx: Context, private val cb: Callback) : View(ctx) {
     /** Text copied a moment ago, offered in the suggestion strip until you type or paste it. */
     var clipOffer: String? = null
         set(v) { if (v != null && v != field) popIn(); field = v; invalidate() }
+    /** A new screenshot is offered in the strip (its picture, Send, Edit and ✕) until it is sent or dismissed. */
+    var shot = false; set(v) { if (v != field) { if (v) popIn(); field = v; invalidate() } }
+    var shotThumb: android.graphics.Bitmap? = null; set(v) { field = v; invalidate() }
+    private val shotPic = RectF(); private val shotSend = RectF(); private val shotEdit = RectF(); private val shotNo = RectF()
+    private val shotPath = android.graphics.Path()
     /** Incognito: only 2 suggestions, and the last slot is always the "تخفي" reminder (tap to turn it off). */
     var incognito: Boolean = false; set(v) { field = v; invalidate() }
     private val glassesIcon by lazy { context.getDrawable(R.drawable.ic_incognito)!!.mutate() }
@@ -234,6 +241,7 @@ class BarView(ctx: Context, private val cb: Callback) : View(ctx) {
             c.restore()
             return
         }
+        if (shot) { drawShot(c, top, bandH, pad); return }
         val area0 = 24f * hu; val sw = (width - area0 * 2) / 3f
         val cy = top + bandH / 2
         // faint dividers between the three suggestions
@@ -271,6 +279,54 @@ class BarView(ctx: Context, private val cb: Callback) : View(ctx) {
         val q = context.getString(R.string.remove_suggestion_ask, word)
         val text = if (tp.measureText(q) <= to - from) q else fitEnd(q, to - from)
         c.drawText(text, (from + to) / 2, top + bandH / 2 + 12 * hu, tp)
+        c.restore()
+    }
+
+    /** The screenshot: its picture and "Screenshot" at the start, then Send (accent), Edit and ✕ at the end (mirrored right-to-left). */
+    private fun drawShot(c: Canvas, top: Float, bandH: Float, pad: Float) {
+        val hu = hu
+        val rtl = layoutDirection == LAYOUT_DIRECTION_RTL
+        tp.clearShadowLayer(); tp.typeface = bold
+        val h = bandH - pad * 2; val y0 = top + pad
+        val edge = 24f * hu; val gap = 14f * hu
+        tp.textSize = 36f * hu
+        val sendL = context.getString(R.string.shots_send); val editL = context.getString(R.string.shots_edit)
+        val sendW = tp.measureText(sendL) + 64f * hu; val editW = tp.measureText(editL) + 56f * hu; val noW = h * 1.15f
+        val picW = h * 0.62f
+        // laid out left to right, then mirrored for right-to-left
+        fun place(rr: RectF, l: Float, w: Float) { if (!rtl) rr.set(l, y0, l + w, y0 + h) else rr.set(width - l - w, y0, width - l, y0 + h) }
+        place(shotPic, edge, picW)
+        place(shotNo, width - edge - noW, noW)
+        place(shotEdit, width - edge - noW - gap - editW, editW)
+        place(shotSend, width - edge - noW - gap - editW - gap - sendW, sendW)
+        c.saveLayerAlpha(null, (255 * pop.coerceIn(0f, 1f)).toInt())
+        // the picture, cut to its top part (where a chat or a page starts), with rounded corners and a thin rim
+        val rad = 10f * hu
+        val bmp = shotThumb
+        c.save()
+        shotPath.reset(); shotPath.addRoundRect(shotPic, rad, rad, android.graphics.Path.Direction.CW); c.clipPath(shotPath)
+        if (bmp != null && !bmp.isRecycled) {
+            val sc = maxOf(shotPic.width() / bmp.width, shotPic.height() / bmp.height)
+            val sw = shotPic.width() / sc; val sh = shotPic.height() / sc
+            val sx = (bmp.width - sw) / 2
+            c.drawBitmap(bmp, android.graphics.Rect(sx.toInt(), 0, (sx + sw).toInt(), sh.toInt().coerceAtMost(bmp.height)), shotPic, p)
+        } else { p.color = theme.pill(); c.drawRect(shotPic, p) }
+        c.restore()
+        p.style = Paint.Style.STROKE; p.strokeWidth = 2f * hu; p.color = theme.hint; c.drawRoundRect(shotPic, rad, rad, p); p.style = Paint.Style.FILL
+        // the buttons
+        p.color = theme.acc; c.drawRoundRect(shotSend, h / 2, h / 2, p)
+        tp.color = if (theme.glass) theme.popSelFg else theme.bar
+        c.drawText(sendL, shotSend.centerX(), shotSend.centerY() + 12 * hu, tp)
+        p.color = theme.pill(); c.drawRoundRect(shotEdit, h / 2, h / 2, p)
+        tp.color = theme.fg; c.drawText(editL, shotEdit.centerX(), shotEdit.centerY() + 12 * hu, tp)
+        c.drawRoundRect(shotNo, h / 2, h / 2, p)
+        tp.textSize = 40f * hu; c.drawText("✕", shotNo.centerX(), shotNo.centerY() + 14 * hu, tp)
+        // "Screenshot" between the picture and the buttons, if it fits
+        tp.textSize = 34f * hu; tp.color = theme.hint
+        val from = if (!rtl) shotPic.right + gap else shotSend.right + gap
+        val to = if (!rtl) shotSend.left - gap else shotPic.left - gap
+        val label = context.getString(R.string.shots_label)
+        if (to - from > 60f * hu) c.drawText(if (tp.measureText(label) <= to - from) label else fitEnd(label, to - from), (from + to) / 2, top + bandH / 2 + 12 * hu, tp)
         c.restore()
     }
 
@@ -381,7 +437,7 @@ class BarView(ctx: Context, private val cb: Callback) : View(ctx) {
                 downX = e.x; downY = e.y; labelShown = false
                 val hold = android.view.ViewConfiguration.getLongPressTimeout().toLong()
                 if (downY < TOOL_H * u) postDelayed(showLabel, hold)
-                else if (stripShown && !cursorHint && undoWord == null && clipOffer == null && removeAsk == null) postDelayed(holdSuggestion, hold)
+                else if (stripShown && !cursorHint && undoWord == null && clipOffer == null && removeAsk == null && !shot) postDelayed(holdSuggestion, hold)
             }
             MotionEvent.ACTION_MOVE -> if (kotlin.math.abs(e.x - downX) > slop || kotlin.math.abs(e.y - downY) > slop) { removeCallbacks(showLabel); removeCallbacks(holdSuggestion) }
             MotionEvent.ACTION_CANCEL -> { removeCallbacks(showLabel); removeCallbacks(holdSuggestion) }
@@ -405,6 +461,14 @@ class BarView(ctx: Context, private val cb: Callback) : View(ctx) {
                 }
                 if (undoWord != null) { cb.onUndoCorrection(); return true }
                 if (clipOffer != null) { cb.onClipOffer(); return true }
+                if (shot) {
+                    when {
+                        shotSend.contains(downX, downY) -> cb.onShot("send")
+                        shotEdit.contains(downX, downY) || shotPic.contains(downX, downY) -> cb.onShot("edit")
+                        shotNo.contains(downX, downY) -> cb.onShot("dismiss")
+                    }
+                    return true
+                }
                 val area0 = 24f * hu
                 val i = ((downX - area0) / ((width - area0 * 2) / 3f)).toInt()
                 suggestions.getOrNull(i)?.let { cb.onSuggestion(i, it) }

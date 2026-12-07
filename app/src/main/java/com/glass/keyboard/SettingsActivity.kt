@@ -475,6 +475,11 @@ class SettingsActivity : Activity() {
     }
 
     // ------------------------------------------------------------------ clipboard page
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 7) build()   // the screenshots switch: the "allow" row goes once allowed
+    }
+
     private var clipTab = "all"
     private var clipQuery = ""
 
@@ -547,6 +552,15 @@ class SettingsActivity : Activity() {
                 }
                 actionRow(a.getString(R.string.delete_section), a.getString(R.string.its_items_go_back_to_the), null) { store.removeCat(name); clipTab = "all"; render(); build() }
             }
+        }
+        card {
+            // screenshots: the new one in the strip, the last week's at the top of the keyboard's clipboard
+            switchRowRaw(a.getString(R.string.shots_setting), a.getString(R.string.shots_setting_sub), Shots.enabled(prefs)) { on ->
+                prefs.edit().putBoolean(Prefs.SHOTS, on).apply()
+                if (on && !Shots.allowed(a)) a.requestPermissions(arrayOf(Shots.permission()), 7)
+            }
+            if (Shots.enabled(prefs) && !Shots.allowed(a))
+                actionRow(a.getString(R.string.shots_show_here), a.getString(R.string.shots_allow), "›") { a.requestPermissions(arrayOf(Shots.permission()), 7) }
         }
         card {
             segmentRow(a.getString(R.string.keep_clipboard_items_for), listOf("1" to a.getString(R.string.n_1_hour), "24" to a.getString(R.string.n_1_day), "168" to a.getString(R.string.n_1_week), "0" to a.getString(R.string.always)),

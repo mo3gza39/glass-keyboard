@@ -32,6 +32,7 @@ object Prefs {
     const val SNIPPETS = "snippets"    // text shortcuts: ";sig" → your signature (see Snippets)
     const val BLOCK_OFFENSIVE = "block_offensive"   // swear words and slurs never offered (on in Build, off in V)
     const val SPACE_AFTER_PICK = "space_after_pick" // a space after a picked suggestion (on by default)
+    const val SHOTS = "shots"          // a new screenshot offered in the strip and the last ones in the clipboard (needs the photos permission)
     const val COMMANDS = "commands"    // quick commands /ar /en /fix typed at the end of a sentence
     const val INLINE_AUTOFILL = "inline_autofill"  // passwords / cards / addresses from the autofill service in the strip (Android 11+)
     const val ONE_HAND = "one_hand"    // off | left | right: the letters narrower, on one side of the screen

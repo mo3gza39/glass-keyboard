@@ -7,6 +7,10 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- Voice typing (the 🎤 tool): asked the first time you tap it, never before -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- Screenshots in the keyboard: asked only when you tap "show screenshots here" in the clipboard. Read on the phone, never uploaded.
+         Android 14's "selected photos" can't show screenshots taken later, so the keyboard asks for all photos and says so. -->
+    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" tools:ignore="SelectedPhotoAccess" />
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
     <!-- Never granted by the system itself: only if the user runs one adb command, so that the keyboard can pick its own spell checker. -->
     <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" tools:ignore="ProtectedPermissions" />
     <!-- Per-app modes: the names and icons of the apps you typed in (Android 11+ hides other apps without this).
@@ -50,7 +54,7 @@
             </intent-filter>
             <meta-data android:name="android.view.im" android:resource="@xml/method" />
         </service>
-        <!-- GIFs are handed to the app you are typing in through this provider (cache folder only) -->
+        <!-- GIFs and screenshots are handed to the app you are typing in through this provider (cache folder only) -->
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.gifs"
@@ -73,6 +77,21 @@
             android:theme="@android:style/Theme.Translucent.NoTitleBar"
             android:excludeFromRecents="true"
             android:noHistory="true"
+            android:exported="false" />
+        <!-- Only asks for the photos permission for screenshots, then closes -->
+        <activity
+            android:name=".ShotPermissionActivity"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:exported="false" />
+        <!-- The screenshot editor: its own task (no affinity), so closing it goes back to the chat, not to the settings -->
+        <activity
+            android:name=".ShotEditActivity"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar"
+            android:taskAffinity=""
+            android:excludeFromRecents="true"
+            android:windowSoftInputMode="adjustResize"
             android:exported="false" />
     </application>
 </manifest>

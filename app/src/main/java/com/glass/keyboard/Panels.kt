@@ -170,8 +170,11 @@ class EmojiPanel(ctx: Context, t: KbTheme, face: Typeface?, recent: List<String>
 
 /** Clipboard history list. */
 @SuppressLint("ViewConstructor")
-class ClipPanel(ctx: Context, t: KbTheme, store: ClipStore, onPick: (String) -> Unit, onSections: () -> Unit, onSearch: () -> Unit) : ScrollView(ctx) {
+class ClipPanel(ctx: Context, t: KbTheme, store: ClipStore, onPick: (String) -> Unit, onSections: () -> Unit, onSearch: () -> Unit,
+                shots: ShotRow.Hooks? = null) : ScrollView(ctx) {
     private val list = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; layoutDirection = L.dir(context) }
+    // the screenshots row is made once (the pictures load in the background) and put back at the top on every rebuild
+    private val shotRow: View? = shots?.let { ShotRow.build(ctx, t, it) }
     init {
         addView(list, LayoutParams(MATCH, WRAP))
         val pad = ctx.dp(10f).toInt()
@@ -180,6 +183,7 @@ class ClipPanel(ctx: Context, t: KbTheme, store: ClipStore, onPick: (String) -> 
         fun rebuild() {
             list.removeAllViews()
             store.purge()
+            shotRow?.let { (it.parent as? ViewGroup)?.removeView(it); list.addView(it, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = pad / 2 }) }
             // tabs: everything, pinned, the kinds that have something in them, then your sections
             val tabs = ArrayList<Pair<String, String>>()
             tabs += "all" to context.getString(R.string.all)
@@ -240,6 +244,49 @@ class ClipPanel(ctx: Context, t: KbTheme, store: ClipStore, onPick: (String) -> 
             }
         }
         rebuild()
+    }
+}
+
+/** The screenshots at the top of the clipboard: the last week's as small pictures; tap one for Send and Edit. */
+object ShotRow {
+    class Hooks(val on: Boolean, val allowed: Boolean, val list: () -> List<Shot>, val send: (Shot) -> Unit, val edit: (Shot) -> Unit, val ask: () -> Unit)
+
+    fun build(ctx: Context, t: KbTheme, h: Hooks): View? {
+        if (!h.on) return null
+        val pad = ctx.dp(10f).toInt()
+        // not allowed yet: one button that asks for the photos permission
+        if (!h.allowed) return ctx.pill("📸 " + ctx.getString(R.string.shots_show_here), t) { h.ask() }.apply { gravity = Gravity.START or Gravity.CENTER_VERTICAL }
+        val shots = h.list()
+        if (shots.isEmpty()) return null
+        val box = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; layoutDirection = L.dir(context) }
+        val row = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; layoutDirection = L.dir(context) }
+        val actions = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; layoutDirection = L.dir(context); visibility = View.GONE; gravity = Gravity.CENTER_VERTICAL }
+        var picked: Shot? = null
+        val views = ArrayList<View>()
+        actions.addView(ctx.pill(ctx.getString(R.string.shots_send), t, on = true) { picked?.let(h.send) }, LinearLayout.LayoutParams(WRAP, WRAP).apply { marginEnd = pad / 2 })
+        actions.addView(ctx.pill(ctx.getString(R.string.shots_edit), t) { picked?.let(h.edit) }, LinearLayout.LayoutParams(WRAP, WRAP))
+        val main = android.os.Handler(android.os.Looper.getMainLooper())
+        val tw = ctx.dp(52f).toInt(); val th = ctx.dp(92f).toInt()
+        shots.forEachIndexed { i, s ->
+            val iv = android.widget.ImageView(ctx).apply {
+                scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
+                background = roundBg(t.key, ctx.dp(8f), t.line, 2); clipToOutline = true
+                contentDescription = ctx.getString(R.string.shots_label)
+                val px = ctx.dp(3f).toInt(); setPadding(px, px, px, px)
+            }
+            views += iv
+            iv.setOnClickListener {
+                picked = s
+                views.forEachIndexed { j, v -> v.background = roundBg(t.key, ctx.dp(8f), if (j == i) t.acc else t.line, if (j == i) ctx.dp(2.5f).toInt() else 2) }
+                actions.visibility = View.VISIBLE
+            }
+            row.addView(iv, LinearLayout.LayoutParams(tw, th).apply { marginEnd = pad / 2 })
+            Background.run(Dispatchers.IO) { val b = Shots.thumb(ctx, s, tw * 2); main.post { if (b != null) iv.setImageBitmap(b) } }
+        }
+        box.addView(TextView(ctx).apply { text = "📸 " + ctx.getString(R.string.shots_title); textSize = 12f; setTextColor(t.hint); setPadding(4, 0, 4, pad / 3) })
+        box.addView(HorizontalScrollView(ctx).apply { isHorizontalScrollBarEnabled = false; addView(row) }, LinearLayout.LayoutParams(MATCH, WRAP))
+        box.addView(actions, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = pad / 2 })
+        return box
     }
 }
 

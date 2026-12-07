@@ -20,6 +20,10 @@ internal fun GlassIME.computeSuggestionsNow() {
     if (taps.size > cw.length) while (taps.size > cw.length) taps.removeAt(taps.size - 1)
     else if (taps.size < cw.length) taps.clear()
     bar.clipOffer = if (clip.offer != null && !boxOn && mode == Mode.KEYS && currentWord().isEmpty() && lastDeleted == null) clip.offer else null
+    // a new screenshot: shown when the keyboard opens (and while the field is empty) until it is sent, unless something more
+    // pressing is there (an undo, a copied text). Once you type, the strip is the suggestions' again.
+    bar.shot = shotOffer != null && bar.clipOffer == null && !boxOn && mode == Mode.KEYS && currentWord().isEmpty() && lastDeleted == null &&
+        !privateMode() && (!shotTyped || textBefore(1).isEmpty())
     if (!bar.showSuggestions) return
     if (field == FieldKind.EMAIL && !boxOn) {
         // your addresses first (saved in the settings, then typed before), then the mail domains

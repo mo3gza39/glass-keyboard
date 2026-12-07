@@ -72,6 +72,10 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
     internal var calcExpr = ""
     /** The word a held-down suggestion asks to remove, until it is answered. */
     internal var pendingRemove: String? = null
+    /** The screenshot offered in the strip (Send / Edit / ✕), see ImeShots. */
+    internal var shotOffer: Shot? = null
+    /** A key was pressed since the keyboard opened: the screenshot gives the strip back to the suggestions (until it opens again, or the field is empty). */
+    internal var shotTyped = false
     internal val voice = VoiceInput(this)
     /** The keyboard's own box the keys type into (translation or clipboard search), or null: they type into the app. */
     internal val box: TypingBox? get() = if (tr.on) tr else if (cs.on) cs else null
@@ -294,7 +298,9 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
             Mode.EMOJI -> content.addView(EmojiPanel(this, theme, Glass.emojiTypeface(this), EmojiHistory.recent(prefs),
                 { e -> commit(e); EmojiHistory.used(prefs, e, learning()); if (learning()) Stats.emoji() }, { showMode(Mode.KEYS) }, { deleteBack() }, mirrorBack = !isLatin), lp)
             Mode.CLIP -> content.addView(ClipPanel(this, theme, clips, { t -> commit(t); showMode(Mode.KEYS) }, { openSettings(SettingsPage.CLIPBOARD) },
-                { showMode(Mode.KEYS); cs.open(); shift = 0; updateShiftAuto(); rebuildLayout(); updateSuggestions() }), lp)
+                { showMode(Mode.KEYS); cs.open(); shift = 0; updateShiftAuto(); rebuildLayout(); updateSuggestions() },
+                ShotRow.Hooks(Shots.enabled(prefs) && !privateMode(), Shots.allowed(this), { if (shotsShown()) Shots.recent(this, 10, Shots.PANEL_AGE) else emptyList() },
+                    { sendShot(it) }, { editShot(it) }, { askShotsPermission() })), lp)
             Mode.QUICK_SETTINGS -> content.addView(QuickSettingsPanel(this, theme, {
                 applyTheme(); rebuildLayout(); showMode(Mode.QUICK_SETTINGS); sounds.play('k')
             }, { openSettings() }), lp)
@@ -393,6 +399,8 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
         shift = 0
         showMode(Mode.KEYS)
         updateShiftAuto(); rebuildLayout(); updateSuggestions()
+        shotTyped = false
+        refreshShot()
         main.postDelayed({ syncSubtype() }, 300)   // system calls: not on the way of the first key
         // with the one-time adb grant the keyboard picks its own spell checker, once: a later choice of yours is left alone
         if (!prefs.getBoolean("checker_auto_done", false) && SpellSetup.canWrite(this)) {
@@ -490,6 +498,7 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
         lastKeyAt = SystemClock.uptimeMillis()
         // typing on answers "no" to a pending "remove this suggestion?"
         if (bar.removeAsk != null) { bar.removeAsk = null; pendingRemove = null }
+        shotTyped = true
         val wasAutoSpace = lastAutoSpace
         lastAutoSpace = false
         lastDeleted = null
@@ -658,5 +667,9 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
     override fun onSuggestionLong(index: Int, word: String) = askRemoveSuggestion(word)
     override fun onRemoveSuggestion(word: String, remove: Boolean) = answerRemoveSuggestion(remove)
     override fun onUndoCorrection() = undoCorrection()
+    override fun onShot(action: String) {
+        val s = shotOffer ?: return
+        when (action) { "send" -> sendShot(s); "edit" -> editShot(s); else -> dismissShot() }
+    }
 
 }
