@@ -121,6 +121,7 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
         super.onCreate()
         Prefs.migrate(prefs)
         Tools.keepOldDefault(this, prefs)
+        Updates.schedule(this)
         NetLog.init(this); Stats.init(this)
         Translate.refreshModels()   // which translation languages are on the phone, so a missing one is reported at once
         sounds = Sounds(this)

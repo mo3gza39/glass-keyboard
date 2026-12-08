@@ -22,8 +22,6 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
-import android.widget.SeekBar
-import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
 import kotlinx.coroutines.Dispatchers
@@ -43,7 +41,7 @@ class SettingsActivity : Activity() {
     private var learnedCache = -1
     private var learnedAt = 0L
     private var scroll: ScrollView? = null
-    private var dark = false
+    internal var dark = false
     /** null = the main page (the tiles); otherwise the page that is open. */
     internal var page: SettingsPage? = null
 
@@ -67,12 +65,9 @@ class SettingsActivity : Activity() {
     /** Light cards get a hairline edge, as Claude's do; dark ones stand out on their own. */
     internal fun cardBg(r: Float) = GradientDrawable().apply { setColor(card); cornerRadius = r; if (!dark) setStroke(dp(1), divider) }
     /** A switch in the settings' colours. */
-    internal fun themedSwitch(on: Boolean) = Switch(this).apply {
-        isChecked = on
-        val states = arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf())
-        thumbTintList = android.content.res.ColorStateList(states, intArrayOf(acc, if (dark) 0xFFCBD5E1.toInt() else 0xFFFFFFFF.toInt()))
-        trackTintList = android.content.res.ColorStateList(states, intArrayOf((acc and 0x00FFFFFF) or 0x88000000.toInt(), if (dark) 0xFF475569.toInt() else 0xFFD6D3C9.toInt()))
-    }
+    internal fun themedSwitch(on: Boolean) = GlassSwitch(this, glassAcc, dark).apply { isChecked = on }
+    /** The glass controls' fill: the settings' accent, a touch deeper in the dark so the white pill stands out on it. */
+    internal val glassAcc get() = if (dark) 0xFF818CF8.toInt() else 0xFF4F46E5.toInt()
     internal val semi = Fonts.w(600)
     internal val bold = Fonts.w(700)
     internal fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
@@ -83,8 +78,11 @@ class SettingsActivity : Activity() {
         /** Words in each language's dictionary (read once, in the background). */
         private val dictSize = java.util.concurrent.ConcurrentHashMap<String, Int>()
         const val EXTRA_PAGE = "page"
+        /** Opened from the "new Build" notification: the About page with the update sheet on top. */
+        const val EXTRA_UPDATE = "update"
+        /** The update sheet is on screen (its download then opens Downloads itself, no notification needed). */
+        @Volatile var showingUpdate = false
         /** Turn on when the GitHub repository is made public: "Know more about us" then shows in About. */
-        const val PROJECT_PUBLIC = false
         const val PICK_BG = 1; const val PICK_FONT = 2; const val EXPORT_LEARNED = 3; const val IMPORT_LEARNED = 4
     }
 
@@ -156,6 +154,8 @@ class SettingsActivity : Activity() {
         SettingsPage.from(intent?.getStringExtra(EXTRA_PAGE))?.let { page = it }
         // the first time the app opens: the welcome screens, once
         if (savedInstanceState == null && page == null && WelcomeActivity.due(this)) startActivity(Intent(this, WelcomeActivity::class.java))
+        else askNotifications()
+        Updates.schedule(this)
         // turned the screen / the system closed the page in the background: the page and where it was scrolled come back
         if (savedInstanceState != null) {
             page = SettingsPage.from(savedInstanceState.getString("page"))
@@ -174,7 +174,16 @@ class SettingsActivity : Activity() {
         }
     }
 
-    override fun onResume() { super.onResume(); build() }
+    override fun onResume() {
+        super.onResume(); build()
+        if (intent?.getBooleanExtra(EXTRA_UPDATE, false) == true) { intent.removeExtra(EXTRA_UPDATE); openUpdate() }
+    }
+
+    /** The update sheet for the Build found last; if none is known (yet), look now. */
+    private fun openUpdate() {
+        Updates.found(this)?.let { showUpdateSheet(it); return }
+        scope.launch { withContext(Dispatchers.IO) { Updates.check(this@SettingsActivity, announce = false) }?.let { build(); showUpdateSheet(it) } }
+    }
 
     override fun onDestroy() { scope.cancel(); super.onDestroy() }
 
@@ -189,6 +198,7 @@ class SettingsActivity : Activity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         SettingsPage.from(intent.getStringExtra(EXTRA_PAGE))?.let { page = it }
+        setIntent(intent)
     }
 
     // ------------------------------------------------------------------ page
@@ -429,41 +439,7 @@ class SettingsActivity : Activity() {
         // pages of their own (SettingsExtra.kt)
         appModesPage(); statsPage(); learnedPage(); netLogPage()
 
-        section(SettingsPage.ABOUT) {
-            val ver = runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull() ?: "1.0"
-            infoRow(this@SettingsActivity.getString(R.string.version), ver)
-            infoRow(this@SettingsActivity.getString(R.string.translation), this@SettingsActivity.getString(R.string.google_ml_kit_on_the_device))
-            infoRow(this@SettingsActivity.getString(R.string.emoji_data), "Unicode · unicode-emoji-json (MIT)")
-            // the project page: just the mark and a line. Hidden while the repository is private (the link would open a 404)
-            if (PROJECT_PUBLIC) add(LinearLayout(this@SettingsActivity).apply {
-                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER; layoutDirection = View.LAYOUT_DIRECTION_LTR
-                setPadding(dp(16), dp(16), dp(16), dp(4))
-                isClickable = true
-                setOnClickListener { runCatching { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://github.com/mo3gza39/glass-keyboard"))) } }
-                addView(ImageView(this@SettingsActivity).apply { setImageResource(R.drawable.ic_github); setColorFilter(fg) }, LinearLayout.LayoutParams(dp(20), dp(20)))
-                addView(TextView(this@SettingsActivity).apply {
-                    text = "Know more about us"; textSize = 14f; setTextColor(fg); typeface = semi; gravity = Gravity.CENTER
-                    setPadding(dp(8), 0, 0, 0)
-                })
-            })
-            add(LinearLayout(this@SettingsActivity).apply {
-                orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; layoutDirection = View.LAYOUT_DIRECTION_LTR
-                setPadding(dp(16), dp(22), dp(16), dp(20))
-                // the logo as it is (a 560 px picture, shown at 120 dp), with rounded corners
-                addView(ImageView(this@SettingsActivity).apply {
-                    setImageResource(R.drawable.logo_signature); scaleType = ImageView.ScaleType.FIT_CENTER
-                    outlineProvider = object : android.view.ViewOutlineProvider() {
-                        override fun getOutline(v: View, o: android.graphics.Outline) { o.setRoundRect(0, 0, v.width, v.height, dp(24).toFloat()) }
-                    }
-                    clipToOutline = true
-                }, LinearLayout.LayoutParams(dp(120), dp(120)))
-                addView(TextView(this@SettingsActivity).apply {
-                    text = "Created by saeed & claude"; textSize = 14f; setTextColor(muted); typeface = semi
-                    gravity = Gravity.CENTER; textAlignment = View.TEXT_ALIGNMENT_CENTER
-                    setPadding(0, dp(14), 0, 0)
-                }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-            })
-        }
+        aboutPage()
         if (page == null) { grid(); footer() }
     }
 
@@ -902,7 +878,7 @@ class SettingsActivity : Activity() {
             val head = LinearLayout(this@SettingsActivity).apply { orientation = LinearLayout.HORIZONTAL }
             head.addView(TextView(this@SettingsActivity).apply { text = title; textSize = 16f; setTextColor(fg) }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             val value = TextView(this@SettingsActivity).apply { text = "${prefs.getInt(key, def)}$suffix"; textSize = 14f; setTextColor(muted); textDirection = View.TEXT_DIRECTION_LTR }
-            val seek = SeekBar(this@SettingsActivity)
+            val seek = GlassSlider(this@SettingsActivity, glassAcc, dark)
             if (resetTo != null) head.addView(TextView(this@SettingsActivity).apply {
                 text = this@SettingsActivity.getString(R.string.reset_to, "$resetTo$suffix"); textSize = 13f; setTextColor(link); typeface = semi
                 setPadding(dp(12), dp(2), dp(12), dp(2))
@@ -911,13 +887,8 @@ class SettingsActivity : Activity() {
             head.addView(value)
             box.addView(head)
             box.addView(seek.apply {
-                progressTintList = android.content.res.ColorStateList.valueOf(acc); thumbTintList = android.content.res.ColorStateList.valueOf(acc)
                 max = hi - lo; progress = prefs.getInt(key, def).coerceIn(lo, hi) - lo
-                setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-                    override fun onProgressChanged(s: SeekBar?, p: Int, u: Boolean) { val v = lo + p; prefs.edit().putInt(key, v).apply(); value.text = "$v$suffix" }
-                    override fun onStartTrackingTouch(s: SeekBar?) {}
-                    override fun onStopTrackingTouch(s: SeekBar?) {}
-                })
+                onChange = { p -> val v = lo + p; prefs.edit().putInt(key, v).apply(); value.text = "$v$suffix" }
             })
             add(box)
         }
@@ -1008,7 +979,7 @@ class SettingsActivity : Activity() {
     }
 
     /** A card of rows outside the usual one-card-per-page layout. */
-    private fun card(fill: Section.() -> Unit) {
+    internal fun card(fill: Section.() -> Unit) {
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; background = cardBg(dp(20).toFloat()); clipToOutline = true }
         Section(box).fill()
         col.addView(box, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(14) })

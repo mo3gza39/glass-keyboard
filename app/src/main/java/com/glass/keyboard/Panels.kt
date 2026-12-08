@@ -660,16 +660,9 @@ class SizePanel(ctx: Context, private val t: KbTheme, private val prefs: android
         val value = TextView(ctx).apply { text = "$cur%"; textSize = 17f; setTextColor(t.acc); typeface = Fonts.w(700); textDirection = View.TEXT_DIRECTION_LTR }
         head.addView(value)
         addView(head, LayoutParams(MATCH, WRAP))
-        val seek = android.widget.SeekBar(ctx).apply {
+        val seek = GlassSlider(ctx, t.acc or 0xFF000000.toInt(), t.dark).apply {
             max = 70; progress = cur - 70
-            progressTintList = android.content.res.ColorStateList.valueOf(t.acc); thumbTintList = android.content.res.ColorStateList.valueOf(t.acc)
-            setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
-                override fun onProgressChanged(s: android.widget.SeekBar?, p: Int, fromUser: Boolean) {
-                    prefs.edit().putInt(Prefs.HEIGHT, 70 + p).apply(); value.text = "${70 + p}%"; onApply()
-                }
-                override fun onStartTrackingTouch(s: android.widget.SeekBar?) {}
-                override fun onStopTrackingTouch(s: android.widget.SeekBar?) {}
-            })
+            onChange = { p -> prefs.edit().putInt(Prefs.HEIGHT, 70 + p).apply(); value.text = "${70 + p}%"; onApply() }
         }
         addView(seek, LayoutParams(MATCH, WRAP).apply { topMargin = pad; bottomMargin = pad })
         val row = LinearLayout(ctx).apply { orientation = HORIZONTAL; gravity = Gravity.CENTER }

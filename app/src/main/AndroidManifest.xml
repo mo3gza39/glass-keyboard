@@ -16,6 +16,9 @@
     <!-- Per-app modes, "all apps": the apps with a home-screen icon, read only after you allow it in that page (on Xiaomi,
          Redmi and POCO through the phone's own "read installed apps" permission below). Never sent anywhere. -->
     <uses-permission android:name="com.android.permission.GET_INSTALLED_APPS" />
+    <!-- Updates (Build edition): "a new Build is out" and "downloaded", and the daily check kept after a restart -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <queries>
         <intent>
             <action android:name="android.intent.action.MAIN" />
@@ -63,6 +66,17 @@
             android:grantUriPermissions="true">
             <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/gif_paths" />
         </provider>
+        <service
+            android:name=".UpdateJob"
+            android:permission="android.permission.BIND_JOB_SERVICE"
+            android:exported="false" />
+        <receiver
+            android:name=".UpdateDoneReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.DOWNLOAD_COMPLETE" />
+            </intent-filter>
+        </receiver>
         <activity
             android:name=".SettingsActivity"
             android:label="@string/app_name"

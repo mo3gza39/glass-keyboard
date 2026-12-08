@@ -13,7 +13,7 @@ import java.io.File
  */
 object NetLog {
     /** What a request was for: the name shown on the log screen comes from [label]. */
-    enum class Kind { TRANSLATE, TRANSLATE_MODEL, GIF_SEARCH, GIF_PREVIEW, GIF_SEND, EMOJI_FONT }
+    enum class Kind { TRANSLATE, TRANSLATE_MODEL, GIF_SEARCH, GIF_PREVIEW, GIF_SEND, EMOJI_FONT, UPDATE_CHECK, UPDATE_DOWNLOAD }
 
     class Entry(val time: Long, val host: String, val kind: Kind, val ok: Boolean, val sentChars: Int, val count: Int = 1) {
         fun line() = "$time\t$host\t${kind.name}\t${if (ok) 1 else 0}\t$sentChars\t$count"
@@ -87,6 +87,8 @@ object NetLog {
         Kind.GIF_PREVIEW -> R.string.netlog_gif_preview
         Kind.GIF_SEND -> R.string.netlog_gif_send
         Kind.EMOJI_FONT -> R.string.netlog_emoji_font
+        Kind.UPDATE_CHECK -> R.string.netlog_update_check
+        Kind.UPDATE_DOWNLOAD -> R.string.netlog_update_download
     }
 
     /** For tests: forget everything without touching a file. */

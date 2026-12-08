@@ -143,7 +143,7 @@ private fun SettingsActivity.editAppMode(pkg: String, name: String = AppModes.la
     paint()
     // incognito and auto-correct: switches, like every other on / off in the settings
     label(getString(R.string.app_mode_more))
-    fun toggle(t: String, on: Boolean): android.widget.Switch {
+    fun toggle(t: String, on: Boolean): GlassSwitch {
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(4), dp(6), 0, dp(6)) }
         row.addView(TextView(this).apply { text = t; textSize = 15f; setTextColor(fg) }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         val sw = themedSwitch(on)
