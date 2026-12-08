@@ -182,12 +182,6 @@
     <string name="swipe_from_backspace_towards_the_letters">Desliza desde borrar hacia las letras: selecciona palabra por palabra, suelta para borrar. Vuelve para cancelar</string>
     <string name="double_space">Doble espacio</string>
     <string name="two_spaces_in_a_row_type">Dos espacios seguidos escriben un punto y un espacio</string>
-    <string name="text_shortcuts">Atajos de texto</string>
-    <string name="type_the_shortcut_and_press_space">Escribe el atajo y pulsa espacio: se convierte en el texto completo. Aparece en las sugerencias al empezar a escribirlo.</string>
-    <string name="add_shortcut">Añadir atajo</string>
-    <string name="your_emails">Tus correos</string>
-    <string name="one_or_more_emails_one_per">Uno o más correos, uno por línea</string>
-    <string name="in_email_fields_your_emails_come">En los campos de correo tus correos salen primero, y tras @ completa gmail.com y otros.</string>
     <string name="quick_commands">Comandos rápidos</string>
     <string name="type_at_the_end_of_a">Escribe al final de la línea y pulsa espacio: /en traduce la línea al inglés (también /ar /fr /es /de), /fix corrige la ortografía</string>
     <string name="stays_on_the_phone">Se queda en el teléfono</string>
@@ -207,16 +201,11 @@
     <string name="delete_all_my_data">Borrar todos mis datos</string>
     <string name="learned_words_the_clipboard_pinned_too">Palabras aprendidas, portapapeles (fijados incluidos) e historial de emojis. Ajustes y atajos se quedan</string>
     <string name="standard_and_egyptian">Estándar y egipcio</string>
-    <string name="shortcut_e_g_sig">Atajo, p. ej. ;sig</string>
-    <string name="text_to_write">Texto a escribir</string>
     <string name="save">Guardar</string>
-    <string name="the_shortcut_must_be_2_characters">El atajo debe tener 2 o más caracteres sin espacios, y el texto no estar vacío</string>
     <string name="cancel">Cancelar</string>
     <string name="correction_prediction">Corrección y predicción</string>
     <string name="swipes_gestures">Deslizamientos y gestos</string>
     <string name="space_swipe_trackpad_backspace_swipe">Deslizar en espacio, panel táctil, deslizar en borrar</string>
-    <string name="shortcuts">Atajos</string>
-    <string name="text_shortcuts_your_emails_quick_commands">Atajos, tus correos, comandos rápidos</string>
     <string name="active_languages_letter_layout_dictionaries">Idiomas activos, distribución, diccionarios</string>
     <string name="version_and_sources">Versión y fuentes</string>
     <string name="keep_time_and_sections_are_on">Duración y secciones en la página Portapapeles</string>
@@ -402,7 +391,7 @@
     <string name="clip_recent">Recientes</string>
     <string name="shots_none">No hay capturas este mes</string>
     <string name="more_customize">Personalizar</string>
-    <string name="more_reorder">Reordenar</string>
+    <string name="more_reorder">Reorganizar</string>
     <string name="more_drag">Arrastra una herramienta para moverla</string>
     <string name="intro_got_it">Entendido</string>
     <string name="intro_clip_1">Toca lo que copiaste para escribirlo</string>
@@ -418,7 +407,7 @@
     <string name="swipe_hide_title">Deslizar la barra hacia abajo</string>
     <string name="swipe_hide_sub">Oculta el teclado desde cualquier punto de la barra</string>
     <string name="hide_button_title">Botón ocultar tras una pausa</string>
-    <string name="hide_button_sub">Tras 15 segundos sin escribir, aparece en la barra un botón para ocultar el teclado</string>
+    <string name="hide_button_sub">Tras 30 segundos sin escribir, aparece en la barra un botón para ocultar el teclado</string>
     <string name="welcome_skip">Omitir</string>
     <string name="welcome_next">Siguiente</string>
     <string name="welcome_start">Empezar</string>
@@ -447,4 +436,5 @@
     <string name="welcome_step_pick">Elegirlo como teclado</string>
     <string name="welcome_step_done">Hecho</string>
     <string name="welcome_step_go">Abrir</string>
+    <string name="more_in_panel">Dentro de ⋯</string>
 </resources>

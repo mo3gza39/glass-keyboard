@@ -55,6 +55,11 @@ object Tools {
     fun bar(p: SharedPreferences): List<String> =
         p.getString("toolbar", null)?.split(",")?.filter { it in byId }?.take(MAX) ?: DEFAULT
 
+    /** The order you gave the tools in the ⋯ panel (those not on the bar). */
+    fun more(p: SharedPreferences): List<String> = p.getString("more_order", null)?.split(",")?.filter { it in byId } ?: emptyList()
+
+    fun setMore(p: SharedPreferences, ids: List<String>) = p.edit().putString("more_order", ids.joinToString(",")).commit()
+
     /** An update over an older version that never changed its bar keeps the bar it had. */
     fun keepOldDefault(ctx: android.content.Context, p: SharedPreferences) {
         if (p.contains("toolbar") || p.getBoolean("toolbar_checked", false)) return

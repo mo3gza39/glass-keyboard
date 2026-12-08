@@ -217,9 +217,9 @@ class SecondReviewTest {
 
     @Test fun theTokenJustLearnedIsNeverTheOneDropped() {
         val t = TokenStore(Files.createTempDirectory("tk").toFile()).also { it.load() }
-        for (i in 0 until 1500) { t.learn("x$i#"); t.learn("x$i#") }   // full, every one typed twice
-        t.learn("new#1")
-        assertTrue(t.contains("new#1"))
+        for (i in 0 until 1500) { t.learn("x$i@a.com"); t.learn("x$i@a.com") }   // full, every one typed twice
+        t.learn("new@b.com")
+        assertTrue(t.contains("new@b.com"))
     }
 }
 

@@ -183,12 +183,6 @@
     <string name="swipe_from_backspace_towards_the_letters">Swipe from backspace towards the letters: it selects word by word, let go to delete them. Go back to cancel</string>
     <string name="double_space">Double space</string>
     <string name="two_spaces_in_a_row_type">Two spaces in a row type a period and a space</string>
-    <string name="text_shortcuts">Text shortcuts</string>
-    <string name="type_the_shortcut_and_press_space">Type the shortcut and press space: it becomes the full text. It shows in the suggestions as you start typing it.</string>
-    <string name="add_shortcut">Add shortcut</string>
-    <string name="your_emails">Your emails</string>
-    <string name="one_or_more_emails_one_per">One or more emails, one per line</string>
-    <string name="in_email_fields_your_emails_come">In email fields your emails come first, and after @ it completes gmail.com and others.</string>
     <string name="quick_commands">Quick commands</string>
     <string name="type_at_the_end_of_a">Type at the end of a line and press space: /en translates the line to English (also /ar /fr /es /de), /fix corrects its spelling</string>
     <string name="stays_on_the_phone">Stays on the phone</string>
@@ -208,16 +202,11 @@
     <string name="delete_all_my_data">Delete all my data</string>
     <string name="learned_words_the_clipboard_pinned_too">Learned words, the clipboard (pinned too) and emoji history. Settings and shortcuts stay</string>
     <string name="standard_and_egyptian">Standard and Egyptian</string>
-    <string name="shortcut_e_g_sig">Shortcut, e.g. ;sig</string>
-    <string name="text_to_write">Text to write</string>
     <string name="save">Save</string>
-    <string name="the_shortcut_must_be_2_characters">The shortcut must be 2+ characters with no spaces, and the text not empty</string>
     <string name="cancel">Cancel</string>
     <string name="correction_prediction">Correction &amp; prediction</string>
     <string name="swipes_gestures">Swipes &amp; gestures</string>
     <string name="space_swipe_trackpad_backspace_swipe">Space swipe, trackpad, backspace swipe</string>
-    <string name="shortcuts">Shortcuts</string>
-    <string name="text_shortcuts_your_emails_quick_commands">Text shortcuts, your emails, quick commands</string>
     <string name="active_languages_letter_layout_dictionaries">Active languages, letter layout, dictionaries</string>
     <string name="version_and_sources">Version and sources</string>
     <string name="keep_time_and_sections_are_on">Keep time and sections are on the Clipboard page</string>
@@ -403,7 +392,7 @@
     <string name="clip_recent">Recent</string>
     <string name="shots_none">No screenshots this month</string>
     <string name="more_customize">Customize</string>
-    <string name="more_reorder">Reorder</string>
+    <string name="more_reorder">Rearrange</string>
     <string name="more_drag">Drag a tool to move it</string>
     <string name="intro_got_it">Got it</string>
     <string name="intro_clip_1">Tap anything you copied to type it</string>
@@ -419,7 +408,7 @@
     <string name="swipe_hide_title">Swipe the toolbar down</string>
     <string name="swipe_hide_sub">Hides the keyboard, from anywhere on the toolbar</string>
     <string name="hide_button_title">Hide button after a pause</string>
-    <string name="hide_button_sub">After 15 seconds without typing, a button to hide the keyboard slides into the toolbar</string>
+    <string name="hide_button_sub">After 30 seconds without typing, a button to hide the keyboard slides into the toolbar</string>
     <string name="welcome_skip">Skip</string>
     <string name="welcome_next">Next</string>
     <string name="welcome_start">Let’s start</string>
@@ -448,4 +437,5 @@
     <string name="welcome_step_pick">Choose it as your keyboard</string>
     <string name="welcome_step_done">Done</string>
     <string name="welcome_step_go">Open</string>
+    <string name="more_in_panel">Inside ⋯</string>
 </resources>

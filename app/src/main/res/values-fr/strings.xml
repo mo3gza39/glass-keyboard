@@ -182,12 +182,6 @@
     <string name="swipe_from_backspace_towards_the_letters">Glissez depuis effacer vers les lettres : sélection mot par mot, relâchez pour supprimer. Revenez pour annuler</string>
     <string name="double_space">Double espace</string>
     <string name="two_spaces_in_a_row_type">Deux espaces de suite tapent un point et un espace</string>
-    <string name="text_shortcuts">Raccourcis de texte</string>
-    <string name="type_the_shortcut_and_press_space">Tapez le raccourci puis espace : il devient le texte complet. Il apparaît dans les suggestions dès le début.</string>
-    <string name="add_shortcut">Ajouter un raccourci</string>
-    <string name="your_emails">Vos e-mails</string>
-    <string name="one_or_more_emails_one_per">Un ou plusieurs e-mails, un par ligne</string>
-    <string name="in_email_fields_your_emails_come">Dans les champs e-mail vos adresses viennent d\'abord, et après @ il complète gmail.com etc.</string>
     <string name="quick_commands">Commandes rapides</string>
     <string name="type_at_the_end_of_a">Tapez en fin de ligne puis espace : /en traduit la ligne en anglais (aussi /ar /fr /es /de), /fix corrige l\'orthographe</string>
     <string name="stays_on_the_phone">Reste sur le téléphone</string>
@@ -207,16 +201,11 @@
     <string name="delete_all_my_data">Supprimer toutes mes données</string>
     <string name="learned_words_the_clipboard_pinned_too">Mots appris, presse-papiers (épinglés compris) et historique d\'émojis. Les réglages et raccourcis restent</string>
     <string name="standard_and_egyptian">Standard et égyptien</string>
-    <string name="shortcut_e_g_sig">Raccourci, ex. ;sig</string>
-    <string name="text_to_write">Texte à écrire</string>
     <string name="save">Enregistrer</string>
-    <string name="the_shortcut_must_be_2_characters">Le raccourci doit faire 2 caractères ou plus sans espace, et le texte ne pas être vide</string>
     <string name="cancel">Annuler</string>
     <string name="correction_prediction">Correction et prédiction</string>
     <string name="swipes_gestures">Glissements et gestes</string>
     <string name="space_swipe_trackpad_backspace_swipe">Glisser sur espace, pavé tactile, glisser sur effacer</string>
-    <string name="shortcuts">Raccourcis</string>
-    <string name="text_shortcuts_your_emails_quick_commands">Raccourcis, vos e-mails, commandes rapides</string>
     <string name="active_languages_letter_layout_dictionaries">Langues actives, disposition, dictionnaires</string>
     <string name="version_and_sources">Version et sources</string>
     <string name="keep_time_and_sections_are_on">Durée et sections dans la page Presse-papiers</string>
@@ -418,7 +407,7 @@
     <string name="swipe_hide_title">Glisser la barre vers le bas</string>
     <string name="swipe_hide_sub">Masque le clavier, depuis n’importe où sur la barre</string>
     <string name="hide_button_title">Bouton masquer après une pause</string>
-    <string name="hide_button_sub">Après 15 secondes sans saisie, un bouton pour masquer le clavier apparaît dans la barre</string>
+    <string name="hide_button_sub">Après 30 secondes sans saisie, un bouton pour masquer le clavier apparaît dans la barre</string>
     <string name="welcome_skip">Passer</string>
     <string name="welcome_next">Suivant</string>
     <string name="welcome_start">C’est parti</string>
@@ -447,4 +436,5 @@
     <string name="welcome_step_pick">Le choisir comme clavier</string>
     <string name="welcome_step_done">Fait</string>
     <string name="welcome_step_go">Ouvrir</string>
+    <string name="more_in_panel">Dans ⋯</string>
 </resources>

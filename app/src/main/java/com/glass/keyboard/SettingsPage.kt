@@ -6,7 +6,6 @@ enum class SettingsPage(val title: Int, val icon: Int, val sub: Int, val tile: B
     LANGUAGES(R.string.languages, R.drawable.ic_globe, R.string.active_languages_letter_layout_dictionaries),
     TYPING(R.string.correction_prediction, R.drawable.ic_edit, R.string.auto_correct_suggestions_autofill),
     CLIPBOARD(R.string.clipboard, R.drawable.ic_clipboard, R.string.sections_search_pinning_keep_time),
-    SHORTCUTS(R.string.shortcuts, R.drawable.ic_sliders, R.string.text_shortcuts_your_emails_quick_commands),
     GESTURES(R.string.swipes_gestures, R.drawable.ic_keyboard, R.string.space_swipe_trackpad_backspace_swipe),
     SOUND(R.string.sound_vibration, R.drawable.ic_sound, R.string.modern_or_classic_sound_volume_vibration),
     EMOJI(R.string.emoji, R.drawable.ic_emoji, R.string.emoji_fonts),

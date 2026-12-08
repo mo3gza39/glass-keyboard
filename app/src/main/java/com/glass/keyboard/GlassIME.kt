@@ -84,7 +84,6 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
     /** The phone's clipboard into the history, and the "just copied" offer in the strip. */
     internal val clip = ClipboardWatcher(this)
     internal var mode = Mode.KEYS
-    internal var snippets: List<Snippets.Snippet> = emptyList()
     /** Shortcut / command suggestions on the strip right now: what is shown → what it writes. */
     internal var shortcutSugg: Map<String, String> = emptyMap()
     internal val dicts = HashMap<String, Dictionary>()
@@ -126,10 +125,10 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
         Translate.refreshModels()   // which translation languages are on the phone, so a missing one is reported at once
         sounds = Sounds(this)
         clips = ClipStore.shared(this)
-        val purge = !prefs.getBoolean("tokens_purged_b1", false)
+        val purge = !prefs.getBoolean("tokens_purged_b7", false)
         tokens = TokenStore(filesDir).also { t -> scope.launch {
             withContext(Dispatchers.IO) {
-                if (purge) { TokenStore.purgeNumbersOnce(filesDir); prefs.edit().putBoolean("tokens_purged_b1", true).apply() }
+                if (purge) { TokenStore.purgeNumbersOnce(filesDir); prefs.edit().putBoolean("tokens_purged_b7", true).apply() }
                 t.load()
             }
             updateSuggestions()
@@ -296,7 +295,7 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
         // the emoji and clipboard panels take the suggestion strip's place (the emoji tabs sit where it was); every panel takes
         // the emoji row's place when that row is on. The keyboard keeps its height either way.
         val w = resources.displayMetrics.widthPixels
-        val hideStrip = m == Mode.EMOJI || m == Mode.CLIP || m == Mode.MORE
+        val hideStrip = m == Mode.EMOJI || m == Mode.CLIP || m == Mode.MORE || m == Mode.CALC
         bar.stripHidden = hideStrip
         val extra = (if (m != Mode.KEYS && emojiRowAllowed()) emojiRow.heightFor(w) else 0) + (if (hideStrip) bar.stripHeightFor(w) else 0)
         val lp = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, panelHeight() + extra)
@@ -326,7 +325,7 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
             Mode.SIZE -> content.addView(SizePanel(this, theme, prefs, { bar.requestLayout() }, { showMode(Mode.KEYS) }), lp)
             Mode.MORE -> content.addView(MorePanel(this, theme, Tools.bar(prefs), { runTool(it, fromPanel = true) }, { ids ->
                 Tools.setBar(prefs, ids); refreshToolbar()
-            }, rtlText = !isLatin), lp)
+            }, rtlText = !isLatin, moreIds = Tools.more(prefs), onMoreChange = { Tools.setMore(prefs, it) }), lp)
             Mode.CALC -> content.addView(CalcPanel(this, theme, calcExpr, { calcExpr = it }, { line ->
                 commit(line); calcExpr = ""; showMode(Mode.KEYS); updateShiftAuto(); updateSuggestions()
             }, { showMode(Mode.KEYS) }, { sounds.play('k'); if (prefs.getBoolean(Prefs.HAPTIC, false)) kv.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP) }), lp)
@@ -380,7 +379,6 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
         if (root == null) return
         langs = Prefs.enabledLangs(prefs)
         if (lang !in langs) lang = langs.first()
-        snippets = Snippets.parse(prefs.getString(Prefs.SNIPPETS, null))
         Stats.enabled = prefs.getBoolean(Prefs.STATS, true)
         val cls = info.inputType and InputType.TYPE_MASK_CLASS
         val password = isPasswordType(info.inputType)

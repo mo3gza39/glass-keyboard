@@ -3,7 +3,7 @@ package com.glass.keyboard
 /* Hiding the keyboard: the button that comes after a while without typing, and the one-time lesson on swiping the toolbar down. */
 
 /** How long without typing before the hide button comes. */
-internal const val IDLE_HIDE_MS = 15_000L
+internal const val IDLE_HIDE_MS = 30_000L
 /** It goes this long after you touch the keyboard again. */
 internal const val HIDE_LINGER_MS = 2_000L
 /** The first times it comes, it glows. */

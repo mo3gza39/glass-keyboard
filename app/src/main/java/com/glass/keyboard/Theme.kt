@@ -36,7 +36,6 @@ object Prefs {
     const val LEARN = "learn"          // learn new words, numbers and emoji habits while typing (on by default)
     const val CLIP_KEEP = "clip_keep"  // hours an unpinned clipboard item is kept: 1, 24, 168 (a week, default), 0 = until deleted
     const val MY_EMAILS = "my_emails"  // your own addresses, offered first in email fields
-    const val SNIPPETS = "snippets"    // text shortcuts: ";sig" → your signature (see Snippets)
     const val BLOCK_OFFENSIVE = "block_offensive"   // swear words and slurs never offered (on in Build, off in V)
     const val SPACE_AFTER_PICK = "space_after_pick" // a space after a picked suggestion (on by default)
     const val SHOTS = "shots"          // a new screenshot offered in the strip and the last ones in the clipboard (needs the photos permission)

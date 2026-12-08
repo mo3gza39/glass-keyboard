@@ -49,8 +49,8 @@ internal fun GlassIME.runTool(id: String, fromPanel: Boolean) {
         "paste" -> { ic?.performContextMenuAction(android.R.id.paste); if (fromPanel) showMode(Mode.KEYS) }
         // "back a character" / "start of the line" follow the writing direction: right to left in Arabic, so the same tool
         // presses the key on the other side (and its arrow is drawn the other way round)
-        "home" -> if (boxOn) { bx.ed.setCursor(0); bx.refreshCaret() } else key(if (isLatin) KeyEvent.KEYCODE_MOVE_HOME else KeyEvent.KEYCODE_MOVE_END)
-        "end" -> if (boxOn) { bx.ed.setCursor(bx.ed.length); bx.refreshCaret() } else key(if (isLatin) KeyEvent.KEYCODE_MOVE_END else KeyEvent.KEYCODE_MOVE_HOME)
+        "home" -> if (boxOn) { bx.ed.setCursor(0); bx.refreshCaret() } else moveToLineEdge(start = true)
+        "end" -> if (boxOn) { bx.ed.setCursor(bx.ed.length); bx.refreshCaret() } else moveToLineEdge(start = false)
         "left" -> moveCursorBy(-1)    // "حرف لورا": one character towards the start of the text
         "right" -> moveCursorBy(1)    // "حرف لقدام": one character towards the end
         "undo" -> key(KeyEvent.KEYCODE_Z, ctrl)
@@ -149,4 +149,22 @@ internal fun GlassIME.applyOneHand() {
     val stripLp = LinearLayout.LayoutParams(0, android.view.ViewGroup.LayoutParams.MATCH_PARENT, 1f)
     if (side == "left") { kvHolder.addView(kv, kvLp); kvHolder.addView(strip, stripLp) }
     else { kvHolder.addView(strip, stripLp); kvHolder.addView(kv, kvLp) }
+}
+
+/**
+ * The cursor to the start or the end of its line, in the order the text is written (the start of an Arabic line is on its
+ * right). Done by position: the Home / End keys are not understood by every app, and some move by what is on screen.
+ */
+internal fun GlassIME.moveToLineEdge(start: Boolean) {
+    val ic = currentInputConnection ?: return
+    lastCorrection = null
+    val at = liveCursor(ic)
+    val to = if (start) {
+        val before = ic.getTextBeforeCursor(4000, 0)?.toString().orEmpty()
+        at - (before.length - (before.lastIndexOf('\n') + 1))
+    } else {
+        val after = ic.getTextAfterCursor(4000, 0)?.toString().orEmpty()
+        at + after.indexOf('\n').let { if (it < 0) after.length else it }
+    }
+    ic.setSelection(to.coerceAtLeast(0), to.coerceAtLeast(0))
 }

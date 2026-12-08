@@ -11,7 +11,8 @@ import android.widget.LinearLayout
 import android.widget.TextView
 
 /**
- * The calculator (🧮 in the toolbar): the sum and its result on top, the operators down the left, the digits in the
+ * The calculator (🧮 in the toolbar, the suggestion strip hides while it is open): a tall display with the sum and
+ * its result on top, the operators down the left, the digits in the
  * middle, and delete, %, brackets and = on the right. "Insert" writes the sum with its result into the field
  * ("12×3+4 = 40"); ABC goes back to the letters. Always left to right, like every calculator.
  */
@@ -34,13 +35,13 @@ class CalcPanel(ctx: Context, private val t: KbTheme, start: String, private val
             setPadding(pad * 2, pad / 2, pad * 2, pad / 2)
         }
         sumView = TextView(ctx).apply {
-            textSize = 22f; setTextColor(t.fg); maxLines = 1; ellipsize = TextUtils.TruncateAt.START; gravity = Gravity.END
+            textSize = 30f; setTextColor(t.fg); maxLines = 1; ellipsize = TextUtils.TruncateAt.START; gravity = Gravity.END
             textDirection = TEXT_DIRECTION_LTR; typeface = Fonts.w(500)
         }
-        resView = TextView(ctx).apply { textSize = 15f; setTextColor(t.hint); maxLines = 1; gravity = Gravity.END; textDirection = TEXT_DIRECTION_LTR }
+        resView = TextView(ctx).apply { textSize = 18f; setTextColor(t.hint); maxLines = 1; gravity = Gravity.END; textDirection = TEXT_DIRECTION_LTR }
         display.addView(sumView, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
         display.addView(resView, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
-        addView(display, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1.25f).apply { bottomMargin = pad })
+        addView(display, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1.9f).apply { bottomMargin = pad })
 
         val rows = listOf(
             listOf("÷", "7", "8", "9", "⌫"),

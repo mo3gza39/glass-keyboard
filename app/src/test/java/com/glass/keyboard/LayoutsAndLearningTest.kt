@@ -54,29 +54,31 @@ class TokenStoreTest {
     private fun store() = TokenStore(Files.createTempDirectory("tk").toFile())
 
     @Test fun whatIsWorthRemembering() {
-        for (t in listOf("01012345678", "٠١٠١٢٣٤٥", "a@b.com", "C++", "12:30", "3.5", "5kg")) assertTrue(t, TokenStore.learnable(t))
-        for (t in listOf("hello", "don't", "مرحبا", "5", "---", "")) assertFalse(t, TokenStore.learnable(t))
+        for (t in listOf("+201012345678", "00201012345678", "+٢٠١٠١٢٣٤٥٦٧٨", "+1-202-555-0143", "a@b.com")) assertTrue(t, TokenStore.learnable(t))
+        // only emails and international numbers: local numbers, codes and other bits are not kept
+        for (t in listOf("01012345678", "٠١٠١٢٣٤٥", "C++", "12:30", "3.5", "5kg", "+0123456789", "+123", "hello", "don't", "مرحبا", "5", "---", ""))
+            assertFalse(t, TokenStore.learnable(t))
         assertEquals("0100", TokenStore.clean("(0100"))
         assertEquals("12", TokenStore.clean("12,"))
     }
 
     @Test fun suggestsByPrefixMostUsedFirst() {
         val s = store()
-        s.learn("0109999"); s.learn("01012345678"); s.learn("01012345678"); s.learn("hello"); s.learn("5")
-        assertEquals(listOf("01012345678", "0109999"), s.matches("010", 3))
-        assertTrue(s.matches("01012345678", 3).isEmpty())
-        assertFalse(s.contains("hello") || s.contains("5"))
+        s.learn("+20109999999"); s.learn("+201012345678"); s.learn("+201012345678"); s.learn("hello"); s.learn("01012345678")
+        assertEquals(listOf("+201012345678", "+20109999999"), s.matches("+2010", 3))
+        assertTrue(s.matches("+201012345678", 3).isEmpty())
+        assertFalse(s.contains("hello") || s.contains("01012345678"))
         s.learn("a@b.com")
         assertEquals(listOf("a@b.com"), s.matches("A@", 3))
     }
 
     @Test fun survivesRestartAndClears() {
         val dir = Files.createTempDirectory("tk").toFile()
-        val s = TokenStore(dir); s.learn("123456"); s.save(); Thread.sleep(300)
+        val s = TokenStore(dir); s.learn("+12025550143"); s.save(); Thread.sleep(300)
         val again = TokenStore(dir); again.load()
-        assertEquals(listOf("123456"), again.matches("12", 3))
+        assertEquals(listOf("+12025550143"), again.matches("+1", 3))
         TokenStore.clearAll(dir)
-        assertTrue(again.matches("12", 3).isEmpty())
+        assertTrue(again.matches("+1", 3).isEmpty())
         assertFalse(File(dir, TokenStore.FILE).exists())
     }
 }
@@ -136,7 +138,7 @@ class BackupTest {
         val a = Files.createTempDirectory("a").toFile(); val b = Files.createTempDirectory("b").toFile()
         File(a, "learned_ar.tsv").writeText("شاء\t5\nكلمة\t2")
         File(a, "bigram_ar.tsv").writeText("ان\tشاء\t9")
-        File(a, TokenStore.FILE).writeText("01012345678\t3")
+        File(a, TokenStore.FILE).writeText("+201012345678\t3")
         File(b, "learned_ar.tsv").writeText("شاء\t7")      // the other device knows it better
         val text = Backup.export(a)
         assertTrue(text.startsWith(Backup.HEADER))

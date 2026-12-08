@@ -182,12 +182,6 @@
     <string name="swipe_from_backspace_towards_the_letters">اسحب من زرار المسح ناحية الحروف: بيحدد كلمة كلمة، وسيب عشان تمسحهم. ارجع لمكانك عشان تلغي</string>
     <string name="double_space">مسافتين</string>
     <string name="two_spaces_in_a_row_type">مسافتين ورا بعض بيكتبوا نقطة ومسافة</string>
-    <string name="text_shortcuts">اختصارات النص</string>
-    <string name="type_the_shortcut_and_press_space">اكتب الاختصار ودوس مسافة: بيتحوّل للنص كله. وانت بتكتب أوله بيظهر في الاقتراحات.</string>
-    <string name="add_shortcut">ضيف اختصار</string>
-    <string name="your_emails">إيميلاتك</string>
-    <string name="one_or_more_emails_one_per">إيميل أو أكتر، كل واحد في سطر</string>
-    <string name="in_email_fields_your_emails_come">في خانات الإيميل بتظهر إيميلاتك الأول، وبعد @ بيكمّل gmail.com وغيره.</string>
     <string name="quick_commands">الأوامر السريعة</string>
     <string name="type_at_the_end_of_a">اكتب في آخر السطر ودوس مسافة: ‎/en‎ بيترجم السطر للإنجليزي (و ‎/ar /fr /es /de‎)، و ‎/fix‎ بيصلّح إملاه</string>
     <string name="stays_on_the_phone">بيفضل على الموبايل</string>
@@ -207,16 +201,11 @@
     <string name="delete_all_my_data">امسح كل بياناتي</string>
     <string name="learned_words_the_clipboard_pinned_too">الكلمات المتعلمة والحافظة (والمثبّت) وتاريخ الإيموجي. الإعدادات والاختصارات بتفضل</string>
     <string name="standard_and_egyptian">فصحى وعامية مصرية</string>
-    <string name="shortcut_e_g_sig">الاختصار، مثلاً ;sig</string>
-    <string name="text_to_write">النص اللي هيتكتب</string>
     <string name="save">حفظ</string>
-    <string name="the_shortcut_must_be_2_characters">الاختصار لازم يكون حرفين أو أكتر من غير مسافات، والنص مش فاضي</string>
     <string name="cancel">إلغاء</string>
     <string name="correction_prediction">التصحيح والتوقع</string>
     <string name="swipes_gestures">السحب والإيماءات</string>
     <string name="space_swipe_trackpad_backspace_swipe">السحب على المسافة، التراك باد، سحب المسح</string>
-    <string name="shortcuts">الاختصارات</string>
-    <string name="text_shortcuts_your_emails_quick_commands">اختصارات النص، إيميلاتك، الأوامر السريعة</string>
     <string name="active_languages_letter_layout_dictionaries">اللغات المفعّلة، شكل الحروف، القواميس</string>
     <string name="version_and_sources">الإصدار والمصادر</string>
     <string name="keep_time_and_sections_are_on">مدة الحفظ والأقسام من صفحة الحافظة</string>
@@ -418,7 +407,7 @@
     <string name="swipe_hide_title">اسحب شريط الأدوات لتحت</string>
     <string name="swipe_hide_sub">بيخفي الكيبورد، من أي مكان في الشريط</string>
     <string name="hide_button_title">زرار الإخفاء بعد وقفة</string>
-    <string name="hide_button_sub">بعد 15 ثانية من غير كتابة، زرار إخفاء الكيبورد يدخل شريط الأدوات</string>
+    <string name="hide_button_sub">بعد 30 ثانية من غير كتابة، زرار إخفاء الكيبورد يدخل شريط الأدوات</string>
     <string name="welcome_skip">تخطي</string>
     <string name="welcome_next">التالي</string>
     <string name="welcome_start">يلا نبدأ</string>
@@ -447,4 +436,5 @@
     <string name="welcome_step_pick">اختاره كيبورد أساسي</string>
     <string name="welcome_step_done">تم</string>
     <string name="welcome_step_go">افتح</string>
+    <string name="more_in_panel">جوه ⋯ المزيد</string>
 </resources>

@@ -3,7 +3,7 @@ package com.glass.keyboard
 import android.os.SystemClock
 import android.widget.Toast
 
-/* The suggestion strip and auto-correct: what the three slots show, what a tap on one writes, what space corrects, and the shortcuts and quick commands. */
+/* The suggestion strip and auto-correct: what the three slots show, what a tap on one writes, what space corrects, and the quick commands. */
 
 internal fun GlassIME.computeSuggestions() = withTextContext { computeSuggestionsNow() }
 
@@ -41,13 +41,12 @@ internal fun GlassIME.computeSuggestionsNow() {
     if (password() && !boxOn) { bar.suggestions = listOf("", "", ""); return }
     shortcutSugg = emptyMap()
     if (!boxOn && field == FieldKind.TEXT) {
-        // a shortcut being typed (";si" → your signature) or a quick command ("/e" → /en)
+        // a quick command being typed ("/e" → /en)
         val raw = textBefore(64).takeLastWhile { !it.isWhitespace() }
-        val sm = Snippets.matching(snippets, raw).take(3).associate { "${it.key} → ${it.text.preview(18)}" to it.key }
         val cm = if (raw.startsWith("/") && prefs.getBoolean(Prefs.COMMANDS, true))
             (listOf("/fix") + Prefs.ALL_LANGS.map { "/$it" }).filter { it.startsWith(raw.lowercase()) && it != raw.lowercase() }.take(3).associateWith { it }
         else emptyMap()
-        val all = (sm + cm).entries.take(3).toList()
+        val all = cm.entries.take(3).toList()
         if (all.isNotEmpty()) {
             shortcutSugg = all.associate { it.key to it.value }
             bar.suggestions = EmailSuggest.slots(all.map { it.key })
@@ -339,18 +338,13 @@ internal fun GlassIME.learnTokenNow() {
 }
 
 /**
- * Space after a shortcut trigger writes its text; after a quick command (/en /ar /fix …) runs it on the line before it.
+ * Space after a quick command (/en /ar /fix …) runs it on the line before it.
  * Returns true when it handled the space.
  */
 internal fun GlassIME.runShortcut(): Boolean {
     if (password()) return false
     val tok = textBefore(64).takeLastWhile { !it.isWhitespace() }
     if (tok.length < 2) return false
-    Snippets.find(snippets, tok)?.let {
-        replaceBefore(tok.length, it.text + " ")
-        taps.clear(); lastCorrection = null; lastAutoSpace = true
-        return true
-    }
     if (boxOn || field != FieldKind.TEXT || !prefs.getBoolean(Prefs.COMMANDS, true)) return false
     val cmd = QuickCommands.parse(tok) ?: return false
     val before = textBefore(4000).dropLast(tok.length)

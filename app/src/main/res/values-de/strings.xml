@@ -182,12 +182,6 @@
     <string name="swipe_from_backspace_towards_the_letters">Von Löschen zu den Buchstaben wischen: Wort für Wort markieren, loslassen zum Löschen. Zurück zum Abbrechen</string>
     <string name="double_space">Doppeltes Leerzeichen</string>
     <string name="two_spaces_in_a_row_type">Zwei Leerzeichen hintereinander setzen Punkt und Leerzeichen</string>
-    <string name="text_shortcuts">Textkürzel</string>
-    <string name="type_the_shortcut_and_press_space">Kürzel tippen und Leertaste: es wird zum ganzen Text. Beim Tippen erscheint es in den Vorschlägen.</string>
-    <string name="add_shortcut">Kürzel hinzufügen</string>
-    <string name="your_emails">Deine E-Mails</string>
-    <string name="one_or_more_emails_one_per">Eine oder mehrere E-Mails, eine pro Zeile</string>
-    <string name="in_email_fields_your_emails_come">In E-Mail-Feldern kommen deine Adressen zuerst, nach @ wird gmail.com usw. ergänzt.</string>
     <string name="quick_commands">Schnellbefehle</string>
     <string name="type_at_the_end_of_a">Am Zeilenende tippen und Leertaste: /en übersetzt die Zeile ins Englische (auch /ar /fr /es /de), /fix korrigiert die Rechtschreibung</string>
     <string name="stays_on_the_phone">Bleibt auf dem Telefon</string>
@@ -207,16 +201,11 @@
     <string name="delete_all_my_data">Alle meine Daten löschen</string>
     <string name="learned_words_the_clipboard_pinned_too">Gelernte Wörter, Zwischenablage (auch Angeheftetes) und Emoji-Verlauf. Einstellungen und Kürzel bleiben</string>
     <string name="standard_and_egyptian">Hocharabisch und Ägyptisch</string>
-    <string name="shortcut_e_g_sig">Kürzel, z. B. ;sig</string>
-    <string name="text_to_write">Zu schreibender Text</string>
     <string name="save">Speichern</string>
-    <string name="the_shortcut_must_be_2_characters">Das Kürzel braucht 2+ Zeichen ohne Leerzeichen, und der Text darf nicht leer sein</string>
     <string name="cancel">Abbrechen</string>
     <string name="correction_prediction">Korrektur &amp; Vorhersage</string>
     <string name="swipes_gestures">Wischen &amp; Gesten</string>
     <string name="space_swipe_trackpad_backspace_swipe">Leertaste wischen, Trackpad, Löschen wischen</string>
-    <string name="shortcuts">Kürzel</string>
-    <string name="text_shortcuts_your_emails_quick_commands">Textkürzel, deine E-Mails, Schnellbefehle</string>
     <string name="active_languages_letter_layout_dictionaries">Aktive Sprachen, Layout, Wörterbücher</string>
     <string name="version_and_sources">Version und Quellen</string>
     <string name="keep_time_and_sections_are_on">Aufbewahrung und Bereiche auf der Seite Zwischenablage</string>
@@ -402,7 +391,7 @@
     <string name="clip_recent">Neueste</string>
     <string name="shots_none">Keine Screenshots in diesem Monat</string>
     <string name="more_customize">Anpassen</string>
-    <string name="more_reorder">Neu ordnen</string>
+    <string name="more_reorder">Anordnen</string>
     <string name="more_drag">Ziehe ein Werkzeug, um es zu verschieben</string>
     <string name="intro_got_it">Verstanden</string>
     <string name="intro_clip_1">Tippe auf Kopiertes, um es einzufügen</string>
@@ -418,7 +407,7 @@
     <string name="swipe_hide_title">Leiste nach unten wischen</string>
     <string name="swipe_hide_sub">Blendet die Tastatur aus, überall auf der Leiste</string>
     <string name="hide_button_title">Ausblenden-Taste nach einer Pause</string>
-    <string name="hide_button_sub">Nach 15 Sekunden ohne Tippen erscheint eine Ausblenden-Taste in der Leiste</string>
+    <string name="hide_button_sub">Nach 30 Sekunden ohne Tippen erscheint eine Ausblenden-Taste in der Leiste</string>
     <string name="welcome_skip">Überspringen</string>
     <string name="welcome_next">Weiter</string>
     <string name="welcome_start">Los geht’s</string>
@@ -447,4 +436,5 @@
     <string name="welcome_step_pick">Als Tastatur auswählen</string>
     <string name="welcome_step_done">Erledigt</string>
     <string name="welcome_step_go">Öffnen</string>
+    <string name="more_in_panel">In ⋯</string>
 </resources>

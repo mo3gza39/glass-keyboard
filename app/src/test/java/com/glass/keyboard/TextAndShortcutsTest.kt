@@ -54,17 +54,7 @@ class EmailSuggestTest {
     }
 }
 
-class SnippetsTest {
-    @Test fun roundTripAndMatching() {
-        val l = listOf(Snippets.Snippet(";sig", "Saeed\nGlass"), Snippets.Snippet(";addr", "Cairo"))
-        val back = Snippets.parse(Snippets.encode(l))
-        assertEquals(l, back)
-        assertEquals("Saeed\nGlass", Snippets.find(back, ";sig")?.text)
-        assertNull(Snippets.find(back, ";si"))
-        assertEquals(listOf(";sig"), Snippets.matching(back, ";s").map { it.key })
-        assertTrue(Snippets.matching(back, "s").isEmpty())   // a plain letter does not pull shortcuts up
-    }
-
+class QuickCommandsTest {
     @Test fun commands() {
         assertEquals(QuickCommands.Cmd.To("en"), QuickCommands.parse("/en"))
         assertEquals(QuickCommands.Cmd.Fix, QuickCommands.parse("/FIX"))

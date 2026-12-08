@@ -1,38 +1,5 @@
 package com.glass.keyboard
 
-import org.json.JSONArray
-import org.json.JSONObject
-
-/**
- * Text shortcuts: a short trigger ("‎;sig‎") that space turns into a longer text (a signature, an address, a greeting).
- * Stored as a JSON list of {k: trigger, v: text}; the text may have several lines.
- */
-object Snippets {
-    data class Snippet(val key: String, val text: String)
-
-    val DEFAULTS = listOf(Snippet(";sig", "مع خالص التحية"), Snippet(";brb", "be right back"))
-
-    fun parse(raw: String?): List<Snippet> {
-        if (raw == null) return DEFAULTS
-        return runCatching {
-            val a = JSONArray(raw)
-            (0 until a.length()).map { a.getJSONObject(it) }.map { Snippet(it.getString("k"), it.getString("v")) }
-                .filter { validKey(it.key) && it.text.isNotEmpty() }
-        }.getOrDefault(emptyList())
-    }
-
-    fun encode(l: List<Snippet>): String = JSONArray().apply { l.forEach { put(JSONObject().put("k", it.key).put("v", it.text)) } }.toString()
-
-    /** A trigger is one chunk with no spaces, at least two characters. */
-    fun validKey(k: String) = k.length in 2..24 && k.none { it.isWhitespace() }
-
-    fun find(l: List<Snippet>, token: String): Snippet? = if (token.length < 2) null else l.firstOrNull { it.key == token }
-
-    /** Snippets whose trigger starts with what is typed (only once it starts like a trigger: ";" or the trigger's first two characters). */
-    fun matching(l: List<Snippet>, token: String): List<Snippet> =
-        if (token.isEmpty()) emptyList() else l.filter { it.key.startsWith(token) && (token.length >= 2 || !token[0].isLetterOrDigit()) }
-}
-
 /**
  * Quick commands typed at the end of a line and run by space: "/en" translates the line to English (any of the
  * keyboard's languages: /ar /en /fr /es /de), "/fix" corrects its spelling with the keyboard's dictionary.

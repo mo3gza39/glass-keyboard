@@ -78,7 +78,7 @@ class KeyboardRobolectricTest {
     private fun learnedTokens(): Set<String> {
         val f = GlassIME::class.java.getDeclaredField("tokens").apply { isAccessible = true }
         val t = f.get(ime) as TokenStore
-        return listOf("41", "12", "99").flatMap { t.matches(it, 10) }.toSet()
+        return listOf("41", "12", "99", "+2", "01", "al").flatMap { t.matches(it, 10) }.toSet()
     }
 
     @Test fun aTypoIsCorrectedWhenSpaceIsPressed() {
@@ -102,6 +102,13 @@ class KeyboardRobolectricTest {
         assertFalse(learnedTokens().any { it.startsWith("12345678") })
     }
 
+    @Test fun moreOrderIsKeptAndUnknownToolsDropped() {
+        val p = Prefs.of(ctx)
+        assertTrue(Tools.more(p).isEmpty())
+        Tools.setMore(p, listOf("calc", "nope", "undo"))
+        assertEquals(listOf("calc", "undo"), Tools.more(p))
+    }
+
     @Test fun cardNumbersAreNotLearnedInAChatEither() {
         focus()
         type("4111111111111111 ")
@@ -109,11 +116,13 @@ class KeyboardRobolectricTest {
         assertFalse(learnedTokens().contains("4111111111111111"))
     }
 
-    @Test fun otherNumbersInAChatAreLearned() {
+    @Test fun internationalNumbersAndEmailsInAChatAreLearned() {
         focus()
-        type("99887766 ")
+        type("+201001234567 01001234567 99887766 ali@example.com ")
         ime.onFinishInputView(true); idle()
-        assertTrue(learnedTokens().contains("99887766"))
+        val t = learnedTokens()
+        assertTrue(t.toString(), t.contains("+201001234567") && t.contains("ali@example.com"))
+        assertFalse(t.toString(), t.contains("01001234567") || t.contains("99887766"))
     }
 
     @Test fun withTheTranslationBoxOpenTheKeysDoNotReachTheField() {

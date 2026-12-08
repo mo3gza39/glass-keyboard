@@ -327,6 +327,7 @@ class SettingsActivity : Activity() {
             note(a.getString(R.string.correction_for_each_language_is_on))
             if (Build.VERSION.SDK_INT >= 30) switchRow(a.getString(R.string.autofill_suggestions),
                 a.getString(R.string.passwords_cards_and_addresses_saved_in), Prefs.INLINE_AUTOFILL, true)
+            switchRow(a.getString(R.string.quick_commands), a.getString(R.string.type_at_the_end_of_a), Prefs.COMMANDS, true)
             actionRow(a.getString(R.string.learned_words), a.getString(R.string.learned_words_sub), "›") { page = SettingsPage.LEARNED; build() }
         }
 
@@ -337,25 +338,6 @@ class SettingsActivity : Activity() {
             infoRow(a.getString(R.string.double_space), a.getString(R.string.two_spaces_in_a_row_type))
             infoRow(a.getString(R.string.swipe_hide_title), a.getString(R.string.swipe_hide_sub))
             switchRow(a.getString(R.string.hide_button_title), a.getString(R.string.hide_button_sub), Prefs.HIDE_BUTTON, true)
-        }
-
-        section(SettingsPage.SHORTCUTS) {
-            header(a.getString(R.string.text_shortcuts))
-            note(a.getString(R.string.type_the_shortcut_and_press_space))
-            val list = Snippets.parse(prefs.getString(Prefs.SNIPPETS, null)).toMutableList()
-            list.forEachIndexed { i, sn ->
-                actionRow(sn.key, sn.text.preview(60), "✕") { editSnippet(list, i) }.also { row ->
-                    (row.getChildAt(row.childCount - 1) as TextView).setOnClickListener {
-                        list.removeAt(i); prefs.edit().putString(Prefs.SNIPPETS, Snippets.encode(list)).apply(); build()
-                    }
-                }
-            }
-            actionRow(a.getString(R.string.add_shortcut), null, "+") { editSnippet(list, -1) }
-            header(a.getString(R.string.your_emails))
-            textField(a.getString(R.string.one_or_more_emails_one_per), Prefs.MY_EMAILS, multi = true)
-            note(a.getString(R.string.in_email_fields_your_emails_come))
-            header(a.getString(R.string.quick_commands))
-            switchRow(a.getString(R.string.quick_commands), a.getString(R.string.type_at_the_end_of_a), Prefs.COMMANDS, true)
         }
 
         section(SettingsPage.EMOJI) {
@@ -655,28 +637,6 @@ class SettingsActivity : Activity() {
         }
     }
 
-    /** Adds ([index] -1) or edits a text shortcut. */
-    private fun editSnippet(list: MutableList<Snippets.Snippet>, index: Int) {
-        val cur = list.getOrNull(index)
-        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(8), dp(20), 0) }
-        val key = EditText(this).apply { hint = a.getString(R.string.shortcut_e_g_sig); setText(cur?.key ?: ";"); textDirection = View.TEXT_DIRECTION_LTR; setSingleLine() }
-        val text = EditText(this).apply { hint = a.getString(R.string.text_to_write); setText(cur?.text ?: ""); minLines = 2 }
-        box.addView(key); box.addView(text)
-        android.app.AlertDialog.Builder(this, dialogTheme)
-            .setTitle(if (cur == null) a.getString(R.string.add_shortcut) else cur.key)
-            .setView(box)
-            .setPositiveButton(a.getString(R.string.save)) { _, _ ->
-                val k = key.text.toString().trim(); val v = text.text.toString()
-                if (!Snippets.validKey(k) || v.isBlank()) { Toast.makeText(a, a.getString(R.string.the_shortcut_must_be_2_characters), Toast.LENGTH_LONG).show(); return@setPositiveButton }
-                val sn = Snippets.Snippet(k, v)
-                list.removeAll { it.key == k && it !== cur }
-                val at = list.indexOf(cur)
-                if (at >= 0) list[at] = sn else list.add(sn)
-                prefs.edit().putString(Prefs.SNIPPETS, Snippets.encode(list)).apply(); build()
-            }
-            .setNegativeButton(a.getString(R.string.cancel), null)
-            .show()
-    }
 
     /** The app's mark and name on one line, "YOUR TYPING EXPERIENCE · Intelligent. Personal. Private." under them. */
     private fun header() {
