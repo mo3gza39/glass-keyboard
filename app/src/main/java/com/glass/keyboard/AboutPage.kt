@@ -96,7 +96,7 @@ private fun SettingsActivity.heroCard(ver: String): View {
     val edition = if (Updates.supported) getString(R.string.about_stable) else getString(R.string.about_personal)
     // the name, then the edition on its own line ("Build 8 · Stable", "V 2.61 · Personal")
     texts.addView(TextView(this).apply {
-        text = getString(R.string.app_name).removeSuffix(" Build"); textSize = 22f; typeface = Fonts.w(800); setTextColor(fg)
+        text = getString(R.string.app_name).removeSuffix(" Build").removeSuffix(" V"); textSize = 22f; typeface = Fonts.w(800); setTextColor(fg)
         textDirection = View.TEXT_DIRECTION_LTR; textAlignment = View.TEXT_ALIGNMENT_VIEW_START
     })
     texts.addView(TextView(this).apply {
