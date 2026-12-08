@@ -30,8 +30,15 @@ class Shot(val id: Long, val uri: Uri, val added: Long)
 object Shots {
     /** Screenshots older than this never show in the strip on their own. */
     const val STRIP_AGE = 24 * 3600_000L
-    /** The clipboard shows the screenshots of the last week. */
-    const val PANEL_AGE = 7 * 24 * 3600_000L
+    /** The strip offers a screenshot while the keyboard opens this many times; after that it's only in the Screenshots tab. */
+    const val STRIP_OPENS = 2
+    /** The newest screenshot also sits among the clipboard's recent items, this long after it was taken. */
+    const val RECENT_AGE = 2 * 60_000L
+    /** The clipboard's Screenshots tab: the last month's (at most [PANEL_MAX]). */
+    const val PANEL_AGE = 30L * 24 * 3600_000L
+    const val PANEL_MAX = 60
+    private const val SEEN_ID = "shots_seen_id"   // the screenshot the strip offered last, and how many times the keyboard
+    private const val SEEN_N = "shots_seen_n"     // opened with it there
     private const val DONE = "shots_done"      // the newest screenshot sent or dismissed (its id)
     private const val OFFER = "shots_offer"    // a screenshot you just edited: offered first, until sent or dismissed
 
@@ -39,10 +46,10 @@ object Shots {
     fun allowed(c: Context) = c.checkSelfPermission(permission()) == PackageManager.PERMISSION_GRANTED
     fun enabled(p: SharedPreferences) = p.getBoolean(Prefs.SHOTS, true)
 
-    /** A picture in [folder] (its path on the phone) named [name] is a screenshot. */
-    fun isScreenshot(folder: String?, name: String?): Boolean {
-        val f = folder.orEmpty().lowercase(); val n = name.orEmpty().lowercase()
-        return "screenshot" in f || "screen_shot" in f || n.startsWith("screenshot") || n.startsWith("screen_shot") || n.startsWith("scr_")
+    /** A picture in [folder] (its path on the phone) is a screenshot: only the Screenshots folder is read, never other pictures. */
+    fun isScreenshot(folder: String?, @Suppress("UNUSED_PARAMETER") name: String? = null): Boolean {
+        val f = folder.orEmpty().lowercase().replace('\\', '/')
+        return f.split('/').any { it == "screenshots" || it == "screenshot" || it == "screen_shots" || it == "screen shots" }
     }
 
     /** The newest screenshots of the last [maxAge] ms, newest first (at most [limit]). Empty without the permission. */
@@ -53,7 +60,9 @@ object Shots {
         val proj = arrayOf(MediaStore.Images.Media._ID, MediaStore.Images.Media.DATE_ADDED, MediaStore.Images.Media.DISPLAY_NAME, folderCol)
         val out = ArrayList<Shot>()
         runCatching {
-            c.contentResolver.query(col, proj, "${MediaStore.Images.Media.DATE_ADDED} >= ?", arrayOf(((now - maxAge) / 1000).toString()),
+            // only the Screenshots folder is asked for (the filter below checks it again)
+            c.contentResolver.query(col, proj, "${MediaStore.Images.Media.DATE_ADDED} >= ? AND $folderCol LIKE ?",
+                arrayOf(((now - maxAge) / 1000).toString(), "%screen%shot%"),
                 "${MediaStore.Images.Media.DATE_ADDED} DESC")?.use { cur ->
                 var seen = 0
                 while (cur.moveToNext() && out.size < limit && seen++ < 300) {
@@ -70,9 +79,18 @@ object Shots {
     fun pick(shots: List<Shot>, done: Long, offer: Long, now: Long = System.currentTimeMillis()): Shot? =
         shots.firstOrNull { it.id == offer } ?: shots.firstOrNull { it.id > done && now - it.added <= STRIP_AGE }
 
-    fun offerFor(c: Context): Shot? {
+    /**
+     * The screenshot the strip offers now. [opening]: the keyboard is opening (it counts towards [STRIP_OPENS]); a screenshot
+     * that shows up while the keyboard is open counts as one opening.
+     */
+    fun offerFor(c: Context, opening: Boolean = false): Shot? {
         val p = Prefs.of(c)
-        return pick(recent(c, 12, PANEL_AGE), p.getLong(DONE, 0), p.getLong(OFFER, -1))
+        val offer = p.getLong(OFFER, -1)
+        val s = pick(recent(c, 12, STRIP_AGE), p.getLong(DONE, 0), offer) ?: return null
+        if (s.id == offer) return s   // edited: waits until sent or dismissed
+        var n = if (p.getLong(SEEN_ID, -1) == s.id) p.getInt(SEEN_N, 0) else 0
+        if (opening || n == 0) { n++; p.edit().putLong(SEEN_ID, s.id).putInt(SEEN_N, n).apply() }
+        return s.takeIf { n <= STRIP_OPENS }
     }
 
     /** [s] was sent or dismissed: it (and every older one) stops showing in the strip. */

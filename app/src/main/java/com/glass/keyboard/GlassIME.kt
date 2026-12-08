@@ -121,6 +121,7 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
     override fun onCreate() {
         super.onCreate()
         Prefs.migrate(prefs)
+        Tools.keepOldDefault(this, prefs)
         NetLog.init(this); Stats.init(this)
         Translate.refreshModels()   // which translation languages are on the phone, so a missing one is reported at once
         sounds = Sounds(this)
@@ -142,7 +143,7 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
     }
 
     override fun onDestroy() {
-        clip.stop()
+        clip.stop(); watchShots(false)
         dicts.values.forEach { it.save() }
         tokens.save()
         sounds.release(); Translate.close(); scope.cancel()
@@ -159,7 +160,13 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
 
     // ---------------------------------------------------------------- views
     override fun onCreateInputView(): View {
-        val r = FrameLayout(this).apply { clipChildren = false; clipToPadding = false }
+        // every touch on the keyboard counts: a showing hide button goes a moment later, and the idle count starts again
+        val r = object : FrameLayout(this) {
+            override fun dispatchTouchEvent(e: android.view.MotionEvent): Boolean {
+                if (e.actionMasked == android.view.MotionEvent.ACTION_DOWN) keyboardTouched()
+                return super.dispatchTouchEvent(e)
+            }
+        }.apply { clipChildren = false; clipToPadding = false }
         bgImage = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
         column = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; clipChildren = false; clipToPadding = false }
         bar = BarView(this, this)
@@ -289,17 +296,27 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
         // the emoji and clipboard panels take the suggestion strip's place (the emoji tabs sit where it was); every panel takes
         // the emoji row's place when that row is on. The keyboard keeps its height either way.
         val w = resources.displayMetrics.widthPixels
-        val hideStrip = m == Mode.EMOJI || m == Mode.CLIP
+        val hideStrip = m == Mode.EMOJI || m == Mode.CLIP || m == Mode.MORE
         bar.stripHidden = hideStrip
         val extra = (if (m != Mode.KEYS && emojiRowAllowed()) emojiRow.heightFor(w) else 0) + (if (hideStrip) bar.stripHeightFor(w) else 0)
         val lp = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, panelHeight() + extra)
         if (m == Mode.CLIP) clip.sync()
-        when (m) {
+        // the first time the clipboard or the tools panel opens: what it does and how to make it yours, once
+        val introKey = when (m) { Mode.CLIP -> Prefs.INTRO_CLIP; Mode.MORE -> Prefs.INTRO_MORE; else -> null }
+        if (introKey != null && !prefs.getBoolean(introKey, false)) {
+            val done = { prefs.edit().putBoolean(introKey, true).apply(); showMode(m) }
+            content.addView(if (m == Mode.CLIP) PanelIntro(this, theme, R.drawable.ic_clipboard, getString(R.string.clipboard),
+                listOf(getString(R.string.intro_clip_1), getString(R.string.intro_clip_2), getString(R.string.intro_clip_3), getString(R.string.intro_clip_4)),
+                getString(R.string.intro_clip_sections) to { done(); openSettings(SettingsPage.CLIPBOARD) }, done)
+            else PanelIntro(this, theme, R.drawable.ic_more, getString(R.string.tools),
+                listOf(getString(R.string.intro_more_1), getString(R.string.intro_more_2, Tools.MAX), getString(R.string.intro_more_3), getString(R.string.intro_more_4)),
+                null, done), lp)
+        } else when (m) {
             Mode.EMOJI -> content.addView(EmojiPanel(this, theme, Glass.emojiTypeface(this), EmojiHistory.recent(prefs),
                 { e -> commit(e); EmojiHistory.used(prefs, e, learning()); if (learning()) Stats.emoji() }, { showMode(Mode.KEYS) }, { deleteBack() }, mirrorBack = !isLatin), lp)
             Mode.CLIP -> content.addView(ClipPanel(this, theme, clips, { t -> commit(t); showMode(Mode.KEYS) }, { openSettings(SettingsPage.CLIPBOARD) },
                 { showMode(Mode.KEYS); cs.open(); shift = 0; updateShiftAuto(); rebuildLayout(); updateSuggestions() },
-                ShotRow.Hooks(Shots.enabled(prefs) && !privateMode(), Shots.allowed(this), { if (shotsShown()) Shots.recent(this, 10, Shots.PANEL_AGE) else emptyList() },
+                ShotRow.Hooks(Shots.enabled(prefs) && !privateMode(), Shots.allowed(this), { if (shotsShown()) Shots.recent(this, Shots.PANEL_MAX, Shots.PANEL_AGE) else emptyList() },
                     { sendShot(it) }, { editShot(it) }, { askShotsPermission() })), lp)
             Mode.QUICK_SETTINGS -> content.addView(QuickSettingsPanel(this, theme, {
                 applyTheme(); rebuildLayout(); showMode(Mode.QUICK_SETTINGS); sounds.play('k')
@@ -423,6 +440,20 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
         return true
     }
 
+    internal var shotWatch: android.database.ContentObserver? = null
+    internal val idleShow = Runnable { showHideButton() }
+    internal val idleHide = Runnable { if (root != null) { bar.hideShown = false; bar.hideGlow = false } }
+
+    override fun onWindowShown() {
+        super.onWindowShown()
+        if (root != null) { refreshShot(opening = true); watchShots(true); armIdleHide(); maybeSwipeTeach() }
+    }
+
+    override fun onWindowHidden() {
+        watchShots(false); stopIdleHide()
+        super.onWindowHidden()
+    }
+
     override fun onFinishInputView(finishingInput: Boolean) {
         if (root != null) Autofill.clear(autofillRow)
         voice.cancel(); if (mode == Mode.VOICE && root != null) showMode(Mode.KEYS)
@@ -464,6 +495,7 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
         kv.rows = Layouts.build(layoutLang, page, shift > 0 && isLatin, !prefs.getBoolean(Prefs.SWIPE, true), enterKey, field.name.lowercase(), digitsStyle(), Prefs.second(prefs), Prefs.layout(prefs, layoutLang))
         kv.shiftState = if (isLatin) shift else 0
         kv.mirrorBack = !isLatin
+        kv.mirrorBrackets = !isLatin
         bar.rtlText = !isLatin
     }
 
@@ -653,7 +685,7 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
     }
 
     // ---------------------------------------------------------------- toolbar
-    override fun onTool(id: String) = runTool(id, fromPanel = false)
+    override fun onTool(id: String) { endTip(); runTool(id, fromPanel = false) }
 
     /** Tap on the "just copied" offer in the strip: it is pasted. */
     override fun onClipOffer() {

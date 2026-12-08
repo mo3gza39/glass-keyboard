@@ -148,7 +148,8 @@ class ClipStore(ctx: Context) {
     /** How many items there are (after a wipe from the settings: none). */
     fun count(): Int { checkWiped(); return items.size }
 
-    fun sorted(): List<Clip> { checkWiped(); return items.filter { it.pinned } + items.filter { !it.pinned } }
+    /** Newest first; a pinned item stays where its time puts it (the Pinned tab gathers them). */
+    fun sorted(): List<Clip> { checkWiped(); return items.sortedByDescending { it.time } }
 
     /** Your sections, in the order you made them (kept even while empty). */
     fun cats(): List<String> = (prefs.getString(CATS, "") ?: "").split('\n').filter { it.isNotBlank() }

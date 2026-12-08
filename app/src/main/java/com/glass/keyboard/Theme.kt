@@ -18,6 +18,13 @@ object Prefs {
     const val SUGG = "sugg"
     const val POPUP = "key_popup"
     const val AUTOCORRECT = "autocorrect"
+    const val INTRO_CLIP = "intro_clip"   // the clipboard explained itself (once)
+    const val INTRO_MORE = "intro_more"   // the tools panel explained itself (once)
+    const val HIDE_BUTTON = "hide_button"     // the hide button comes after a while without typing
+    const val HIDE_GLOW_N = "hide_glow_n"     // how many times it came glowing
+    const val SWIPE_TAUGHT = "swipe_taught"   // "swipe the toolbar down" was shown (once)
+    const val WELCOMED = "welcomed"     // the welcome screens were seen or skipped
+    const val TIP_LEFT = "tip_left_done"     // the first correction explained "one letter back" (once)
     const val HINTS = "key_hints"      // small symbols on the keys
     const val REAL_BLUR = "real_blur"  // Liquid: blur what is behind the keyboard (Android 12+, when the phone allows it)
     const val HEIGHT = "height_scale"  // keyboard height, 70..140 (percent)

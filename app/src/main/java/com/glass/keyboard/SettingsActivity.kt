@@ -154,6 +154,8 @@ class SettingsActivity : Activity() {
         super.onCreate(savedInstanceState)
         Prefs.migrate(prefs)
         SettingsPage.from(intent?.getStringExtra(EXTRA_PAGE))?.let { page = it }
+        // the first time the app opens: the welcome screens, once
+        if (savedInstanceState == null && page == null && WelcomeActivity.due(this)) startActivity(Intent(this, WelcomeActivity::class.java))
         // turned the screen / the system closed the page in the background: the page and where it was scrolled come back
         if (savedInstanceState != null) {
             page = SettingsPage.from(savedInstanceState.getString("page"))
@@ -333,6 +335,8 @@ class SettingsActivity : Activity() {
             infoRow(a.getString(R.string.trackpad), a.getString(R.string.long_press_space_and_move_your))
             infoRow(a.getString(R.string.backspace_swipe), a.getString(R.string.swipe_from_backspace_towards_the_letters))
             infoRow(a.getString(R.string.double_space), a.getString(R.string.two_spaces_in_a_row_type))
+            infoRow(a.getString(R.string.swipe_hide_title), a.getString(R.string.swipe_hide_sub))
+            switchRow(a.getString(R.string.hide_button_title), a.getString(R.string.hide_button_sub), Prefs.HIDE_BUTTON, true)
         }
 
         section(SettingsPage.SHORTCUTS) {
@@ -674,34 +678,35 @@ class SettingsActivity : Activity() {
             .show()
     }
 
-    /** "YOUR TYPING EXPERIENCE / Glass Keyboard. / Intelligent. Personal. Private." with the keyboard mark. */
+    /** The app's mark and name on one line, "YOUR TYPING EXPERIENCE · Intelligent. Personal. Private." under them. */
     private fun header() {
-        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(4), dp(12), dp(4), dp(10)) }
-        val texts = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        texts.addView(TextView(this).apply {
-            text = a.getString(R.string.your_typing_experience); textSize = 12f; setTextColor(muted); typeface = bold; letterSpacing = 0.12f
-        })
-        texts.addView(TextView(this).apply {
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(4), dp(14), dp(4), dp(12)) }
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        // the app's own icon (its gradient and keyboard drawing, cropped the way the launcher crops it)
+        row.addView(FrameLayout(this).apply {
+            background = getDrawable(R.drawable.ic_launcher_bg)
+            outlineProvider = object : android.view.ViewOutlineProvider() {
+                override fun getOutline(v: View, o: android.graphics.Outline) { o.setRoundRect(0, 0, v.width, v.height, dp(13).toFloat()) }
+            }
+            clipToOutline = true; elevation = dp(3).toFloat()
+            addView(ImageView(this@SettingsActivity).apply { setImageResource(R.drawable.ic_launcher_fg); scaleType = ImageView.ScaleType.FIT_XY },
+                FrameLayout.LayoutParams(dp(66), dp(66), Gravity.CENTER))
+        }, LinearLayout.LayoutParams(dp(44), dp(44)).apply { marginEnd = dp(12) })
+        row.addView(TextView(this).apply {
             val name = getString(R.string.app_name)
             text = android.text.SpannableString("$name.").apply {
                 setSpan(android.text.style.ForegroundColorSpan(link), name.length, name.length + 1, 0)
             }
-            textSize = 32f; setTextColor(fg); typeface = Fonts.w(800); textDirection = View.TEXT_DIRECTION_LTR; textAlignment = View.TEXT_ALIGNMENT_VIEW_START
-            setPadding(0, dp(2), 0, dp(2))
+            textSize = 26f; setTextColor(fg); typeface = Fonts.w(800); maxLines = 2; setLineSpacing(0f, 0.92f)
+            textDirection = View.TEXT_DIRECTION_LTR; textAlignment = View.TEXT_ALIGNMENT_VIEW_START
+        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        box.addView(row)
+        box.addView(TextView(this).apply {
+            text = a.getString(R.string.your_typing_experience); textSize = 11f; setTextColor(muted); typeface = bold; letterSpacing = 0.14f
+            setPadding(0, dp(12), 0, dp(2))
         })
-        texts.addView(TextView(this).apply { text = a.getString(R.string.intelligent_personal_private); textSize = 14f; setTextColor(muted); typeface = semi })
-        row.addView(texts, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        // the app's own icon (its gradient and keyboard drawing, cropped the way the launcher crops it), not a generic keyboard glyph
-        row.addView(FrameLayout(this).apply {
-            background = getDrawable(R.drawable.ic_launcher_bg)
-            outlineProvider = object : android.view.ViewOutlineProvider() {
-                override fun getOutline(v: View, o: android.graphics.Outline) { o.setRoundRect(0, 0, v.width, v.height, dp(22).toFloat()) }
-            }
-            clipToOutline = true
-            addView(ImageView(this@SettingsActivity).apply { setImageResource(R.drawable.ic_launcher_fg); scaleType = ImageView.ScaleType.FIT_XY },
-                FrameLayout.LayoutParams(dp(102), dp(102), Gravity.CENTER))
-        }, LinearLayout.LayoutParams(dp(68), dp(68)))
-        col.addView(row)
+        box.addView(TextView(this).apply { text = a.getString(R.string.intelligent_personal_private); textSize = 15f; setTextColor(fg); typeface = semi; alpha = 0.85f })
+        col.addView(box)
     }
 
     /**

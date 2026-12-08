@@ -50,6 +50,14 @@ class BarView(ctx: Context, private val cb: Callback) : View(ctx) {
             if (v != null && v != field) popIn()
             field = v; invalidate()
         }
+    /** After an auto-correction: the words closest to what you typed, offered beside it (empty: only the ↶ pill). */
+    var undoAlts: List<String> = emptyList(); set(v) { if (v != field) { field = v; invalidate() } }
+    /** A one-time explanation that takes the strip for a moment (then the suggestions come back). */
+    var tip: String? = null; set(v) { if (v != field) { if (v != null) popIn(); field = v; invalidate() } }
+    /** The tool the tip is about: a glowing ring pulses around it while the tip shows. */
+    var ringTool: String? = null; set(v) { if (v != field) { field = v; ringT0 = SystemClock.uptimeMillis(); invalidate() } }
+    private var ringT0 = 0L
+    private val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     /**
      * A held-down suggestion: the strip asks "Remove «word» from the suggestions?" with Remove and ✕ (like SwiftKey),
      * until it is answered or you type on.
@@ -109,6 +117,51 @@ class BarView(ctx: Context, private val cb: Callback) : View(ctx) {
     private val icons = HashMap<Int, Drawable>()
     private val r = RectF()
     private var downX = 0f; private var downY = 0f
+    private var swiped = false
+
+    /**
+     * The hide button: after a while without typing it slides into the toolbar from the right (the tools move left to make
+     * room, none gets smaller), and slides out again a moment after you touch the keyboard.
+     */
+    var hideShown = false
+        set(v) {
+            if (v == field) return
+            field = v
+            hideAnim?.cancel()
+            hideAnim = android.animation.ValueAnimator.ofFloat(hideA, if (v) 1f else 0f).apply {
+                duration = if (v) 320 else 220; interpolator = android.view.animation.DecelerateInterpolator(1.6f)
+                addUpdateListener { hideA = it.animatedValue as Float; invalidate() }
+                start()
+            }
+        }
+    /** The first few times it comes, it glows so you notice it. */
+    var hideGlow = false; set(v) { if (v != field) { field = v; ringT0 = SystemClock.uptimeMillis(); invalidate() } }
+    private var hideA = 0f
+    private var hideAnim: android.animation.ValueAnimator? = null
+    /** Once: the toolbar is outlined, its buttons dimmed, and an arrow shows it can be swiped down to hide the keyboard. */
+    var swipeTeach = false; set(v) { if (v != field) { field = v; teachT0 = SystemClock.uptimeMillis(); invalidate() } }
+    private var teachT0 = 0L
+    private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND }
+    private val iconPath = android.graphics.Path()
+    /** How wide one toolbar button is (the hide button takes a share while it slides in). */
+    private fun toolSlot() = width / (tools.size + hideA)
+
+    /** A small keyboard with an arrow under it, drawn in lines like the other icons. */
+    private fun drawHideIcon(c: Canvas, cx: Float, cy: Float, sz: Float, color: Int) {
+        stroke.color = color; stroke.strokeWidth = maxOf(2f, sz * 0.075f)
+        val w = sz * 0.86f; val h = sz * 0.5f; val top = cy - sz * 0.36f
+        r.set(cx - w / 2, top, cx + w / 2, top + h)
+        c.drawRoundRect(r, h * 0.22f, h * 0.22f, stroke)
+        // two rows of keys as short dashes, and the space bar
+        val dot = stroke.strokeWidth * 0.5f
+        p.color = color
+        for (row in 0..1) for (k in 0..3) c.drawCircle(cx - w * 0.3f + k * w * 0.2f, top + h * (0.3f + row * 0.22f), dot, p)
+        c.drawLine(cx - w * 0.2f, top + h * 0.76f, cx + w * 0.2f, top + h * 0.76f, stroke)
+        // the arrow pointing down
+        val ay = top + h + sz * 0.16f; val aw = sz * 0.2f
+        iconPath.reset(); iconPath.moveTo(cx - aw, ay); iconPath.lineTo(cx, ay + aw * 0.75f); iconPath.lineTo(cx + aw, ay)
+        c.drawPath(iconPath, stroke)
+    }
 
     // Long press on a toolbar button: its name shows in a small bubble above it for a second, and the tap is not run.
     private var labelShown = false
@@ -116,7 +169,7 @@ class BarView(ctx: Context, private val cb: Callback) : View(ctx) {
     private val slop = android.view.ViewConfiguration.get(ctx).scaledTouchSlop
     private val showLabel = Runnable {
         val u = u
-        val i = (downX / (width / tools.size.toFloat())).toInt()
+        val i = (downX / toolSlot()).toInt()
         val tool = tools.getOrNull(i) ?: return@Runnable
         labelShown = true
         performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
@@ -176,7 +229,7 @@ class BarView(ctx: Context, private val cb: Callback) : View(ctx) {
         } else c.drawRect(0f, 0f, width.toFloat(), TOOL_H * u, p)
         val n = tools.size
         val sc = (u / hu).coerceIn(0.7f, 1.4f)   // how much taller than the base the keyboard is set
-        val slot = width / n.toFloat(); val sz = minOf(58f * hu * sc, slot * 0.62f)
+        val slot = toolSlot(); val sz = minOf(58f * hu * sc, width / (n + 1f) * 0.62f)   // the same size with or without the hide button
         val now = SystemClock.uptimeMillis()
         val dt = if (toolT == 0L) 16L else (now - toolT).coerceIn(1L, 50L); toolT = now
         var toolMoving = false
@@ -194,9 +247,22 @@ class BarView(ctx: Context, private val cb: Callback) : View(ctx) {
                 c.drawRoundRect(r, 20 * hu, 20 * hu, p)
             }
             val d = icon(tools[i].icon)
-            d.setTint(mix(theme.fg, onFg, g))
+            d.setTint(if (swipeTeach) fadeAlpha(theme.hint, 0.45f) else mix(theme.fg, onFg, g))
             d.setBounds((cx - sz / 2).toInt(), (cy - sz / 2).toInt(), (cx + sz / 2).toInt(), (cy + sz / 2).toInt())
             if (rtlText && id in Tools.DIRECTIONAL) { c.save(); c.scale(-1f, 1f, cx, cy); d.draw(c); c.restore() } else d.draw(c)
+        }
+        if (hideA > 0f) {
+            val cx = slot * n + slot / 2; val cy = TOOL_H * u / 2
+            if (hideGlow) drawRing(c, cx, cy, sz * 0.66f, hu)
+            drawHideIcon(c, cx, cy, sz, fadeAlpha(theme.fg, hideA))
+        }
+        if (swipeTeach) drawSwipeTeach(c, u, hu)
+        ringTool?.let { id ->
+            val i = tools.indexOfFirst { it.id == id }
+            if (i >= 0) {
+                val cx = slot * i + slot / 2; val cy = TOOL_H * u / 2
+                drawRing(c, cx, cy, sz * 0.78f, hu)
+            }
         }
         if (toolMoving) postInvalidateOnAnimation() else if (toolGlow.values.none { it > 0f && it < 1f }) toolT = 0L
         if (!stripShown) return
@@ -206,7 +272,9 @@ class BarView(ctx: Context, private val cb: Callback) : View(ctx) {
 
         if (cursorHint) { drawCursorHint(c, top + bandH / 2, hu); return }
         removeAsk?.let { drawRemoveAsk(c, it, top, bandH, pad); return }
+        tip?.let { drawTip(c, it, top, bandH, pad); return }
         val undo = undoWord
+        if (undo != null && !incognito && undoAlts.isNotEmpty()) { drawCorrection(c, undo, top, bandH, pad); return }
         if (undo != null && !incognito) {
             tp.typeface = bold; tp.textSize = 40f * hu; tp.color = theme.fg
             val label = "↶  $undo"
@@ -251,6 +319,82 @@ class BarView(ctx: Context, private val cb: Callback) : View(ctx) {
         p.alpha = 255
         tp.typeface = bold
         drawSlots(c, 3, area0, sw, cy, hu * sc)
+    }
+
+    /** A soft halo that breathes, and a ring that grows out of it and fades, around ([cx], [cy]). */
+    private fun drawRing(c: Canvas, cx: Float, cy: Float, rad: Float, hu: Float) {
+        val t = ((SystemClock.uptimeMillis() - ringT0) % 1400L) / 1400f
+        p.color = fadeAlpha(theme.acc, 0.16f + 0.10f * kotlin.math.sin(t * 2 * Math.PI).toFloat()); c.drawCircle(cx, cy, rad, p)
+        ring.color = theme.acc; ring.strokeWidth = 3.5f * hu; c.drawCircle(cx, cy, rad, ring)
+        ring.color = fadeAlpha(theme.acc, 1f - t); ring.strokeWidth = 3f * hu * (1f - t) + 1f; c.drawCircle(cx, cy, rad * (1f + 0.35f * t), ring)
+        postInvalidateOnAnimation()
+    }
+
+    /** The toolbar outlined in the accent colour (pulsing), its buttons dimmed, and an arrow sliding down through the middle. */
+    private fun drawSwipeTeach(c: Canvas, u: Float, hu: Float) {
+        val t = ((SystemClock.uptimeMillis() - teachT0) % 1300L) / 1300f
+        val h = TOOL_H * u
+        val inset = 6f * hu
+        r.set(inset, inset, width - inset, h - inset)
+        p.color = fadeAlpha(theme.acc, 0.10f + 0.06f * kotlin.math.sin(t * 2 * Math.PI).toFloat()); c.drawRoundRect(r, r.height() / 2, r.height() / 2, p)
+        ring.color = theme.acc; ring.strokeWidth = 3f * hu; c.drawRoundRect(r, r.height() / 2, r.height() / 2, ring)
+        // in the middle, over the button there, a round badge with an arrow that moves down and fades, again and again
+        val cx = width / 2f
+        p.color = theme.bar or 0xFF000000.toInt(); c.drawCircle(cx, h / 2, h * 0.36f, p)
+        p.color = fadeAlpha(theme.acc, 0.22f); c.drawCircle(cx, h / 2, h * 0.36f, p)
+        val y = h * (0.36f + 0.2f * t); val aw = h * 0.11f
+        stroke.color = fadeAlpha(theme.acc, 1f - t * 0.8f); stroke.strokeWidth = 5f * hu
+        c.drawLine(cx, y - aw * 1.1f, cx, y + aw * 0.9f, stroke)
+        iconPath.reset(); iconPath.moveTo(cx - aw * 0.7f, y + aw * 0.2f); iconPath.lineTo(cx, y + aw * 0.95f); iconPath.lineTo(cx + aw * 0.7f, y + aw * 0.2f)
+        c.drawPath(iconPath, stroke)
+        postInvalidateOnAnimation()
+    }
+
+    /** The slot of what you typed after a correction: the first one you read (right in right-to-left, else left). */
+    private val corrRtl get() = layoutDirection == LAYOUT_DIRECTION_RTL || rtlText
+    private val undoSlot get() = if (corrRtl) 2 else 0
+    /** The slots of the two words offered beside it, the closer one next to it. */
+    private val altSlots get() = if (corrRtl) listOf(1, 0) else listOf(1, 2)
+
+    /** After a correction: "↶ what you typed" in the first slot, the two closest words in the others. */
+    private fun drawCorrection(c: Canvas, typed: String, top: Float, bandH: Float, pad: Float) {
+        val hu = hu
+        val area0 = 24f * hu; val sw = (width - area0 * 2) / 3f
+        val cy = top + bandH / 2
+        p.color = theme.hint; p.alpha = 70; p.strokeWidth = maxOf(1f, 2f * hu)
+        val dTop = top + bandH * 0.3f; val dBot = top + bandH * 0.7f
+        for (i in 1..2) { val x = area0 + sw * i; c.drawLine(x, dTop, x, dBot, p) }
+        p.alpha = 255
+        // the pill with what you typed
+        tp.clearShadowLayer(); tp.typeface = bold; tp.textSize = 40f * hu; tp.color = theme.fg
+        val x0 = area0 + sw * undoSlot
+        r.set(x0 + 10f * hu, top + pad, x0 + sw - 10f * hu, top + bandH - pad)
+        val maxW = r.width() - 40f * hu
+        var label = "↶ $typed"
+        if (tp.measureText(label) > maxW) label = "↶ " + fitEnd(typed, maxW - tp.measureText("↶ "))
+        c.saveLayerAlpha(null, (255 * pop.coerceIn(0f, 1f)).toInt())
+        val sc = 0.6f + 0.4f * pop; c.scale(sc, sc, r.centerX(), r.centerY())
+        p.color = theme.pill(); c.drawRoundRect(r, r.height() / 2, r.height() / 2, p)
+        p.style = Paint.Style.STROKE; p.strokeWidth = 2.5f * hu; p.color = theme.hint; c.drawRoundRect(r, r.height() / 2, r.height() / 2, p); p.style = Paint.Style.FILL
+        c.drawText(label, r.centerX(), r.centerY() + 14 * hu, tp)
+        c.restore()
+        undoAlts.forEachIndexed { j, w -> altSlots.getOrNull(j)?.let { drawSlot(c, w, it, area0, sw, cy, hu * sc0(), 1f, 0f) } }
+    }
+    private fun sc0() = (u / hu).coerceIn(0.7f, 1.4f)
+
+    /** A one-time explanation across the strip, with a small accent dot in front. */
+    private fun drawTip(c: Canvas, text: String, top: Float, bandH: Float, pad: Float) {
+        val hu = hu
+        tp.clearShadowLayer(); tp.typeface = bold; tp.textSize = 34f * hu
+        val maxW = width - 120f * hu
+        val label = if (tp.measureText(text) <= maxW) text else fitEnd(text, maxW)
+        val tw = tp.measureText(label)
+        c.saveLayerAlpha(null, (255 * pop.coerceIn(0f, 1f)).toInt())
+        r.set(width / 2f - tw / 2 - 40f * hu, top + pad, width / 2f + tw / 2 + 40f * hu, top + bandH - pad)
+        p.color = fadeAlpha(theme.acc, 0.16f); c.drawRoundRect(r, r.height() / 2, r.height() / 2, p)
+        tp.color = if (theme.glass && theme.dark) theme.fg else theme.acc
+        c.drawText(label, width / 2f, r.centerY() + 12 * hu, tp)
+        c.restore()
     }
 
     /** "Remove «word» from the suggestions?" with Remove (accent) and ✕ pills, mirrored for right-to-left. */
@@ -300,6 +444,7 @@ class BarView(ctx: Context, private val cb: Callback) : View(ctx) {
         var x = width - edge
         for ((rr, w) in order) { at(rr, x - w, w); x -= w + gap }
         c.saveLayerAlpha(null, (255 * pop.coerceIn(0f, 1f)).toInt())
+        c.translate(0f, (1f - pop) * bandH * 0.6f)   // it rises into the strip
         // the picture, cut to its top part (where a chat or a page starts), with rounded corners and a thin rim
         val rad = 10f * hu
         val bmp = shotThumb
@@ -434,16 +579,24 @@ class BarView(ctx: Context, private val cb: Callback) : View(ctx) {
     override fun onTouchEvent(e: MotionEvent): Boolean {
         when (e.action) {
             MotionEvent.ACTION_DOWN -> {
-                downX = e.x; downY = e.y; labelShown = false
+                downX = e.x; downY = e.y; labelShown = false; swiped = false
                 val hold = android.view.ViewConfiguration.getLongPressTimeout().toLong()
                 if (downY < TOOL_H * u) postDelayed(showLabel, hold)
-                else if (stripShown && !cursorHint && undoWord == null && clipOffer == null && removeAsk == null && !shot) postDelayed(holdSuggestion, hold)
+                else if (stripShown && !cursorHint && undoWord == null && tip == null && clipOffer == null && removeAsk == null && !shot) postDelayed(holdSuggestion, hold)
             }
-            MotionEvent.ACTION_MOVE -> if (kotlin.math.abs(e.x - downX) > slop || kotlin.math.abs(e.y - downY) > slop) { removeCallbacks(showLabel); removeCallbacks(holdSuggestion) }
+            MotionEvent.ACTION_MOVE -> {
+                if (kotlin.math.abs(e.x - downX) > slop || kotlin.math.abs(e.y - downY) > slop) { removeCallbacks(showLabel); removeCallbacks(holdSuggestion) }
+                // a swipe down that starts on the toolbar hides the keyboard
+                val dy = e.y - downY
+                if (!swiped && downY < TOOL_H * u && dy > TOOL_H * u * 0.55f && dy > kotlin.math.abs(e.x - downX) * 1.3f) {
+                    swiped = true; performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP); cb.onTool("hide")
+                }
+            }
             MotionEvent.ACTION_CANCEL -> { removeCallbacks(showLabel); removeCallbacks(holdSuggestion) }
             MotionEvent.ACTION_UP -> {
                 removeCallbacks(showLabel); removeCallbacks(holdSuggestion)
                 val u = u; val hu = hu
+                if (swiped) return true
                 if (labelShown) return true   // it was a long press (a tool's name, or a suggestion to remove): no tap
                 val ask = removeAsk
                 if (ask != null && downY >= TOOL_H * u) {
@@ -451,12 +604,23 @@ class BarView(ctx: Context, private val cb: Callback) : View(ctx) {
                     cb.onRemoveSuggestion(ask, askYes.contains(downX, downY))
                     return true
                 }
-                if (downY < TOOL_H * u) { tools.getOrNull((downX / (width / tools.size.toFloat())).toInt())?.let { cb.onTool(it.id) }; return true }
+                if (downY < TOOL_H * u) {
+                    val i = (downX / toolSlot()).toInt()
+                    if (i >= tools.size) { if (hideA > 0.5f) cb.onTool("hide") } else tools.getOrNull(i)?.let { cb.onTool(it.id) }
+                    return true
+                }
                 if (!stripShown) return true
                 if (incognito) {
                     val area0 = 24f * hu; val sw = (width - area0 * 2) / 3f
                     val i = ((downX - area0) / sw).toInt()
                     if (i == 2) cb.onTool("incognito") else suggestions.getOrNull(i)?.let { cb.onSuggestion(i, it) }
+                    return true
+                }
+                if (tip != null) return true
+                if (undoWord != null && undoAlts.isNotEmpty()) {
+                    val area0 = 24f * hu
+                    val i = ((downX - area0) / ((width - area0 * 2) / 3f)).toInt().coerceIn(0, 2)
+                    if (i == undoSlot) cb.onUndoCorrection() else undoAlts.getOrNull(altSlots.indexOf(i))?.let { cb.onSuggestion(i, it) }
                     return true
                 }
                 if (undoWord != null) { cb.onUndoCorrection(); return true }

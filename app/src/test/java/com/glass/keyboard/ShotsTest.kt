@@ -34,7 +34,10 @@ class ShotsLogicTest {
     @Test fun screenshotsAreToldApartFromPhotos() {
         assertTrue(Shots.isScreenshot("DCIM/Screenshots/", "Screenshot_20261207-101010_WhatsApp.jpg"))
         assertTrue(Shots.isScreenshot("Pictures/Screenshots/", "IMG_1.png"))
-        assertTrue(Shots.isScreenshot("/storage/emulated/0/Pictures/", "Screenshot_2026.png"))
+        assertTrue(Shots.isScreenshot("/storage/emulated/0/Pictures/Screenshots/Screenshot_2026.png", null))
+        // only the Screenshots folder: a picture named like a screenshot anywhere else is not read
+        assertFalse(Shots.isScreenshot("/storage/emulated/0/Pictures/", "Screenshot_2026.png"))
+        assertFalse(Shots.isScreenshot("Pictures/MyScreenshotsEdits/", "a.png"))
         assertFalse(Shots.isScreenshot("DCIM/Camera/", "IMG_20261207_101010.jpg"))
         assertFalse(Shots.isScreenshot("Pictures/WhatsApp/", "IMG-20261207-WA0001.jpg"))
     }

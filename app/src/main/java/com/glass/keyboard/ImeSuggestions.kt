@@ -14,8 +14,11 @@ internal fun GlassIME.computeSuggestionsNow() {
     spacePreview = null; bar.autoSlot = -1
     val d = dict(lang)
     val corr = lastCorrection
-    bar.undoWord = if (lastDeleted != null) this.getString(R.string.undo)
-        else if (corr != null && textBefore(corr.second.length + 1) == corr.second + " ") corr.first else null
+    val corrShown = lastDeleted == null && corr != null && textBefore(corr.second.length + 1) == corr.second + " "
+    bar.undoWord = if (lastDeleted != null) this.getString(R.string.undo) else if (corrShown) corr!!.first else null
+    // after a correction: what you typed (↶) in the first slot, and the two words closest to it beside it
+    bar.undoAlts = if (corrShown && corr!!.second.none { it == ' ' }) d.candidates(corr.first, null, 5)
+        .filter { !it.equals(corr.first, true) && !it.equals(corr.second, true) }.take(2) else emptyList()
     val cw = currentWord()
     if (taps.size > cw.length) while (taps.size > cw.length) taps.removeAt(taps.size - 1)
     else if (taps.size < cw.length) taps.clear()
@@ -139,6 +142,15 @@ internal fun GlassIME.handleSuggestion(index: Int, word: String) {
     lastKeyAt = SystemClock.uptimeMillis(); lastSpaceTime = 0L   // the "word " it writes has its own space: the next space is not a double space
     val verbatim = word.length > 2 && word.startsWith("\"") && word.endsWith("\"")
     val w = if (verbatim) word.substring(1, word.length - 1) else word
+    val lc = lastCorrection
+    if (lc != null && word in bar.undoAlts && textBefore(lc.second.length + 1) == lc.second + " ") {
+        // one of the words offered beside what you typed: it takes the corrected word's place
+        replaceBefore(lc.second.length + 1, "$w ")
+        recentCorrections.remove(lc.second); recentCorrections[w] = lc.first
+        if (learning()) withTextContext { dict(lang).learn(w, previousWord2(), 2) }
+        lastCorrection = null; taps.clear(); lastAutoSpace = true
+        updateShiftAuto(); updateSuggestions(); return
+    }
     if (w in tokenSugg) { acceptToken(w); return }
     shortcutSugg[word]?.let { k ->
         // the trigger or command is completed, then run as if space was pressed
@@ -172,13 +184,24 @@ internal fun GlassIME.handleSuggestion(index: Int, word: String) {
         if (learning()) dict(lang).learn(w, prev, 2, prev2)
         updateShiftAuto(); updateSuggestions(); return
     }
-    val spaceAfter = !boxOn && currentInputConnection?.getTextAfterCursor(1, 0)?.startsWith(" ") == true
+    val ic = if (boxOn) null else currentInputConnection
+    val afterText = ic?.getTextAfterCursor(32, 0)?.toString().orEmpty()
     // Always write "word ". If a space already follows, delete that one: the cursor ends up after the space with no
     // arrow-key event, which moves the wrong way in right-to-left text and threw the cursor into the middle of the text.
     // the space after the word can be turned off in the settings (a space already there is then kept as it is)
     val addSpace = prefs.getBoolean(Prefs.SPACE_AFTER_PICK, true)
-    replaceBefore(cur.length, if (addSpace) "$w " else w)
-    if (spaceAfter && addSpace) currentInputConnection?.deleteSurroundingText(0, 1)
+    val out = if (addSpace) "$w " else w
+    if (ic != null && afterText.isNotEmpty()) {
+        // in the middle of the text: the whole word is replaced (its letters after the cursor too) and the cursor is put
+        // right after it, where you were, whatever the app does with the cursor on its own
+        val tail = afterText.takeWhile { isWordChar(it) }
+        val start = liveCursor(ic) - cur.length
+        ic.beginBatchEdit()
+        ic.deleteSurroundingText(cur.length, tail.length + if (addSpace && afterText.drop(tail.length).startsWith(" ")) 1 else 0)
+        ic.commitText(out, 1)
+        if (start >= 0) ic.setSelection(start + out.length, start + out.length)
+        ic.endBatchEdit()
+    } else replaceBefore(cur.length, out)
     recentCorrections.remove(cur)
     if (learning()) { Stats.picked(w.length - cur.length); Stats.word() }
     taps.clear(); lastDeleted = null
@@ -286,6 +309,7 @@ internal fun GlassIME.autocorrectNow() {
         if (learning()) Stats.correction()
         replaceBefore(w.length, c)
         lastCorrection = w to c
+        firstCorrectionTip()
         recentCorrections[c] = w
         if (learning()) d.learn(c, prev, 1, prev2)
     } else {
@@ -359,4 +383,23 @@ internal fun GlassIME.runShortcut(): Boolean {
         }
     }
     return true
+}
+
+/**
+ * The first correction ever: the strip explains "one letter back" for a few seconds (a ring glows around it on the bar),
+ * then the suggestions come back. Shown once.
+ */
+internal fun GlassIME.firstCorrectionTip() {
+    if (prefs.getBoolean(Prefs.TIP_LEFT, false) || privateMode()) return
+    prefs.edit().putBoolean(Prefs.TIP_LEFT, true).apply()
+    val onBar = bar.tools.any { it.id == "left" }
+    bar.tip = getString(if (onBar) R.string.tip_left_bar else R.string.tip_left_more)
+    bar.ringTool = if (onBar) "left" else null
+    bar.postDelayed({ endTip() }, 6000)
+}
+
+/** The tip goes (time's up, or you typed on). */
+internal fun GlassIME.endTip() {
+    if (bar.tip == null && bar.ringTool == null) return
+    bar.tip = null; bar.ringTool = null
 }

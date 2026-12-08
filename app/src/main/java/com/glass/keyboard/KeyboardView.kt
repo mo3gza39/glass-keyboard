@@ -35,6 +35,8 @@ interface KeyListener {
 }
 
 @SuppressLint("ViewConstructor")
+private val BRACKETS = mapOf('(' to ')', ')' to '(', '[' to ']', ']' to '[', '{' to '}', '}' to '{', '<' to '>', '>' to '<', '«' to '»', '»' to '«')
+
 class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) {
     var theme: KbTheme = KbTheme.LIGHT; set(v) { field = v; keysDirty = true; invalidate() }
     // the height never depends on the rows (onMeasure), so a new layout (shift, page, language) needs no relayout of the window
@@ -309,7 +311,15 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
     /** Letters, icons and labels follow the key height: taller keys (height setting) get bigger faces, kept inside the key's width. */
     private val faceScale get() = (v / u).coerceIn(0.7f, 1.4f)
 
-    private fun drawFit(c: Canvas, k: Key, s: String, x: Float, y: Float) {
+    /**
+     * Writing right to left, a bracket shows the other way round in the text: "(" opens on the right and looks like ")".
+     * The keys show it as it will appear, like the phone's own keyboard does.
+     */
+    var mirrorBrackets = false; set(v) { if (v != field) { field = v; keysDirty = true; invalidate() } }
+    private fun face(s: String) = if (mirrorBrackets && s.length == 1) BRACKETS[s[0]]?.toString() ?: s else s
+
+    private fun drawFit(c: Canvas, k: Key, s0: String, x: Float, y: Float) {
+        val s = face(s0)
         val maxW = k.width * 0.88f
         val w = text.measureText(s)
         if (w > maxW) text.textSize *= maxW / w
@@ -393,7 +403,7 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
     private fun drawParts(c: Canvas, k: Key, u: Float) {
         text.textSize = 62f * u
         val n = k.parts.size
-        k.parts.forEachIndexed { i, s -> c.drawText(s, k.cx, k.y + k.height * (i + 0.5f) / n + text.textSize * 0.35f, text) }
+        k.parts.forEachIndexed { i, s -> c.drawText(face(s), k.cx, k.y + k.height * (i + 0.5f) / n + text.textSize * 0.35f, text) }
     }
 
     /** Which stacked symbol of a tall key a touch at height [y] lands on. */
@@ -436,7 +446,7 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
         keyPaint.color = theme.pop; c.drawPath(bubble, keyPaint)
         text.color = theme.fg; text.textSize = bh * 0.64f
         val label = if (k.big) k.label else k.out.let { if (shiftState > 0) it.uppercase() else it }
-        c.drawText(label, (bl + br) / 2, bt + bh / 2 + text.textSize * 0.34f, text)
+        c.drawText(face(label), (bl + br) / 2, bt + bh / 2 + text.textSize * 0.34f, text)
         if (p < 1f) c.restore()
         return p < 1f
     }
@@ -494,7 +504,7 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
                 text.color = if (theme.glass) theme.popSelFg else 0xFFFFFFFF.toInt()
             } else text.color = theme.fg
             // a lone Arabic diacritic is drawn on a tatweel so it is visible; the key still types only the mark
-            val shown = if (s.length == 1 && s[0] in 'ً'..'ْ') "ـ$s" else s
+            val shown = if (s.length == 1 && s[0] in 'ً'..'ْ') "ـ$s" else face(s)
             c.drawText(shown, x + t.cellW / 2, y + t.cellH / 2 + t.cellH * 0.17f, text)
         }
         if (fade < 1f) c.restore()

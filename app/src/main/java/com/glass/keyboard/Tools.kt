@@ -37,7 +37,9 @@ object Tools {
     val MORE = Tool("more", R.drawable.ic_more, R.string.more)
     /** Tools that move the cursor along the text: in right-to-left writing their arrows and effects are the other way round. */
     val DIRECTIONAL = setOf("left", "right", "home", "end")
-    val DEFAULT = listOf("settings", "clip", "translate", "incognito", "emoji", "switch")
+    val DEFAULT = listOf("settings", "clip", "translate", "left", "emoji", "switch")
+    /** The bar before "one letter back" took incognito's place: kept for phones that had the keyboard before, so their bar doesn't change. */
+    val OLD_DEFAULT = listOf("settings", "clip", "translate", "incognito", "emoji", "switch")
     const val MAX = 6
     private val byId = ALL.associateBy { it.id }
 
@@ -52,6 +54,14 @@ object Tools {
 
     fun bar(p: SharedPreferences): List<String> =
         p.getString("toolbar", null)?.split(",")?.filter { it in byId }?.take(MAX) ?: DEFAULT
+
+    /** An update over an older version that never changed its bar keeps the bar it had. */
+    fun keepOldDefault(ctx: android.content.Context, p: SharedPreferences) {
+        if (p.contains("toolbar") || p.getBoolean("toolbar_checked", false)) return
+        val info = runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0) }.getOrNull()
+        val updated = info != null && info.lastUpdateTime > info.firstInstallTime + 60_000
+        p.edit().putBoolean("toolbar_checked", true).apply { if (updated) putString("toolbar", OLD_DEFAULT.joinToString(",")) }.commit()
+    }
 
     fun setBar(p: SharedPreferences, ids: List<String>) = p.edit().putString("toolbar", ids.joinToString(",")).commit()   // written at once: an update right after must not lose it
 }

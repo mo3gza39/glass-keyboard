@@ -14,15 +14,34 @@ internal fun GlassIME.shotsShown() = Shots.enabled(prefs) && !privateMode() && S
     currentInputEditorInfo?.packageName != packageName   // not in the keyboard's own screens (the editor's text box)
 
 /** Looks for a screenshot to offer in the strip (off the main thread), then shows it. */
-internal fun GlassIME.refreshShot() {
+internal fun GlassIME.refreshShot(opening: Boolean = false) {
     if (!shotsShown()) { if (shotOffer != null) { shotOffer = null; bar.shotThumb = null; updateSuggestions() }; return }
     val px = (resources.displayMetrics.widthPixels * 0.12f).toInt().coerceAtLeast(64)
     scope.launch {
-        val found = withContext(Dispatchers.IO) { Shots.offerFor(this@refreshShot)?.let { it to Shots.thumb(this@refreshShot, it, px) } }
+        val found = withContext(Dispatchers.IO) { Shots.offerFor(this@refreshShot, opening)?.let { it to Shots.thumb(this@refreshShot, it, px) } }
         shotOffer = found?.first
         bar.shotThumb = found?.second
         updateSuggestions()
     }
+}
+
+/**
+ * While the keyboard is open, a screenshot taken now shows up at once: in the strip (it slides in where the suggestions
+ * are) and, with the clipboard open, among its recent items. Only the picture list is watched, and only with permission.
+ */
+internal fun GlassIME.watchShots(on: Boolean) {
+    shotWatch?.let { runCatching { contentResolver.unregisterContentObserver(it) } }
+    shotWatch = null
+    if (!on || !shotsShown()) return
+    val h = android.os.Handler(android.os.Looper.getMainLooper())
+    val again = Runnable {
+        val before = shotOffer?.id
+        refreshShot()
+        if (mode == Mode.CLIP && root != null) h.postDelayed({ if (mode == Mode.CLIP && shotOffer?.id != before) showMode(Mode.CLIP) }, 400)
+    }
+    shotWatch = object : android.database.ContentObserver(h) {
+        override fun onChange(selfChange: Boolean) { h.removeCallbacks(again); h.postDelayed(again, 700) }   // a screenshot is written in a few steps
+    }.also { runCatching { contentResolver.registerContentObserver(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, true, it) } }
 }
 
 /** Sends [s]: straight into the chat when the app takes pictures from the keyboard, else through the share menu. */

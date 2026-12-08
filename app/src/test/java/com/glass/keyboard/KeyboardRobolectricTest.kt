@@ -179,4 +179,68 @@ class KeyboardRobolectricTest {
         ime.handleSuggestion(1, "hello"); idle()
         assertEquals("hello", text())
     }
+
+    @Test fun afterACorrectionTheStripOffersWhatYouTypedAndTheClosestWords() {
+        dictReady("en")
+        focus()
+        type("teh ")
+        assertEquals("the ", text())
+        assertEquals("teh", ime.bar.undoWord)
+        assertTrue(ime.bar.undoAlts.size <= 2)
+        assertFalse(ime.bar.undoAlts.any { it.equals("the", true) || it.equals("teh", true) })
+        // one of the words beside it takes the corrected word's place
+        val alt = ime.bar.undoAlts.firstOrNull() ?: return
+        ime.handleSuggestion(0, alt); idle()
+        assertEquals("$alt ", text())
+    }
+
+    @Test fun theFirstCorrectionExplainsOneLetterBackOnce() {
+        dictReady("en")
+        focus()
+        assertTrue(ime.bar.tools.any { it.id == "left" })   // a new install has it on the bar
+        type("teh ")
+        assertEquals(ctx.getString(R.string.tip_left_bar), ime.bar.tip)
+        assertEquals("left", ime.bar.ringTool)
+        ime.endTip()
+        type("teh ")
+        assertEquals(null, ime.bar.tip)
+    }
+
+    @Test fun aSuggestionPickedInTheMiddleOfTheTextKeepsTheCursorThere() {
+        dictReady("en")
+        focus()
+        field.setText("hel world"); field.setSelection(3); idle()
+        ime.updateSuggestions(); idle()
+        ime.handleSuggestion(1, "hello"); idle()
+        assertEquals("hello world", text())
+        assertEquals(6, field.selectionStart)
+    }
+
+    @Test fun theHideButtonComesAfterAPauseAndGlowsOnlyTheFirstTimes() {
+        focus()
+        ime.showHideButton()
+        assertFalse(ime.bar.hideShown)   // never while the keyboard is not on screen
+        repeat(4) { n ->
+            ime.slideHideIn()
+            assertTrue(ime.bar.hideShown)
+            assertEquals(n < 3, ime.bar.hideGlow)
+            ime.stopIdleHide()
+            assertFalse(ime.bar.hideShown)
+        }
+        // switched off in the settings: it never comes
+        Prefs.of(ctx).edit().putBoolean(Prefs.HIDE_BUTTON, false).commit()
+        ime.armIdleHide()
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(20))
+        assertFalse(ime.bar.hideShown)
+    }
+
+    @Test fun recentClipsAreInTimeOrderWithPinnedOnesInTheirPlace() {
+        val store = ClipStore.shared(ctx)
+        store.clearAll()
+        val now = System.currentTimeMillis()
+        store.add("old", now - 3000); store.add("pinned", now - 2000); store.add("new", now - 1000)
+        store.togglePin(store.items.first { it.text == "pinned" })
+        assertEquals(listOf("new", "pinned", "old"), store.filtered("all").map { it.text })
+        assertEquals(listOf("pinned"), store.filtered("pinned").map { it.text })
+    }
 }
