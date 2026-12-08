@@ -47,7 +47,7 @@ object Shots {
     fun enabled(p: SharedPreferences) = p.getBoolean(Prefs.SHOTS, true)
 
     /** A picture in [folder] (its path on the phone) is a screenshot: only the Screenshots folder is read, never other pictures. */
-    fun isScreenshot(folder: String?, @Suppress("UNUSED_PARAMETER") name: String? = null): Boolean {
+    fun isScreenshot(folder: String?): Boolean {
         val f = folder.orEmpty().lowercase().replace('\\', '/')
         return f.split('/').any { it == "screenshots" || it == "screenshot" || it == "screen_shots" || it == "screen shots" }
     }
@@ -66,7 +66,7 @@ object Shots {
                 "${MediaStore.Images.Media.DATE_ADDED} DESC")?.use { cur ->
                 var seen = 0
                 while (cur.moveToNext() && out.size < limit && seen++ < 300) {
-                    if (!isScreenshot(cur.getString(3), cur.getString(2))) continue
+                    if (!isScreenshot(cur.getString(3))) continue
                     val id = cur.getLong(0)
                     out += Shot(id, ContentUris.withAppendedId(col, id), cur.getLong(1) * 1000)
                 }

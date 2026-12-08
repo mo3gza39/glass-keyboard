@@ -11,16 +11,10 @@ import java.nio.file.Files
 class CardNumberTest {
     @Test fun cardNumbersAreNeverLearned() {
         // test card numbers (they pass the Luhn check), with and without separators, in Western and Arabic digits
-        assertTrue(TokenStore.looksLikeCard("4111111111111111"))
-        assertTrue(TokenStore.looksLikeCard("4111-1111-1111-1111"))
-        assertTrue(TokenStore.looksLikeCard("٤١١١١١١١١١١١١١١١"))
-        assertTrue(TokenStore.looksLikeCard("5500005555555559"))
-        assertFalse(TokenStore.learnable("4111111111111111"))
+        for (c in listOf("4111111111111111", "4111-1111-1111-1111", "٤١١١١١١١١١١١١١١١", "5500005555555559")) assertFalse(c, TokenStore.learnable(c))
     }
 
     @Test fun otherNumbersStillAre() {
-        assertFalse(TokenStore.looksLikeCard("4111111111111112"))   // fails Luhn
-        assertFalse(TokenStore.looksLikeCard("01012345678"))        // a phone number: 11 digits
         assertFalse(TokenStore.learnable("01012345678"))           // local numbers are not kept
         assertTrue(TokenStore.learnable("+201012345678"))          // international ones are
         assertTrue(TokenStore.learnable("ali@example.com"))

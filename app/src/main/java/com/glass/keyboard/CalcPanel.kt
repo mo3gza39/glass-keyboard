@@ -74,7 +74,7 @@ class CalcPanel(ctx: Context, private val t: KbTheme, start: String, private val
     private fun button(label: String, fn: Boolean = false, accent: Boolean = false, click: () -> Unit) = TextView(context).apply {
         text = label; gravity = Gravity.CENTER; textSize = if (label.length > 2) 15f else 21f
         typeface = Fonts.w(if (fn || accent) 500 else 400)
-        setTextColor(if (accent) (if (t.glass) t.popSelFg else t.bar) else if (fn && label.length == 1 && label[0] in Calc.OPS) t.acc else t.fg)
+        setTextColor(if (accent) t.onAcc else if (fn && label.length == 1 && label[0] in Calc.OPS) t.acc else t.fg)
         background = if (accent) roundBg(t.acc, dp(9f)) else roundBg(if (fn) t.fn else t.key, dp(9f), t.line, if (t.glass) 2 else 0)
         setOnClickListener { onKey(); click() }
         setOnTouchListener { v, e ->

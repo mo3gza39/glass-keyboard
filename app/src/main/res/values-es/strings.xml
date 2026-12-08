@@ -89,7 +89,7 @@
     <string name="all_settings">Todos los ajustes →</string>
     <string name="default_label">Predeterminado</string>
     <string name="tools">Herramientas</string>
-    <string name="done">Listo ✓</string>
+    <string name="done">Listo</string>
     <string name="all_tools_are_on_the_bar">Todas las herramientas están en la barra</string>
     <string name="on_the_bar">En la barra (%1$d/%2$d)</string>
     <string name="empty_pick_from_below">Vacía, elige de abajo</string>
@@ -437,4 +437,5 @@
     <string name="welcome_step_done">Hecho</string>
     <string name="welcome_step_go">Abrir</string>
     <string name="more_in_panel">Dentro de ⋯</string>
+    <string name="more_pick_hint">Toca una herramienta para añadirla o quitarla · mantén y arrastra para moverla</string>
 </resources>

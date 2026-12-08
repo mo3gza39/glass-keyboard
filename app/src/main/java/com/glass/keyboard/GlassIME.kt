@@ -313,7 +313,7 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
         } else when (m) {
             Mode.EMOJI -> content.addView(EmojiPanel(this, theme, Glass.emojiTypeface(this), EmojiHistory.recent(prefs),
                 { e -> commit(e); EmojiHistory.used(prefs, e, learning()); if (learning()) Stats.emoji() }, { showMode(Mode.KEYS) }, { deleteBack() }, mirrorBack = !isLatin), lp)
-            Mode.CLIP -> content.addView(ClipPanel(this, theme, clips, { t -> commit(t); showMode(Mode.KEYS) }, { openSettings(SettingsPage.CLIPBOARD) },
+            Mode.CLIP -> content.addView(ClipPanel(this, theme, clips, { t -> commit(t); showMode(Mode.KEYS) },
                 { showMode(Mode.KEYS); cs.open(); shift = 0; updateShiftAuto(); rebuildLayout(); updateSuggestions() },
                 ShotRow.Hooks(Shots.enabled(prefs) && !privateMode(), Shots.allowed(this), { if (shotsShown()) Shots.recent(this, Shots.PANEL_MAX, Shots.PANEL_AGE) else emptyList() },
                     { sendShot(it) }, { editShot(it) }, { askShotsPermission() })), lp)
@@ -667,7 +667,7 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
         AppModes.usedLang(prefs, appPkg, lang)
         dict(lang); page = 0; shift = 0
         syncSubtype()
-        kv.animateChange(dir) { rebuildLayout() }
+        kv.animateChange { rebuildLayout() }
         updateShiftAuto(); updateSuggestions()
         tr.languageChanged()
     }

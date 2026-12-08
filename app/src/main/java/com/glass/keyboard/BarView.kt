@@ -44,7 +44,6 @@ class BarView(ctx: Context, private val cb: Callback) : View(ctx) {
     // Tool highlight: the accent pill fades in and out when a tool turns on or off.
     private val toolGlow = HashMap<String, Float>()
     private var toolT = 0L
-    var centerIndex = 1
     var undoWord: String? = null
         set(v) {
             if (v != null && v != field) popIn()
@@ -233,7 +232,7 @@ class BarView(ctx: Context, private val cb: Callback) : View(ctx) {
         val now = SystemClock.uptimeMillis()
         val dt = if (toolT == 0L) 16L else (now - toolT).coerceIn(1L, 50L); toolT = now
         var toolMoving = false
-        val onFg = if (theme.glass || theme.liquid) theme.popSelFg else theme.bar
+        val onFg = theme.onAcc
         for (i in 0 until n) {
             val cx = slot * i + slot / 2; val cy = TOOL_H * u / 2
             val id = tools[i].id
@@ -412,7 +411,7 @@ class BarView(ctx: Context, private val cb: Callback) : View(ctx) {
         else { askNo.set(edge, top + pad, edge + noW, top + pad + h); askYes.set(askNo.right + gap, askNo.top, askNo.right + gap + yesW, askNo.bottom) }
         c.saveLayerAlpha(null, (255 * pop.coerceIn(0f, 1f)).toInt())
         p.color = theme.acc; c.drawRoundRect(askYes, h / 2, h / 2, p)
-        tp.color = if (theme.glass) theme.popSelFg else theme.bar
+        tp.color = theme.onAcc
         c.drawText(yesLabel, askYes.centerX(), askYes.centerY() + 12 * hu, tp)
         p.color = theme.pill(); c.drawRoundRect(askNo, h / 2, h / 2, p)
         tp.color = theme.fg; tp.textSize = 40f * hu
@@ -460,7 +459,7 @@ class BarView(ctx: Context, private val cb: Callback) : View(ctx) {
         p.style = Paint.Style.STROKE; p.strokeWidth = 2f * hu; p.color = theme.hint; c.drawRoundRect(shotPic, rad, rad, p); p.style = Paint.Style.FILL
         // the buttons
         p.color = theme.acc; c.drawRoundRect(shotSend, h / 2, h / 2, p)
-        tp.color = if (theme.glass) theme.popSelFg else theme.bar
+        tp.color = theme.onAcc
         c.drawText(sendL, shotSend.centerX(), shotSend.centerY() + 12 * hu, tp)
         p.color = theme.pill(); c.drawRoundRect(shotEdit, h / 2, h / 2, p)
         tp.color = theme.fg; c.drawText(editL, shotEdit.centerX(), shotEdit.centerY() + 12 * hu, tp)
@@ -547,7 +546,8 @@ class BarView(ctx: Context, private val cb: Callback) : View(ctx) {
         if (sp < 1f) postInvalidateOnAnimation()
     }
 
-    private fun KbTheme.pill() = if (glass) 0x29FFFFFF else if (dark) 0xFF2A2A2E.toInt() else 0xFFD0D0D0.toInt()
+    /** Soft pills on the strip (undo, the screenshot buttons…) in the theme's own function-key colour. */
+    private fun KbTheme.pill() = if (glass) 0x29FFFFFF else fn
 
     /** Incognito: two suggestion slots, and the last slot always reminds you it's on (tap to turn it off). */
     private fun drawIncognitoStrip(c: Canvas, top: Float, bandH: Float, u: Float) {

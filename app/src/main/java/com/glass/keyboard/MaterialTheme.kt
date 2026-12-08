@@ -28,8 +28,8 @@ object MaterialTheme {
         fun n2(tone: Int) = col(r.getField("system_neutral2_$tone").getInt(null))
         fun a1(tone: Int) = col(r.getField("system_accent1_$tone").getInt(null))
         fun a2(tone: Int) = col(r.getField("system_accent2_$tone").getInt(null))
-        if (dark) KbTheme("material", n1(900), n1(900), n2(800), a2(800), n1(50), n2(400), 0x1AFFFFFF, a1(200), n2(700), a1(800), false, true)
-        else KbTheme("material", n2(50), n2(50), n1(10), a2(100), n1(900), n2(500), 0x1F000000, a1(600), n1(10), a1(0), false, false)
+        if (dark) KbTheme("material", n1(900), n1(900), n2(800), a2(800), n1(50), n2(400), 0x1AFFFFFF, a1(200), n2(700), false, true)
+        else KbTheme("material", n2(50), n2(50), n1(10), a2(100), n1(900), n2(500), 0x1F000000, a1(600), n1(10), false, false)
     }.getOrNull()
 
     /** The wallpaper's main colour (Android 8.1+), or the keyboard's indigo. */
@@ -54,9 +54,9 @@ object MaterialTheme {
         fun tone(sat: Float, v: Float) = Color.HSVToColor(floatArrayOf(h, (s * sat).coerceIn(0f, 1f), v))
         val accent = Color.HSVToColor(floatArrayOf(h, s.coerceIn(0.45f, 0.85f), if (dark) 0.92f else 0.62f))
         return if (dark) KbTheme("material", tone(0.25f, 0.11f), tone(0.25f, 0.11f), tone(0.25f, 0.24f), tone(0.45f, 0.30f),
-            0xFFF1F1F3.toInt(), 0xFF9A9AA2.toInt(), 0x1AFFFFFF, accent, tone(0.25f, 0.30f), 0xFF141416.toInt(), false, true)
+            0xFFF1F1F3.toInt(), 0xFF9A9AA2.toInt(), 0x1AFFFFFF, accent, tone(0.25f, 0.30f), false, true)
         else KbTheme("material", tone(0.12f, 0.94f), tone(0.12f, 0.94f), tone(0.04f, 1f), tone(0.30f, 0.88f),
-            0xFF1B1B1F.toInt(), 0xFF77767E.toInt(), 0x1F000000, accent, tone(0.04f, 1f), 0xFFFFFFFF.toInt(), false, false)
+            0xFF1B1B1F.toInt(), 0xFF77767E.toInt(), 0x1F000000, accent, tone(0.04f, 1f), false, false)
     }
 
     /** How far apart two colours are to the eye (contrast ratio, 1–21): letters must stay readable on every key. */

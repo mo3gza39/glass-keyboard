@@ -183,21 +183,5 @@ class TokenStore(private val dir: File) {
             val digits = when { s.startsWith("+") -> s.drop(1); s.startsWith("00") -> s.drop(2); else -> return false }
             return digits.length in 8..15 && digits.all { it in '0'..'9' } && digits[0] != '0'
         }
-
-        /**
-         * 13 to 19 digits (with or without - or . between groups) that pass the Luhn check a card number has: such a number
-         * is never stored, whatever field it was typed in.
-         */
-        fun looksLikeCard(t: String): Boolean {
-            val digits = normalizeDigits(t).filter { it != '-' && it != '.' }
-            if (digits.length !in 13..19 || !digits.all { it in '0'..'9' }) return false
-            var sum = 0
-            for ((i, c) in digits.reversed().withIndex()) {
-                var d = c - '0'
-                if (i % 2 == 1) { d *= 2; if (d > 9) d -= 9 }
-                sum += d
-            }
-            return sum % 10 == 0
-        }
     }
 }

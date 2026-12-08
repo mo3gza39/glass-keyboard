@@ -89,7 +89,7 @@
     <string name="all_settings">كل الإعدادات ←</string>
     <string name="default_label">الافتراضي</string>
     <string name="tools">الأدوات</string>
-    <string name="done">تم ✓</string>
+    <string name="done">تم</string>
     <string name="all_tools_are_on_the_bar">كل الأدوات في الشريط</string>
     <string name="on_the_bar">في الشريط (%1$d/%2$d)</string>
     <string name="empty_pick_from_below">فاضي، اختار من اللي تحت</string>
@@ -437,4 +437,5 @@
     <string name="welcome_step_done">تم</string>
     <string name="welcome_step_go">افتح</string>
     <string name="more_in_panel">جوه ⋯ المزيد</string>
+    <string name="more_pick_hint">دوس على أداة تضيفها أو تشيلها · دوس مطوّل واسحب عشان تغيّر مكانها</string>
 </resources>

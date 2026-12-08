@@ -102,6 +102,31 @@ class KeyboardRobolectricTest {
         assertFalse(learnedTokens().any { it.startsWith("12345678") })
     }
 
+    /** In Customize, a long press on a tool inside More and a drag onto its neighbour swaps them, and the order is saved. */
+    @Test fun customizeLetsTheToolsInsideMoreBeDragged() {
+        var saved: List<String>? = null
+        val act = Robolectric.buildActivity(android.app.Activity::class.java).setup().get()
+        val p = MorePanel(act, KbTheme.DARK, Tools.DEFAULT, {}, {}, moreIds = emptyList(), onMoreChange = { saved = it })
+        act.setContentView(p)   // attached to a window, so the long-press timer runs
+        fun layout() { idle(); p.measure(android.view.View.MeasureSpec.makeMeasureSpec(1080, android.view.View.MeasureSpec.EXACTLY),
+            android.view.View.MeasureSpec.makeMeasureSpec(1400, android.view.View.MeasureSpec.EXACTLY)); p.layout(0, 0, 1080, 1400) }
+        layout()
+        val head = p.getChildAt(0) as android.view.ViewGroup
+        head.getChildAt(1).performClick(); idle(); layout()      // ✎ Customize
+        val grid = ((p.getChildAt(1) as android.view.ViewGroup).getChildAt(0)) as android.view.ViewGroup
+        val inner = (0 until grid.childCount).map { grid.getChildAt(it) }.last { it.javaClass.simpleName == "TileGrid" } as android.view.ViewGroup
+        val a = inner.getChildAt(0); val b = inner.getChildAt(1)
+        val before = Tools.ALL.filter { it.id !in Tools.DEFAULT && Tools.usable(act, it.id) }.map { it.id }
+        fun ev(v: android.view.View, act: Int, x: Float, y: Float) = v.dispatchTouchEvent(android.view.MotionEvent.obtain(0, 0, act, x, y, 0))
+        ev(a, android.view.MotionEvent.ACTION_DOWN, 10f, 10f)
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(500))
+        val dx = (b.left - a.left).toFloat()
+        ev(a, android.view.MotionEvent.ACTION_MOVE, 10f + dx / 2, 10f)
+        ev(a, android.view.MotionEvent.ACTION_MOVE, 10f + dx, 10f)
+        ev(a, android.view.MotionEvent.ACTION_UP, 10f + dx, 10f); idle()
+        assertEquals(listOf(before[1], before[0]) + before.drop(2), saved)
+    }
+
     @Test fun moreOrderIsKeptAndUnknownToolsDropped() {
         val p = Prefs.of(ctx)
         assertTrue(Tools.more(p).isEmpty())

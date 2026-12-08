@@ -160,7 +160,7 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
 
     private fun endGhost() { ghost = null }
 
-    fun animateChange(@Suppress("UNUSED_PARAMETER") dir: Int, change: () -> Unit) = transition(change)
+    fun animateChange(change: () -> Unit) = transition(change)
 
     // Key press glow: a key lights up fast and fades out slowly, instead of snapping between two colours.
     private val glow = HashMap<Key, Float>()
@@ -501,7 +501,7 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
             if (i == t.sel) {
                 keyPaint.color = theme.acc
                 c.drawRoundRect(RectF(x + 2 * u, y + 2 * u, x + t.cellW - 2 * u, y + t.cellH - 2 * u), 16 * u, 16 * u, keyPaint)
-                text.color = if (theme.glass) theme.popSelFg else 0xFFFFFFFF.toInt()
+                text.color = theme.onAcc
             } else text.color = theme.fg
             // a lone Arabic diacritic is drawn on a tatweel so it is visible; the key still types only the mark
             val shown = if (s.length == 1 && s[0] in 'ً'..'ْ') "ـ$s" else face(s)

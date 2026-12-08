@@ -50,7 +50,7 @@ fun glassBg(t: KbTheme, radius: Float, rim: Int): GradientDrawable {
 
 fun Context.pill(text: String, t: KbTheme, on: Boolean = false, click: () -> Unit): TextView = TextView(this).apply {
     this.text = text; textSize = 14f; gravity = Gravity.CENTER
-    setTextColor(if (on) (if (t.glass) t.popSelFg else t.bar) else t.fg)
+    setTextColor(if (on) t.onAcc else t.fg)
     background = roundBg(if (on) t.acc else t.key, dp(9f), t.line, if (t.glass) 2 else 0)
     setPadding(dp(12f).toInt(), dp(7f).toInt(), dp(12f).toInt(), dp(7f).toInt())
     setOnClickListener { click() }
@@ -170,7 +170,7 @@ class EmojiPanel(ctx: Context, t: KbTheme, face: Typeface?, recent: List<String>
 
 /** Clipboard history list: Recent (everything, newest first), Pinned, Screenshots, then the kinds that have something in them. */
 @SuppressLint("ViewConstructor")
-class ClipPanel(ctx: Context, t: KbTheme, store: ClipStore, onPick: (String) -> Unit, @Suppress("UNUSED_PARAMETER") onSections: () -> Unit,
+class ClipPanel(ctx: Context, t: KbTheme, store: ClipStore, onPick: (String) -> Unit,
                 onSearch: () -> Unit, shots: ShotRow.Hooks? = null) : ScrollView(ctx) {
     private val list = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; layoutDirection = L.dir(context) }
     init {
@@ -417,11 +417,15 @@ class MorePanel(ctx: Context, private val t: KbTheme, barIds: List<String>, priv
         render()
     }
 
-    private fun headButton(text: String, on: Boolean, click: () -> Unit) = TextView(context).apply {
-        this.text = text; textSize = 13f; typeface = Fonts.w(600); gravity = Gravity.CENTER; maxLines = 1
-        setTextColor(if (on) (if (t.glass) t.popSelFg else t.bar) else t.fg)
+    /** A slim pill: an optional drawn icon and its label, centred together. */
+    private fun headButton(text: String, on: Boolean, icon: Int = 0, click: () -> Unit) = LinearLayout(context).apply {
+        orientation = HORIZONTAL; gravity = Gravity.CENTER; layoutDirection = L.dir(context)
+        val fgc = if (on) t.onAcc else t.fg
         background = roundBg(if (on) t.acc else t.key, context.dp(10f), t.line, if (t.glass && !on) 2 else 0)
         val v = context.dp(7f).toInt(); setPadding(pad, v, pad, v)
+        if (icon != 0) addView(android.widget.ImageView(context).apply { setImageDrawable(context.getDrawable(icon)!!.mutate().apply { setTint(fgc) }) },
+            LayoutParams(context.dp(16f).toInt(), context.dp(16f).toInt()).apply { marginEnd = context.dp(6f).toInt() })
+        addView(TextView(context).apply { this.text = text; textSize = 13f; typeface = Fonts.w(600); maxLines = 1; setTextColor(fgc) })
         setOnClickListener { click() }
     }
 
@@ -430,14 +434,14 @@ class MorePanel(ctx: Context, private val t: KbTheme, barIds: List<String>, priv
         val lp = { LayoutParams(0, WRAP, 1f).apply { val m = pad / 4; setMargins(m, 0, m, 0) } }
         when (step) {
             Step.USE -> {
-                head.addView(headButton("⇅  " + context.getString(R.string.more_reorder), false) { step = Step.ORDER; render() }, lp())
-                head.addView(headButton("✎  " + context.getString(R.string.more_customize), false) { step = Step.PICK; render() }, lp())
+                head.addView(headButton(context.getString(R.string.more_reorder), false, R.drawable.ic_reorder) { step = Step.ORDER; render() }, lp())
+                head.addView(headButton(context.getString(R.string.more_customize), false, R.drawable.ic_edit) { step = Step.PICK; render() }, lp())
             }
             Step.PICK -> {
                 head.addView(headButton(context.getString(R.string.default_label), false) { bar.clear(); bar += Tools.DEFAULT; onBarChange(bar.toList()); render() }, lp())
-                head.addView(headButton(context.getString(R.string.done), true) { step = Step.USE; render() }, lp())
+                head.addView(headButton(context.getString(R.string.done), true, R.drawable.ic_done) { step = Step.USE; render() }, lp())
             }
-            Step.ORDER -> head.addView(headButton(context.getString(R.string.done), true) { step = Step.USE; render() }, lp())
+            Step.ORDER -> head.addView(headButton(context.getString(R.string.done), true, R.drawable.ic_done) { step = Step.USE; render() }, lp())
         }
         grid.removeAllViews(); grid.setPadding(pad / 2, 0, pad / 2, pad)
         val chosen = bar.mapNotNull { Tools.get(it) }
@@ -445,26 +449,32 @@ class MorePanel(ctx: Context, private val t: KbTheme, barIds: List<String>, priv
         when (step) {
             // what is already on the bar is one tap away there, so it is not repeated here
             Step.USE -> if (rest.isEmpty()) label(context.getString(R.string.all_tools_are_on_the_bar)) else addTiles(rest)
-            // the bar's tools on top (tap to take one off), the others below (tap to put it on)
+            // the bar's tools on top (tap to take one off), the others below (tap to put it on);
+            // a long press on any of them, then a drag, moves it within its own group
             Step.PICK -> {
+                label(context.getString(R.string.more_pick_hint))
                 label(context.getString(R.string.on_the_bar, chosen.size, Tools.MAX))
                 if (chosen.isEmpty()) label(context.getString(R.string.empty_pick_from_below))
-                addTiles(chosen)
-                if (rest.isNotEmpty()) { label(context.getString(R.string.other_tools)); addTiles(rest) }
+                addTiles(chosen, order = bar) { onBarChange(bar.toList()) }
+                if (rest.isNotEmpty()) { label(context.getString(R.string.other_tools)); addTiles(rest, order = syncMore(rest)) { onMoreChange(more.toList()) } }
             }
-            // only the bar's tools, in their order: drag one to move it (no long press needed here)
-            // the bar's tools and the panel's tools, each dragged within its own group
+            // the bar's tools and the panel's tools, each dragged within its own group (no long press needed here)
             Step.ORDER -> {
                 label(context.getString(R.string.more_drag))
                 label(context.getString(R.string.on_the_bar, chosen.size, Tools.MAX))
                 addTiles(chosen, order = bar) { onBarChange(bar.toList()) }
                 if (rest.isNotEmpty()) {
                     label(context.getString(R.string.more_in_panel))
-                    if (more.toSet() != rest.map { it.id }.toSet()) { more.clear(); more += rest.map { it.id } }
-                    addTiles(rest, order = more) { onMoreChange(more.toList()) }
+                    addTiles(rest, order = syncMore(rest)) { onMoreChange(more.toList()) }
                 }
             }
         }
+    }
+
+    /** [more] holds exactly the panel's tools in their shown order, so a drag moves the right one. */
+    private fun syncMore(rest: List<Tool>): MutableList<String> {
+        if (more != rest.map { it.id }) { more.clear(); more += rest.map { it.id } }
+        return more
     }
 
     private fun label(s: String) = grid.addView(TextView(context).apply {
@@ -481,7 +491,7 @@ class MorePanel(ctx: Context, private val t: KbTheme, barIds: List<String>, priv
         if (order != null) views.indices.forEach { enableReorder(views, list, it, order, save) }
     }
 
-    /** Long-press a tile on the bar, then drag: the others slide out of the way; letting go saves the new order. */
+    /** Long-press a tile (at once in the order step), then drag: the others slide out of the way; letting go saves the new order. */
     @SuppressLint("ClickableViewAccessibility")
     private fun enableReorder(views: List<View>, list: List<Tool>, i: Int, order: MutableList<String>, save: () -> Unit) {
         val v = views[i]
@@ -530,7 +540,7 @@ class MorePanel(ctx: Context, private val t: KbTheme, barIds: List<String>, priv
         val pos = bar.indexOf(tool.id)
         val selected = editing && pos >= 0
         val badge = step == Step.PICK || (step == Step.ORDER && pos >= 0)
-        val fgc = if (selected) (if (t.glass) t.popSelFg else t.bar) else t.fg
+        val fgc = if (selected) t.onAcc else t.fg
         val box = FrameLayout(context).apply {
             background = roundBg(if (selected) t.acc else t.key, context.dp(12f), t.line, if (t.glass) 2 else 0)
         }
@@ -606,7 +616,7 @@ class TranslateBar(ctx: Context, val t: KbTheme, onTarget: () -> Unit, onSend: (
         boxes.addView(src, LayoutParams(0, WRAP, 1f).apply { marginEnd = pad / 2 })
         boxes.addView(dst, LayoutParams(0, WRAP, 1f).apply { marginEnd = pad / 2 })
         boxes.addView(TextView(ctx).apply {
-            text = "✓"; textSize = 18f; gravity = Gravity.CENTER; setTextColor(if (t.glass) t.popSelFg else t.bar)
+            text = "✓"; textSize = 18f; gravity = Gravity.CENTER; setTextColor(t.onAcc)
             background = roundBg(t.acc, ctx.dp(8f)); setOnClickListener { onSend() }
         }, LayoutParams(ctx.dp(46f).toInt(), MATCH))
         addView(boxes)
