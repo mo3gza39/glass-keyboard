@@ -874,7 +874,9 @@ class SettingsActivity : Activity() {
         fun segmentRow(title: String, opts: List<Pair<String, String>>, current: String?, pick: (String) -> Unit) {
             val box = LinearLayout(this@SettingsActivity).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(12), dp(16), dp(14)) }
             box.addView(TextView(this@SettingsActivity).apply { text = title; textSize = 16f; setTextColor(fg) })
-            val seg = LinearLayout(this@SettingsActivity).apply { orientation = LinearLayout.HORIZONTAL; background = round(chip, dp(10).toFloat()); setPadding(dp(3), dp(3), dp(3), dp(3)) }
+            // all the options on one line when every name fits whole; with a big font or a narrow phone they go on two
+            // (or three) lines instead, so a name is never broken in the middle ("Mater / ial")
+            val seg = SegmentGrid(this@SettingsActivity).apply { background = round(chip, dp(10).toFloat()); setPadding(dp(3), dp(3), dp(3), dp(3)) }
             // a tap moves the highlight here, in place: the page is not built again for it
             val cells = ArrayList<TextView>()
             fun mark(sel: String?) = cells.forEachIndexed { i, tv ->
@@ -885,10 +887,10 @@ class SettingsActivity : Activity() {
             }
             opts.forEach { (id, label) ->
                 seg.addView(TextView(this@SettingsActivity).apply {
-                    text = label; textSize = 14f; gravity = Gravity.CENTER
+                    text = label; textSize = 14f; gravity = Gravity.CENTER; maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
                     setPadding(dp(4), dp(8), dp(4), dp(8))
                     setOnClickListener { mark(id); pick(id) }
-                }.also { cells += it }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                }.also { cells += it })
             }
             mark(current)
             box.addView(seg, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(10) })
@@ -1057,6 +1059,43 @@ class SettingsActivity : Activity() {
                     build()
                 }
             }
+        }
+    }
+}
+
+/** Equal cells in as few rows as keep every label whole: all in one row, else halved (6 → 3 + 3 → 2 + 2 + 2). */
+class SegmentGrid(ctx: android.content.Context) : ViewGroup(ctx) {
+    private var perRow = 1
+    override fun onMeasure(wSpec: Int, hSpec: Int) {
+        val w = MeasureSpec.getSize(wSpec); val inner = w - paddingLeft - paddingRight
+        val n = childCount
+        val need = (0 until n).maxOfOrNull { getChildAt(it).measure(MeasureSpec.UNSPECIFIED, MeasureSpec.UNSPECIFIED); getChildAt(it).measuredWidth } ?: 0
+        perRow = maxOf(n, 1)
+        while (perRow > 1 && need > inner / perRow) perRow = (perRow + 1) / 2
+        var h = paddingTop + paddingBottom
+        for (r in 0 until n step perRow) {
+            val inRow = minOf(perRow, n - r); var rowH = 0
+            for (i in r until r + inRow) {
+                getChildAt(i).measure(MeasureSpec.makeMeasureSpec(inner / inRow, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+                rowH = maxOf(rowH, getChildAt(i).measuredHeight)
+            }
+            h += rowH
+        }
+        setMeasuredDimension(w, resolveSize(h, hSpec))
+    }
+
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        val rtl = layoutDirection == LAYOUT_DIRECTION_RTL
+        val inner = r - l - paddingLeft - paddingRight
+        var y = paddingTop
+        for (s in 0 until childCount step perRow) {
+            val inRow = minOf(perRow, childCount - s); val cw = inner / inRow; var rowH = 0
+            for (k in 0 until inRow) {
+                val c = getChildAt(s + k)
+                val x = if (rtl) paddingLeft + inner - (k + 1) * cw else paddingLeft + k * cw
+                c.layout(x, y, x + cw, y + c.measuredHeight); rowH = maxOf(rowH, c.measuredHeight)
+            }
+            y += rowH
         }
     }
 }
