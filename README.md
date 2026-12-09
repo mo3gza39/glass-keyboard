@@ -1,17 +1,17 @@
 <div align="center">
 
-<img src="docs/hero.png" alt="Glass Keyboard بالعربي، الوضع الليلي والعادي" width="800">
-
-</div>
-
-<div align="center">
-
 [![release](https://img.shields.io/github/v/release/mo3gza39/glass-keyboard?label=release&style=for-the-badge&color=blue)](https://github.com/mo3gza39/glass-keyboard/releases/latest)
 ![platform](https://img.shields.io/badge/platform-Android-3DDC84?style=for-the-badge)
 ![ABI](https://img.shields.io/badge/ABI-universal-grey?style=for-the-badge)
 ![tests](https://img.shields.io/badge/tests-151%20passing-brightgreen?style=for-the-badge)
 ![tracking](https://img.shields.io/badge/tracking-none-brightgreen?style=for-the-badge)
 [![license](https://img.shields.io/github/license/mo3gza39/glass-keyboard?label=license&style=for-the-badge)](LICENSE)
+
+</div>
+
+<div align="center">
+
+<img src="docs/hero.png" alt="Glass Keyboard بالعربي، الوضع الليلي والعادي" width="800">
 
 </div>
 
