@@ -4,6 +4,17 @@
 
 </div>
 
+<div align="center">
+
+[![release](https://img.shields.io/github/v/release/mo3gza39/glass-keyboard?label=release&style=for-the-badge&color=blue)](https://github.com/mo3gza39/glass-keyboard/releases/latest)
+![platform](https://img.shields.io/badge/platform-Android-3DDC84?style=for-the-badge)
+![ABI](https://img.shields.io/badge/ABI-universal-grey?style=for-the-badge)
+![tests](https://img.shields.io/badge/tests-151%20passing-brightgreen?style=for-the-badge)
+![tracking](https://img.shields.io/badge/tracking-none-brightgreen?style=for-the-badge)
+[![license](https://img.shields.io/github/license/mo3gza39/glass-keyboard?label=license&style=for-the-badge)](LICENSE)
+
+</div>
+
 | فاتح · English | زجاجي · بالليل | Liquid · بالليل |
 |---|---|---|
 | <img src="docs/kb-light-en.png" alt="الثيم الفاتح بالإنجليزي" width="260"> | <img src="docs/kb-glass-dark-en.png" alt="الثيم الزجاجي بالليل" width="260"> | <img src="docs/kb-liquid-dark-ar.png" alt="ثيم Liquid بالليل بالعربي" width="260"> |
