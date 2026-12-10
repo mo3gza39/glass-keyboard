@@ -1,6 +1,5 @@
 Naskh Roboto: a merged build of Noto Naskh Arabic (c) Google and Roboto (c) Google.
 Files: naskh-roboto-regular.ttf, naskh-roboto-bold.ttf, naskh-roboto-extrabold.ttf
-Only the Arabic letters are kept: the Latin letters and digits of the merged build were broken, so they come from the phone's own font (Roboto).
 
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.

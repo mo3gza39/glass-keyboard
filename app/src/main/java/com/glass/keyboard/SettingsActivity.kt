@@ -78,6 +78,8 @@ class SettingsActivity : Activity() {
         /** Words in each language's dictionary (read once, in the background). */
         private val dictSize = java.util.concurrent.ConcurrentHashMap<String, Int>()
         const val EXTRA_PAGE = "page"
+        /** Written in the picked letter font under the weight slider: Arabic, Latin and both kinds of digits. */
+        const val KEY_FONT_SAMPLE = "أبجد هوز  Abc  ١٢٣ 123"
         /** Opened from the "new Build" notification: the About page with the update sheet on top. */
         const val EXTRA_UPDATE = "update"
         /** The update sheet is on screen (its download then opens Downloads itself, no notification needed). */
@@ -273,9 +275,7 @@ class SettingsActivity : Activity() {
                 startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("image/*"), PICK_BG)
             }
             if (hasBg) actionRow(this@SettingsActivity.getString(R.string.back_to_the_default_background), null, null) { Glass.bgFile(this@SettingsActivity).delete(); build() }
-            segmentRow(a.getString(R.string.key_font), listOf("system" to a.getString(R.string.key_font_system), "naskh" to "Naskh Roboto", "heavy" to "Heavy"),
-                prefs.getString(Prefs.KEY_FONT, "system")) { prefs.edit().putString(Prefs.KEY_FONT, it).apply() }
-            note(a.getString(R.string.key_font_note))
+            keyFontRows()
             rangeRow(this@SettingsActivity.getString(R.string.keyboard_size), Prefs.HEIGHT, 100, 70, 140, "%", resetTo = 105)
             switchRow(this@SettingsActivity.getString(R.string.small_symbols_on_the_letters), this@SettingsActivity.getString(R.string.like_1_above_each_letter_they), Prefs.HINTS, true)
             switchRow(this@SettingsActivity.getString(R.string.real_blur_behind_the_keyboard), this@SettingsActivity.getString(R.string.for_the_liquid_theme_on_android), Prefs.REAL_BLUR, true)
@@ -850,12 +850,13 @@ class SettingsActivity : Activity() {
         fun switchRow(title: String, sub: String?, key: String, def: Boolean) =
             switchRowRaw(title, sub, prefs.getBoolean(key, def)) { prefs.edit().putBoolean(key, it).apply() }
 
-        fun segmentRow(title: String, opts: List<Pair<String, String>>, current: String?, pick: (String) -> Unit) {
+        /** [perRow]: at most this many options on a line (0 = as many as fit). */
+        fun segmentRow(title: String, opts: List<Pair<String, String>>, current: String?, perRow: Int = 0, pick: (String) -> Unit) {
             val box = LinearLayout(this@SettingsActivity).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(12), dp(16), dp(14)) }
             box.addView(TextView(this@SettingsActivity).apply { text = title; textSize = 16f; setTextColor(fg) })
             // all the options on one line when every name fits whole; with a big font or a narrow phone they go on two
             // (or three) lines instead, so a name is never broken in the middle ("Mater / ial")
-            val seg = SegmentGrid(this@SettingsActivity).apply { background = round(chip, dp(10).toFloat()); setPadding(dp(3), dp(3), dp(3), dp(3)) }
+            val seg = SegmentGrid(this@SettingsActivity).apply { background = round(chip, dp(10).toFloat()); setPadding(dp(3), dp(3), dp(3), dp(3)); maxPerRow = perRow }
             // a tap moves the highlight here, in place: the page is not built again for it
             val cells = ArrayList<TextView>()
             fun mark(sel: String?) = cells.forEachIndexed { i, tv ->
@@ -874,6 +875,42 @@ class SettingsActivity : Activity() {
             mark(current)
             box.addView(seg, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(10) })
             add(box)
+        }
+
+        /**
+         * The letter font: System and Heavy on one line, Naskh Roboto under them, then a weight slider with three stops
+         * and a sample written in what the keyboard will show. Heavy has no light file, so its light stop is the System
+         * font, and the note under the sample says so.
+         */
+        fun keyFontRows() {
+            val ctx = this@SettingsActivity
+            var font = prefs.getString(Prefs.KEY_FONT, "system")?.takeIf { it in Fonts.KEY_FONTS } ?: "system"
+            var step = prefs.getInt(Prefs.KEY_WEIGHT, Fonts.DEFAULT_WEIGHT).takeIf { it in Fonts.WEIGHTS } ?: Fonts.DEFAULT_WEIGHT
+            val sample = TextView(ctx).apply {
+                text = KEY_FONT_SAMPLE; textSize = 22f; setTextColor(fg); gravity = Gravity.CENTER
+                background = round(chip, dp(10).toFloat()); setPadding(dp(12), dp(12), dp(12), dp(12))
+            }
+            val fallback = TextView(ctx).apply { text = ctx.getString(R.string.key_weight_heavy_light); textSize = 13f; setTextColor(muted); setPadding(0, dp(8), 0, 0) }
+            fun show() {
+                sample.typeface = Fonts.faceFor(ctx, font, step, bar = false)
+                fallback.visibility = if (Fonts.fileFor(font, step) == null && font != "system") View.VISIBLE else View.GONE
+            }
+            segmentRow(ctx.getString(R.string.key_font), listOf("system" to ctx.getString(R.string.key_font_system), "heavy" to "Heavy", "naskh" to "Naskh Roboto"),
+                font, perRow = 2) { font = it; prefs.edit().putString(Prefs.KEY_FONT, it).apply(); show() }
+            val box = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(12), dp(16), dp(14)) }
+            box.addView(TextView(ctx).apply { text = ctx.getString(R.string.key_weight); textSize = 16f; setTextColor(fg) })
+            box.addView(GlassSlider(ctx, glassAcc, dark).apply {
+                labelColor = muted
+                labels = listOf(ctx.getString(R.string.weight_light), ctx.getString(R.string.weight_medium), ctx.getString(R.string.weight_bold))
+                steps = Fonts.WEIGHTS.count()
+                progress = step - Fonts.WEIGHTS.first
+                onChange = { p -> step = Fonts.WEIGHTS.first + p; prefs.edit().putInt(Prefs.KEY_WEIGHT, step).apply(); show() }
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(4) })
+            box.addView(sample, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(6) })
+            box.addView(fallback)
+            show()
+            add(box)
+            note(ctx.getString(R.string.key_font_note))
         }
 
         fun rangeRow(title: String, key: String, def: Int, lo: Int, hi: Int, suffix: String, resetTo: Int? = null) {
@@ -1040,11 +1077,13 @@ class SettingsActivity : Activity() {
 /** Equal cells in as few rows as keep every label whole: all in one row, else halved (6 → 3 + 3 → 2 + 2 + 2). */
 class SegmentGrid(ctx: android.content.Context) : ViewGroup(ctx) {
     private var perRow = 1
+    /** At most this many cells on a row (0 = no limit): 3 options with 2 give 2 on top and 1 under them. */
+    var maxPerRow = 0
     override fun onMeasure(wSpec: Int, hSpec: Int) {
         val w = MeasureSpec.getSize(wSpec); val inner = w - paddingLeft - paddingRight
         val n = childCount
         val need = (0 until n).maxOfOrNull { getChildAt(it).measure(MeasureSpec.UNSPECIFIED, MeasureSpec.UNSPECIFIED); getChildAt(it).measuredWidth } ?: 0
-        perRow = maxOf(n, 1)
+        perRow = maxOf(if (maxPerRow > 0) minOf(n, maxPerRow) else n, 1)
         while (perRow > 1 && need > inner / perRow) perRow = (perRow + 1) / 2
         var h = paddingTop + paddingBottom
         for (r in 0 until n step perRow) {

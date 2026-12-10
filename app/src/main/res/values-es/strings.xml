@@ -478,5 +478,10 @@
     <string name="credits">Créditos</string>
     <string name="key_font">Fuente de las teclas</string>
     <string name="key_font_system">Sistema</string>
-    <string name="key_font_note">Para las teclas y las sugerencias. Naskh Roboto cambia las letras árabes; Heavy cambia el árabe y el inglés.</string>
+    <string name="key_font_note">Para las teclas y las sugerencias. Naskh Roboto tiene tres grosores y Heavy dos.</string>
+    <string name="key_weight">Grosor</string>
+    <string name="weight_light">Fina</string>
+    <string name="weight_medium">Media</string>
+    <string name="weight_bold">Gruesa</string>
+    <string name="key_weight_heavy_light">Heavy no tiene grosor fino: Fina usa la fuente System.</string>
 </resources>

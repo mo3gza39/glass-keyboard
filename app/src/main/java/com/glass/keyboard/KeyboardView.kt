@@ -52,7 +52,6 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
     var mirrorBack = false; set(v) { if (v != field) { field = v; keysDirty = true; invalidate() } }
     /** Incognito: a gentle purple tint on the keys, letters stay fully readable. */
     var incognitoTint = false; set(v) { field = v; keysDirty = true; invalidate() }
-    private val regular get() = Fonts.key(context, 400)
 
     // The keys (shapes, letters, icons) change only with the layout, theme, shift state or size, so they are drawn once
     // into a bitmap; a key press then costs one bitmap blit plus a small highlight, not a redraw of every key.
@@ -70,7 +69,6 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
     private val keyPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
-    private val semi get() = Fonts.key(context, 600)
     private val icons = HashMap<Int, Drawable>()
     private val h = Handler(Looper.getMainLooper())
 
@@ -358,7 +356,8 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
     }
 
     private fun drawKeyFace(c: Canvas, k: Key, u: Float) {
-        text.typeface = if (theme.liquid) regular else semi
+        // the letter font and weight picked in Appearance (every theme follows the weight slider)
+        text.typeface = Fonts.key(context)
         text.color = theme.fg
         val iconSize = minOf(56f * u, k.width * 0.7f, k.height * 0.7f)
         when (k.type) {

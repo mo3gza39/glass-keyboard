@@ -493,8 +493,8 @@ class ShotEditActivity : Activity() {
 }
 
 /**
- * The brush / text size: a soft track with the accent fill, a round handle, and a dot at the start that shows the size
- * (in the pen or text colour). Drawn by hand to match the keyboard; the phone's own slider looked out of place.
+ * The brush / text size: a soft track with the accent fill, a round handle that turns into a glass lens while it moves,
+ * and a dot at the start that shows the size (in the pen or text colour). Drawn by hand to match the keyboard; the phone's own slider looked out of place.
  */
 @SuppressLint("ViewConstructor")
 class SizeSlider(ctx: Context, private val acc: Int) : View(ctx) {
@@ -521,25 +521,36 @@ class SizeSlider(ctx: Context, private val acc: Int) : View(ctx) {
         p.style = Paint.Style.STROKE; p.strokeWidth = 1 * dp; p.color = 0x66FFFFFF; c.drawCircle(dx, cy, r, p); p.style = Paint.Style.FILL
         // the track and its filled part
         val th = 6 * dp
-        p.color = 0xFF2C2C30.toInt()
-        track.set(minOf(x0, x1), cy - th / 2, maxOf(x0, x1), cy + th / 2); c.drawRoundRect(track, th / 2, th / 2, p)
         val xv = xAt(value)
-        p.color = acc
-        track.set(minOf(x0, xv), cy - th / 2, maxOf(x0, xv), cy + th / 2); c.drawRoundRect(track, th / 2, th / 2, p)
-        // the handle
-        p.color = 0x33000000; c.drawCircle(xv, cy + 1.5f * dp, 12 * dp, p)
-        p.color = Color.WHITE; c.drawCircle(xv, cy, 11 * dp, p)
-        p.color = acc; c.drawCircle(xv, cy, 4.5f * dp, p)
+        val drawTrack: (Canvas) -> Unit = { cv ->
+            p.color = 0xFF2C2C30.toInt()
+            track.set(minOf(x0, x1), cy - th / 2, maxOf(x0, x1), cy + th / 2); cv.drawRoundRect(track, th / 2, th / 2, p)
+            p.color = acc
+            track.set(minOf(x0, xv), cy - th / 2, maxOf(x0, xv), cy + th / 2); cv.drawRoundRect(track, th / 2, th / 2, p)
+        }
+        drawTrack(c)
+        // the handle: white with an accent dot at rest, a glass lens over the track while it moves (like every slider)
+        val kd = GlassPaint.lerp(22f, 36f, press) * dp
+        knob.set(xv - kd / 2, cy - kd / 2, xv + kd / 2, cy + kd / 2)
+        GlassPaint.lens(c, knob, press, dp, true, drawTrack)
+        if (press < 1f) { p.color = acc; p.alpha = ((1f - press) * 255).toInt(); c.drawCircle(xv, cy, 4.5f * dp, p); p.alpha = 255 }
     }
+
+    private val knob = RectF()
+    private var press = 0f
+    private var pressAnim: android.animation.ValueAnimator? = null
+    init { setLayerType(LAYER_TYPE_SOFTWARE, null) }   // the knob's blurred shadow
 
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(e: MotionEvent): Boolean {
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE -> {
                 parent?.requestDisallowInterceptTouchEvent(true)
+                if (e.actionMasked == MotionEvent.ACTION_DOWN) pressAnim = GlassPaint.animate(pressAnim, press, 1f, 160) { press = it; invalidate() }
                 value = (e.x - x0) / (x1 - x0)
                 onChange(value)
             }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> pressAnim = GlassPaint.animate(pressAnim, press, 0f, 220) { press = it; invalidate() }
         }
         return true
     }

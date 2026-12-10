@@ -42,7 +42,8 @@ object Prefs {
     const val COMMANDS = "commands"    // quick commands /ar /en /fix typed at the end of a sentence
     const val INLINE_AUTOFILL = "inline_autofill"  // passwords / cards / addresses from the autofill service in the strip (Android 11+)
     const val ONE_HAND = "one_hand"    // off | left | right: the letters narrower, on one side of the screen
-    const val KEY_FONT = "key_font"    // system | naskh | heavy: the font of the keys and the suggestion strip (default system)
+    const val KEY_FONT = "key_font"    // system | heavy | naskh: the font of the keys and the suggestion strip (default system)
+    const val KEY_WEIGHT = "key_weight" // 1 light | 2 medium | 3 bold: how bold that font is (default 2); see Fonts.fileFor
     const val STATS = "stats"          // count typing statistics (numbers only); on by default
 
     /**
@@ -140,28 +141,50 @@ object Fonts {
         else if (weight >= 600) android.graphics.Typeface.DEFAULT_BOLD else android.graphics.Typeface.DEFAULT
     }
 
-    /** The choices of [Prefs.KEY_FONT], in the order the settings show them. */
-    val KEY_FONTS = listOf("system", "naskh", "heavy")
+    /** The choices of [Prefs.KEY_FONT], in the order the settings show them: System and Heavy, then Naskh Roboto. */
+    val KEY_FONTS = listOf("system", "heavy", "naskh")
+    /** The steps of [Prefs.KEY_WEIGHT]: 1 light, 2 medium (the default), 3 bold. Nothing in between. */
+    val WEIGHTS = 1..3
+    const val DEFAULT_WEIGHT = 2
 
     /**
-     * The font picked for the keys and the suggestion strip. Read once each time the keyboard shows ([choose]), not on
-     * every frame. The bundled fonts also make the keys look the same on every phone, whatever font the phone uses.
+     * The bundled file for [font] at weight [step], or null for the phone's own font:
+     *  - system: always the phone's font.
+     *  - naskh: Regular, Bold, ExtraBold.
+     *  - heavy: light has no Heavy file, so it is the phone's font; then Heavy, then Heavy Black.
+     */
+    fun fileFor(font: String, step: Int): String? = when (font) {
+        "naskh" -> when (step) { 1 -> "naskh-roboto-regular"; 3 -> "naskh-roboto-extrabold"; else -> "naskh-roboto-bold" }
+        "heavy" -> when (step) { 1 -> null; 3 -> "heavy-black"; else -> "heavy" }
+        else -> null
+    }
+
+    /** The phone's font weight for [step]: the keys 400 / 600 / 800, the suggestion strip a step bolder (500 / 700 / 900). */
+    fun systemWeight(step: Int, bar: Boolean): Int = (when (step) { 1 -> 400; 3 -> 800; else -> 600 }) + (if (bar) 100 else 0)
+
+    /**
+     * The font and weight picked for the keys and the suggestion strip. Read once each time the keyboard shows
+     * ([choose]), not on every frame. A value the app doesn't know falls back to the default.
      */
     @Volatile var keyFont = "system"; private set
-    fun choose(c: android.content.Context) { keyFont = Prefs.of(c).getString(Prefs.KEY_FONT, "system")?.takeIf { it in KEY_FONTS } ?: "system" }
+    @Volatile var keyWeight = DEFAULT_WEIGHT; private set
+    fun choose(c: android.content.Context) {
+        val p = Prefs.of(c)
+        keyFont = p.getString(Prefs.KEY_FONT, "system")?.takeIf { it in KEY_FONTS } ?: "system"
+        keyWeight = p.getInt(Prefs.KEY_WEIGHT, DEFAULT_WEIGHT).takeIf { it in WEIGHTS } ?: DEFAULT_WEIGHT
+    }
 
     private val files = HashMap<String, android.graphics.Typeface>()
-    /** The key font at [weight]: Naskh Roboto has regular, bold and extra bold; Heavy has one weight. */
-    fun key(c: android.content.Context, weight: Int): android.graphics.Typeface {
-        val file = when (keyFont) {
-            "naskh" -> if (weight >= 800) "naskh-roboto-extrabold" else if (weight >= 600) "naskh-roboto-bold" else "naskh-roboto-regular"
-            "heavy" -> "heavy"
-            else -> return w(weight)
-        }
+    /** The face for [font] at [step]; [bar] for the suggestion strip. A file that fails to load gives the phone's font. */
+    fun faceFor(c: android.content.Context, font: String, step: Int, bar: Boolean): android.graphics.Typeface {
+        val file = fileFor(font, step) ?: return w(systemWeight(step, bar))
         return synchronized(files) {
             files.getOrPut(file) {
-                runCatching { android.graphics.Typeface.createFromAsset(c.assets, "fonts/$file.ttf") }.getOrNull() ?: return w(weight)
+                runCatching { android.graphics.Typeface.createFromAsset(c.assets, "fonts/$file.ttf") }.getOrNull()
+                    ?: return w(systemWeight(step, bar))
             }
         }
     }
+    /** The face the keyboard uses now (see [choose]). */
+    fun key(c: android.content.Context, bar: Boolean = false) = faceFor(c, keyFont, keyWeight, bar)
 }
