@@ -478,7 +478,7 @@
     <string name="credits">Créditos</string>
     <string name="key_font">Fuente de las teclas</string>
     <string name="key_font_system">Sistema</string>
-    <string name="key_font_note">Para las teclas y las sugerencias. Naskh Roboto tiene tres grosores y Heavy dos.</string>
+    <string name="key_font_note">Para las teclas y las sugerencias. Heavy tiene dos grosores: en Fina, las teclas usan la fuente System.</string>
     <string name="key_weight">Grosor</string>
     <string name="weight_light">Fina</string>
     <string name="weight_medium">Media</string>

@@ -478,7 +478,7 @@
     <string name="credits">Crédits</string>
     <string name="key_font">Police des touches</string>
     <string name="key_font_system">Système</string>
-    <string name="key_font_note">Pour les touches et les suggestions. Naskh Roboto a trois graisses, Heavy deux.</string>
+    <string name="key_font_note">Pour les touches et les suggestions. Heavy a deux graisses : sur Fine, les touches utilisent la police System.</string>
     <string name="key_weight">Graisse</string>
     <string name="weight_light">Fine</string>
     <string name="weight_medium">Moyenne</string>

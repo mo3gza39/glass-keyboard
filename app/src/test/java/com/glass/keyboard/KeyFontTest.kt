@@ -35,10 +35,9 @@ class KeyFontTest {
     @Test fun everyFontAtEveryWeightUsesTheRightFile() {
         val expected = mapOf(
             ("system" to 1) to null, ("system" to 2) to null, ("system" to 3) to null,
-            ("heavy" to 1) to null, ("heavy" to 2) to "heavy", ("heavy" to 3) to "heavy-black",
-            ("naskh" to 1) to "naskh-roboto-regular", ("naskh" to 2) to "naskh-roboto-bold", ("naskh" to 3) to "naskh-roboto-extrabold")
+            ("heavy" to 1) to null, ("heavy" to 2) to "heavy", ("heavy" to 3) to "heavy-black")
         for (f in Fonts.KEY_FONTS) for (w in Fonts.WEIGHTS) assertEquals("$f / $w", expected[f to w], Fonts.fileFor(f, w))
-        assertEquals(listOf("system", "heavy", "naskh"), Fonts.KEY_FONTS)
+        assertEquals(listOf("system", "heavy"), Fonts.KEY_FONTS)
         assertEquals(1..3, Fonts.WEIGHTS)
     }
 
@@ -57,8 +56,12 @@ class KeyFontTest {
     @Test fun unknownValuesFallBackToTheDefault() {
         pick("comic", 7)
         assertEquals("system", Fonts.keyFont); assertEquals(2, Fonts.keyWeight)
-        pick("naskh", 0)
-        assertEquals("naskh", Fonts.keyFont); assertEquals(2, Fonts.keyWeight)
+        pick("heavy", 0)
+        assertEquals("heavy", Fonts.keyFont); assertEquals(2, Fonts.keyWeight)
+        // Naskh Roboto was offered in Build 9 and is gone: whoever picked it gets the System font, at their weight
+        pick("naskh", 3)
+        assertEquals("system", Fonts.keyFont); assertEquals(3, Fonts.keyWeight)
+        assertSame(Fonts.w(800), Fonts.key(ctx))
     }
 
     @Test fun heavyOnLightIsTheSystemFont() {
@@ -68,7 +71,7 @@ class KeyFontTest {
 
     @Test fun everyBundledFileLoadsAndEachIsItsOwnFace() {
         val faces = HashSet<android.graphics.Typeface>()
-        for (f in listOf("heavy", "naskh")) for (w in Fonts.WEIGHTS) {
+        for (f in listOf("heavy")) for (w in Fonts.WEIGHTS) {
             val file = Fonts.fileFor(f, w) ?: continue
             ctx.assets.open("fonts/$file.ttf").close()
             pick(f, w)
@@ -78,7 +81,7 @@ class KeyFontTest {
             assertSame(face, Fonts.key(ctx, bar = true)); assertSame(face, Fonts.faceFor(ctx, f, w, false))
             faces += face
         }
-        assertEquals(5, faces.size)
+        assertEquals(2, faces.size)
     }
 
     private fun touch(v: View, action: Int, frac: Float) {
@@ -139,8 +142,14 @@ class KeyFontTest {
         // Heavy on light: the note that it is the System font shows
         val note = views.filterIsInstance<TextView>().first { it.text == a.getString(R.string.key_weight_heavy_light) }
         assertEquals(View.VISIBLE, note.visibility)
-        views.filterIsInstance<TextView>().first { it.text == "Naskh Roboto" }.performClick()
+        slider.progress = 1
         assertEquals(View.GONE, note.visibility)
+        views.filterIsInstance<TextView>().first { it.text == a.getString(R.string.key_font_system) }.performClick()
+        slider.progress = 0
+        assertEquals("system", Prefs.of(ctx).getString(Prefs.KEY_FONT, null))
+        // the System font has its own light weight, so no note
+        assertEquals(View.GONE, note.visibility)
+        assertTrue(views.none { it is TextView && it.text == "Naskh Roboto" })
         assertNotNull(views.filterIsInstance<TextView>().firstOrNull { it.text == SettingsActivity.KEY_FONT_SAMPLE })
     }
 }

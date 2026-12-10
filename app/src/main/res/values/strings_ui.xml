@@ -479,7 +479,7 @@
     <string name="credits">Credits</string>
     <string name="key_font">Letter font</string>
     <string name="key_font_system">System</string>
-    <string name="key_font_note">For the keys and the suggestions. Naskh Roboto has three weights, Heavy two.</string>
+    <string name="key_font_note">For the keys and the suggestions. Heavy has two weights: on Light the keys use the System font.</string>
     <string name="key_weight">Weight</string>
     <string name="weight_light">Light</string>
     <string name="weight_medium">Medium</string>

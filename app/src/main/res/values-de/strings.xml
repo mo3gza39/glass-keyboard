@@ -478,7 +478,7 @@
     <string name="credits">Danksagungen</string>
     <string name="key_font">Schrift der Tasten</string>
     <string name="key_font_system">System</string>
-    <string name="key_font_note">Für die Tasten und die Vorschläge. Naskh Roboto hat drei Stärken, Heavy zwei.</string>
+    <string name="key_font_note">Für die Tasten und die Vorschläge. Heavy hat zwei Stärken: bei Dünn nutzen die Tasten die System-Schrift.</string>
     <string name="key_weight">Stärke</string>
     <string name="weight_light">Dünn</string>
     <string name="weight_medium">Mittel</string>

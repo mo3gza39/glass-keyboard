@@ -478,7 +478,7 @@
     <string name="credits">المصادر</string>
     <string name="key_font">خط الحروف</string>
     <string name="key_font_system">System</string>
-    <string name="key_font_note">للحروف والاقتراحات. Naskh Roboto ليه 3 تخانات، و Heavy ليه تخانتين.</string>
+    <string name="key_font_note">للحروف والاقتراحات. Heavy ليه تخانتين، وعلى خفيف الحروف بترجع لخط System.</string>
     <string name="key_weight">سُمك الخط</string>
     <string name="weight_light">خفيف</string>
     <string name="weight_medium">متوسط</string>

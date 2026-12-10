@@ -43,7 +43,7 @@ object Prefs {
     const val COMMANDS = "commands"    // quick commands /ar /en /fix typed at the end of a sentence
     const val INLINE_AUTOFILL = "inline_autofill"  // passwords / cards / addresses from the autofill service in the strip (Android 11+)
     const val ONE_HAND = "one_hand"    // off | left | right: the letters narrower, on one side of the screen
-    const val KEY_FONT = "key_font"    // system | heavy | naskh: the font of the keys and the suggestion strip (default system)
+    const val KEY_FONT = "key_font"    // system | heavy: the font of the keys and the suggestion strip (default system)
     const val KEY_WEIGHT = "key_weight" // 1 light | 2 medium | 3 bold: how bold that font is (default 2); see Fonts.fileFor
     const val STATS = "stats"          // count typing statistics (numbers only); on by default
 
@@ -142,8 +142,9 @@ object Fonts {
         else if (weight >= 600) android.graphics.Typeface.DEFAULT_BOLD else android.graphics.Typeface.DEFAULT
     }
 
-    /** The choices of [Prefs.KEY_FONT], in the order the settings show them: System and Heavy, then Naskh Roboto. */
-    val KEY_FONTS = listOf("system", "heavy", "naskh")
+    /** The choices of [Prefs.KEY_FONT], in the order the settings show them. A saved font no longer offered (Naskh
+     *  Roboto, in Build 9) reads as System. */
+    val KEY_FONTS = listOf("system", "heavy")
     /** The steps of [Prefs.KEY_WEIGHT]: 1 light, 2 medium (the default), 3 bold. Nothing in between. */
     val WEIGHTS = 1..3
     const val DEFAULT_WEIGHT = 2
@@ -151,11 +152,9 @@ object Fonts {
     /**
      * The bundled file for [font] at weight [step], or null for the phone's own font:
      *  - system: always the phone's font.
-     *  - naskh: Regular, Bold, ExtraBold.
      *  - heavy: light has no Heavy file, so it is the phone's font; then Heavy, then Heavy Black.
      */
     fun fileFor(font: String, step: Int): String? = when (font) {
-        "naskh" -> when (step) { 1 -> "naskh-roboto-regular"; 3 -> "naskh-roboto-extrabold"; else -> "naskh-roboto-bold" }
         "heavy" -> when (step) { 1 -> null; 3 -> "heavy-black"; else -> "heavy" }
         else -> null
     }
