@@ -207,6 +207,7 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
 
     internal fun applyTheme() {
         val r = root ?: return
+        Fonts.choose(this)
         theme = KbTheme.current(this)
         bar.theme = theme; kv.theme = theme
         bar.emojiFace = Glass.emojiTypeface(this)

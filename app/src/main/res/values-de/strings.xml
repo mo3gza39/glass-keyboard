@@ -476,4 +476,7 @@
     <string name="notify_update">Benachrichtigen, wenn ein Update verfügbar ist</string>
     <string name="notify_update_sub">Eine Benachrichtigung, wenn ein neuer Build erscheint</string>
     <string name="credits">Danksagungen</string>
+    <string name="key_font">Schrift der Tasten</string>
+    <string name="key_font_system">Vom Handy</string>
+    <string name="key_font_note">Für die Tasten und die Vorschläge. Naskh Roboto ändert die arabischen Buchstaben, Heavy Arabisch und Englisch.</string>
 </resources>

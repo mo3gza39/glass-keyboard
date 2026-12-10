@@ -273,6 +273,9 @@ class SettingsActivity : Activity() {
                 startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("image/*"), PICK_BG)
             }
             if (hasBg) actionRow(this@SettingsActivity.getString(R.string.back_to_the_default_background), null, null) { Glass.bgFile(this@SettingsActivity).delete(); build() }
+            segmentRow(a.getString(R.string.key_font), listOf("system" to a.getString(R.string.key_font_system), "naskh" to "Naskh Roboto", "heavy" to "Heavy"),
+                prefs.getString(Prefs.KEY_FONT, "system")) { prefs.edit().putString(Prefs.KEY_FONT, it).apply() }
+            note(a.getString(R.string.key_font_note))
             rangeRow(this@SettingsActivity.getString(R.string.keyboard_size), Prefs.HEIGHT, 100, 70, 140, "%", resetTo = 105)
             switchRow(this@SettingsActivity.getString(R.string.small_symbols_on_the_letters), this@SettingsActivity.getString(R.string.like_1_above_each_letter_they), Prefs.HINTS, true)
             switchRow(this@SettingsActivity.getString(R.string.real_blur_behind_the_keyboard), this@SettingsActivity.getString(R.string.for_the_liquid_theme_on_android), Prefs.REAL_BLUR, true)

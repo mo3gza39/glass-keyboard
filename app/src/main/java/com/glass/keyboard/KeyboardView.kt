@@ -35,6 +35,9 @@ interface KeyListener {
 }
 
 @SuppressLint("ViewConstructor")
+/** The tallest and deepest letters of each script: a row's letters are fitted against these, so they share one baseline. */
+private const val AR_REF = "آأإلكطظجعحخقيضغ"
+private const val LAT_REF = "AQbdfghjklpqtyÉ"
 private val BRACKETS = mapOf('(' to ')', ')' to '(', '[' to ']', ']' to '[', '{' to '}', '}' to '{', '<' to '>', '>' to '<', '«' to '»', '»' to '«')
 
 class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) {
@@ -49,7 +52,7 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
     var mirrorBack = false; set(v) { if (v != field) { field = v; keysDirty = true; invalidate() } }
     /** Incognito: a gentle purple tint on the keys, letters stay fully readable. */
     var incognitoTint = false; set(v) { field = v; keysDirty = true; invalidate() }
-    private val regular = Fonts.w(400)
+    private val regular get() = Fonts.key(context, 400)
 
     // The keys (shapes, letters, icons) change only with the layout, theme, shift state or size, so they are drawn once
     // into a bitmap; a key press then costs one bitmap blit plus a small highlight, not a redraw of every key.
@@ -67,7 +70,7 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
     private val keyPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
-    private val semi = Fonts.w(600)
+    private val semi get() = Fonts.key(context, 600)
     private val icons = HashMap<Int, Drawable>()
     private val h = Handler(Looper.getMainLooper())
 
@@ -319,11 +322,39 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
     private fun face(s: String) = if (mirrorBrackets && s.length == 1) BRACKETS[s[0]]?.toString() ?: s else s
 
     private fun drawFit(c: Canvas, k: Key, s0: String, x: Float, y: Float) {
-        val s = face(s0)
-        val maxW = k.width * 0.88f
+        // letters of one row are measured against the tallest and deepest letters of their script, so they all move
+        // together and keep one baseline; anything else (digits, labels) against itself
+        val ref = when {
+            k.big -> AR_REF
+            k.type == KT.CHAR && !k.fn && !k.num && s0.length == 1 && s0[0].isLetter() -> LAT_REF
+            else -> null
+        }
+        drawInside(c, face(s0), x, y, k.width * 0.88f, k.y + k.height * 0.05f, k.y + k.height * 0.95f, ref)
+    }
+
+    private val ink = android.graphics.Rect()
+    /**
+     * Draws [s] centred on [x] with its baseline at [y], kept inside [maxW] and between [top] and [bottom]. The places
+     * are tuned to the phone's usual font; another phone's font (or a picked one) can be wider, taller or sit lower,
+     * and its letters were cut at the key's edge. So the real ink is measured: too big, it shrinks; out of the box,
+     * it moves back in.
+     */
+    private fun drawInside(c: Canvas, s: String, x: Float, y: Float, maxW: Float, top: Float, bottom: Float, ref: String? = null) {
+        if (s.isEmpty()) return
         val w = text.measureText(s)
         if (w > maxW) text.textSize *= maxW / w
-        c.drawText(s, x, y, text)
+        val m = ref ?: s
+        text.getTextBounds(m, 0, m.length, ink)
+        val room = bottom - top
+        if (ink.height() > room && ink.height() > 0) {
+            val f = room / ink.height()
+            text.textSize *= f
+            ink.set((ink.left * f).toInt(), (ink.top * f).toInt(), (ink.right * f).toInt(), (ink.bottom * f).toInt())
+        }
+        var by = y
+        if (by + ink.bottom > bottom) by = bottom - ink.bottom
+        if (by + ink.top < top) by = top - ink.top
+        c.drawText(s, x, by, text)
     }
 
     private fun drawKeyFace(c: Canvas, k: Key, u: Float) {
@@ -403,7 +434,12 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
     private fun drawParts(c: Canvas, k: Key, u: Float) {
         text.textSize = 62f * u
         val n = k.parts.size
-        k.parts.forEachIndexed { i, s -> c.drawText(face(s), k.cx, k.y + k.height * (i + 0.5f) / n + text.textSize * 0.35f, text) }
+        val size = text.textSize
+        k.parts.forEachIndexed { i, s ->
+            text.textSize = size
+            val zone = k.y + k.height * i / n
+            drawInside(c, face(s), k.cx, k.y + k.height * (i + 0.5f) / n + size * 0.35f, k.width * 0.88f, zone, zone + k.height / n)
+        }
     }
 
     /** Which stacked symbol of a tall key a touch at height [y] lands on. */
@@ -446,7 +482,7 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
         keyPaint.color = theme.pop; c.drawPath(bubble, keyPaint)
         text.color = theme.fg; text.textSize = bh * 0.64f
         val label = if (k.big) k.label else k.out.let { if (shiftState > 0) it.uppercase() else it }
-        c.drawText(face(label), (bl + br) / 2, bt + bh / 2 + text.textSize * 0.34f, text)
+        drawInside(c, face(label), (bl + br) / 2, bt + bh / 2 + text.textSize * 0.34f, bw * 0.86f, bt + bh * 0.06f, yB)
         if (p < 1f) c.restore()
         return p < 1f
     }
@@ -505,7 +541,9 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
             } else text.color = theme.fg
             // a lone Arabic diacritic is drawn on a tatweel so it is visible; the key still types only the mark
             val shown = if (s.length == 1 && s[0] in 'ً'..'ْ') "ـ$s" else face(s)
-            c.drawText(shown, x + t.cellW / 2, y + t.cellH / 2 + t.cellH * 0.17f, text)
+            val size = text.textSize
+            drawInside(c, shown, x + t.cellW / 2, y + t.cellH / 2 + t.cellH * 0.17f, t.cellW * 0.86f, y + t.cellH * 0.06f, y + t.cellH * 0.94f)
+            text.textSize = size
         }
         if (fade < 1f) c.restore()
         c.restore()

@@ -42,6 +42,7 @@ object Prefs {
     const val COMMANDS = "commands"    // quick commands /ar /en /fix typed at the end of a sentence
     const val INLINE_AUTOFILL = "inline_autofill"  // passwords / cards / addresses from the autofill service in the strip (Android 11+)
     const val ONE_HAND = "one_hand"    // off | left | right: the letters narrower, on one side of the screen
+    const val KEY_FONT = "key_font"    // system | naskh | heavy: the font of the keys and the suggestion strip (default system)
     const val STATS = "stats"          // count typing statistics (numbers only); on by default
 
     /**
@@ -137,5 +138,30 @@ object Fonts {
     fun w(weight: Int): android.graphics.Typeface = cache.getOrPut(weight) {
         if (android.os.Build.VERSION.SDK_INT >= 28) android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, weight, false)
         else if (weight >= 600) android.graphics.Typeface.DEFAULT_BOLD else android.graphics.Typeface.DEFAULT
+    }
+
+    /** The choices of [Prefs.KEY_FONT], in the order the settings show them. */
+    val KEY_FONTS = listOf("system", "naskh", "heavy")
+
+    /**
+     * The font picked for the keys and the suggestion strip. Read once each time the keyboard shows ([choose]), not on
+     * every frame. The bundled fonts also make the keys look the same on every phone, whatever font the phone uses.
+     */
+    @Volatile var keyFont = "system"; private set
+    fun choose(c: android.content.Context) { keyFont = Prefs.of(c).getString(Prefs.KEY_FONT, "system")?.takeIf { it in KEY_FONTS } ?: "system" }
+
+    private val files = HashMap<String, android.graphics.Typeface>()
+    /** The key font at [weight]: Naskh Roboto has regular, bold and extra bold; Heavy has one weight. */
+    fun key(c: android.content.Context, weight: Int): android.graphics.Typeface {
+        val file = when (keyFont) {
+            "naskh" -> if (weight >= 800) "naskh-roboto-extrabold" else if (weight >= 600) "naskh-roboto-bold" else "naskh-roboto-regular"
+            "heavy" -> "heavy"
+            else -> return w(weight)
+        }
+        return synchronized(files) {
+            files.getOrPut(file) {
+                runCatching { android.graphics.Typeface.createFromAsset(c.assets, "fonts/$file.ttf") }.getOrNull() ?: return w(weight)
+            }
+        }
     }
 }

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- ar -->
 <resources>
-    <string name="look">الشكل</string>
+    <string name="look">المظهر</string>
     <string name="theme_glass_background_key_preview">الثيم، الخلفية الزجاجية، معاينة الحروف</string>
     <string name="sound_vibration">الصوت والاهتزاز</string>
     <string name="languages">اللغات</string>
@@ -476,4 +476,7 @@
     <string name="notify_update">ابعتلي إشعار لما يبقى فيه تحديث</string>
     <string name="notify_update_sub">إشعار لما Build جديدة تنزل</string>
     <string name="credits">المصادر</string>
+    <string name="key_font">خط الحروف</string>
+    <string name="key_font_system">خط الموبايل</string>
+    <string name="key_font_note">للحروف والاقتراحات. Naskh Roboto بيغيّر الحروف العربي، و Heavy بيغيّر العربي والإنجليزي.</string>
 </resources>

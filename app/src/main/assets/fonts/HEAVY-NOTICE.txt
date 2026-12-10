@@ -1,0 +1,2 @@
+heavy.ttf: "JiOS AE Heavy", copyright 2023 by WinDev.
+Included at the owner's request; it is not covered by this project's license.
