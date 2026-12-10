@@ -9,7 +9,12 @@ plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
 }
+// "What's new" on the About page: this build's notes, copied in as an asset (read when Gradle starts, like the versions)
+val notesDir = layout.buildDirectory.dir("generated/notes").get().asFile.also { d ->
+    d.mkdirs(); rootProject.file("BUILD_NOTES.md").copyTo(File(d, "whats_new.md"), overwrite = true)
+}
 android {
+    sourceSets["main"].assets.srcDir(notesDir)
     namespace = "com.glass.keyboard"
     compileSdk = 35
     buildFeatures { buildConfig = true }
@@ -46,6 +51,9 @@ android {
             versionName = versions.getProperty("v2Name")
             // the GIF key can be typed into the app once (kept encrypted on the phone)
             buildConfigField("boolean", "USER_GIPHY_KEY", "true")
+            buildConfigField("boolean", "UPDATES", "false")   // never published: no update check
+            // your own words (from SwiftKey) are kept as they are: swear words are offered unless you turn blocking on
+            buildConfigField("boolean", "BLOCK_OFFENSIVE", "false")
         }
         // Build: the edition for users, published on GitHub. Public word lists only.
         create("public") {
@@ -54,6 +62,8 @@ android {
             versionCode = versions.getProperty("buildNumber").toInt()
             versionName = "Build " + versions.getProperty("buildNumber")
             buildConfigField("boolean", "USER_GIPHY_KEY", "false")
+            buildConfigField("boolean", "UPDATES", "true")    // updates from the GitHub releases
+            buildConfigField("boolean", "BLOCK_OFFENSIVE", "true")
         }
     }
     buildTypes {

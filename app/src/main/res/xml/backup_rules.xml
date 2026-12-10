@@ -6,5 +6,6 @@
     <exclude domain="file" path="tokens.tsv" />
     <exclude domain="file" path="tokens.tsv.tmp" />
     <exclude domain="file" path="emoji_fonts" />
+    <exclude domain="file" path="netlog.tsv" />
     <exclude domain="sharedpref" path="secure.xml" />
 </full-backup-content>

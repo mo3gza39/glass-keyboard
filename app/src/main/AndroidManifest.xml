@@ -5,8 +5,30 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- to warn before a big download on mobile data -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Voice typing (the 🎤 tool): asked the first time you tap it, never before -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- Screenshots in the keyboard: asked only when you tap "show screenshots here" in the clipboard. Read on the phone, never uploaded.
+         Android 14's "selected photos" can't show screenshots taken later, so the keyboard asks for all photos and says so. -->
+    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" tools:ignore="SelectedPhotoAccess" />
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
     <!-- Never granted by the system itself: only if the user runs one adb command, so that the keyboard can pick its own spell checker. -->
     <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" tools:ignore="ProtectedPermissions" />
+    <!-- Per-app modes, "all apps": the apps with a home-screen icon, read only after you allow it in that page (on Xiaomi,
+         Redmi and POCO through the phone's own "read installed apps" permission below). Never sent anywhere. -->
+    <uses-permission android:name="com.android.permission.GET_INSTALLED_APPS" />
+    <!-- Updates (Build edition): "a new Build is out" and "downloaded", and the daily check kept after a restart -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+        <!-- Voice typing: the phone's speech recognition service (Android 11+ hides it without this) -->
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
+        </intent>
+    </queries>
     <application
         android:label="@string/app_name"
         android:icon="@mipmap/ic_launcher"
@@ -36,7 +58,7 @@
             </intent-filter>
             <meta-data android:name="android.view.im" android:resource="@xml/method" />
         </service>
-        <!-- GIFs are handed to the app you are typing in through this provider (cache folder only) -->
+        <!-- GIFs and screenshots are handed to the app you are typing in through this provider (cache folder only) -->
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.gifs"
@@ -44,6 +66,17 @@
             android:grantUriPermissions="true">
             <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/gif_paths" />
         </provider>
+        <service
+            android:name=".UpdateJob"
+            android:permission="android.permission.BIND_JOB_SERVICE"
+            android:exported="false" />
+        <receiver
+            android:name=".UpdateDoneReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.DOWNLOAD_COMPLETE" />
+            </intent-filter>
+        </receiver>
         <activity
             android:name=".SettingsActivity"
             android:label="@string/app_name"
@@ -53,5 +86,33 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <!-- The welcome screens, once, the first time the app opens -->
+        <activity
+            android:name=".WelcomeActivity"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar"
+            android:excludeFromRecents="true"
+            android:exported="false" />
+        <!-- Only asks for the microphone for voice typing (a keyboard can't ask by itself), then closes -->
+        <activity
+            android:name=".MicPermissionActivity"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:exported="false" />
+        <!-- Only asks for the photos permission for screenshots, then closes -->
+        <activity
+            android:name=".ShotPermissionActivity"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:exported="false" />
+        <!-- The screenshot editor: its own task (no affinity), so closing it goes back to the chat, not to the settings -->
+        <activity
+            android:name=".ShotEditActivity"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar"
+            android:taskAffinity=""
+            android:excludeFromRecents="true"
+            android:windowSoftInputMode="adjustResize"
+            android:exported="false" />
     </application>
 </manifest>

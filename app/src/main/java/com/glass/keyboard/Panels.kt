@@ -50,7 +50,7 @@ fun glassBg(t: KbTheme, radius: Float, rim: Int): GradientDrawable {
 
 fun Context.pill(text: String, t: KbTheme, on: Boolean = false, click: () -> Unit): TextView = TextView(this).apply {
     this.text = text; textSize = 14f; gravity = Gravity.CENTER
-    setTextColor(if (on) (if (t.glass) t.popSelFg else t.bar) else t.fg)
+    setTextColor(if (on) t.onAcc else t.fg)
     background = roundBg(if (on) t.acc else t.key, dp(9f), t.line, if (t.glass) 2 else 0)
     setPadding(dp(12f).toInt(), dp(7f).toInt(), dp(12f).toInt(), dp(7f).toInt())
     setOnClickListener { click() }
@@ -168,57 +168,71 @@ class EmojiPanel(ctx: Context, t: KbTheme, face: Typeface?, recent: List<String>
     }
 }
 
-/** Clipboard history list. */
+/** Clipboard history list: Recent (everything, newest first), Pinned, Screenshots, then the kinds that have something in them. */
 @SuppressLint("ViewConstructor")
-class ClipPanel(ctx: Context, t: KbTheme, store: ClipStore, onPick: (String) -> Unit, onSections: () -> Unit) : ScrollView(ctx) {
+class ClipPanel(ctx: Context, t: KbTheme, store: ClipStore, onPick: (String) -> Unit,
+                onSearch: () -> Unit, shots: ShotRow.Hooks? = null) : ScrollView(ctx) {
     private val list = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; layoutDirection = L.dir(context) }
     init {
         addView(list, LayoutParams(MATCH, WRAP))
         val pad = ctx.dp(10f).toInt()
         list.setPadding(pad, pad / 2, pad, pad)
         var tab = "all"
+        // the screenshots are read once per opening (the pictures themselves load in the background)
+        val shotList: List<Shot> by lazy { if (shots != null && shots.on && shots.allowed) shots.list() else emptyList() }
         fun rebuild() {
             list.removeAllViews()
             store.purge()
-            // tabs: everything, pinned, the kinds that have something in them, then your sections
+            val now = System.currentTimeMillis()
+            // the newest screenshot sits among the recent items for a couple of minutes after it was taken
+            val fresh = shotList.firstOrNull { now - it.added in 0..Shots.RECENT_AGE }
             val tabs = ArrayList<Pair<String, String>>()
-            tabs += "all" to context.getString(R.string.all)
+            tabs += "all" to context.getString(R.string.clip_recent)
             if (store.filtered("pinned").isNotEmpty()) tabs += "pinned" to "📌 " + context.getString(R.string.pinned_2)
+            if (shots != null && shots.on) tabs += "shots" to "📸 " + context.getString(R.string.shots_title)
             for ((k, label) in ClipTabs.kinds(context)) if (store.filtered(k).isNotEmpty()) tabs += k to label
             if (tabs.none { it.first == tab }) tab = "all"
-            if (tabs.size > 1) {
-                val row = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; layoutDirection = L.dir(context) }
-                tabs.forEach { (id, label) -> row.addView(ctx.pill(label, t, id == tab) { tab = id; rebuild() }, LinearLayout.LayoutParams(WRAP, WRAP).apply { marginEnd = pad / 3 }) }
-                list.addView(HorizontalScrollView(ctx).apply { isHorizontalScrollBarEnabled = false; addView(row) }, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = pad / 2 })
+            // 🔍 first: search opens a box over the letters (the keys type the search there)
+            val row = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; layoutDirection = L.dir(context) }
+            if (store.filtered("all").isNotEmpty())
+                row.addView(ctx.pill("🔍 " + context.getString(R.string.clip_search), t) { onSearch() }, LinearLayout.LayoutParams(WRAP, WRAP).apply { marginEnd = pad / 3 })
+            tabs.forEach { (id, label) -> row.addView(ctx.pill(label, t, id == tab) { tab = id; rebuild() }, LinearLayout.LayoutParams(WRAP, WRAP).apply { marginEnd = pad / 3 }) }
+            list.addView(HorizontalScrollView(ctx).apply { isHorizontalScrollBarEnabled = false; addView(row) }, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = pad / 2 })
+            if (tab == "shots" && shots != null) {
+                list.addView(ShotRow.grid(ctx, t, shots, shotList), LinearLayout.LayoutParams(MATCH, WRAP))
+                return
             }
-            // your sections live in the settings' clipboard page: the hint opens it
-            list.addView(TextView(ctx).apply {
-                text = context.getString(R.string.long_press_to_pin) + "  ·  📁 " + context.getString(R.string.your_sections_are_in_the_settings)
-                textSize = 11f; setTextColor(t.hint); setPadding(4, 0, 4, pad / 2); setOnClickListener { onSections() }
-            })
             val items = store.filtered(tab)
-            if (items.isEmpty()) list.addView(TextView(ctx).apply {
+            if (items.isEmpty() && (tab != "all" || fresh == null)) list.addView(TextView(ctx).apply {
                 text = context.getString(R.string.copy_any_text_and_it_shows); textSize = 15f; setTextColor(t.hint); gravity = Gravity.CENTER; setPadding(0, pad * 4, 0, 0)
             })
+            var freshShown = tab != "all" || fresh == null
+            fun addFresh() {
+                if (freshShown || shots == null || fresh == null) return
+                freshShown = true
+                list.addView(ShotRow.card(ctx, t, shots, fresh), LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = pad / 2 })
+            }
             items.forEach { c ->
-                val row = LinearLayout(ctx).apply {
+                if (fresh != null && c.time < fresh.added) addFresh()
+                val r = LinearLayout(ctx).apply {
                     orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
                     background = roundBg(t.key, ctx.dp(10f), t.line, if (t.glass) 2 else 0)
                     setPadding(pad, pad * 3 / 4, pad / 2, pad * 3 / 4)
                 }
-                row.addView(TextView(ctx).apply {
+                r.addView(TextView(ctx).apply {
                     text = (if (c.pinned) "📌 " else "") + c.text.preview(100); textSize = 15f; setTextColor(t.fg); maxLines = 3; ellipsize = TextUtils.TruncateAt.END
                     textDirection = TEXT_DIRECTION_FIRST_STRONG
                 }, LinearLayout.LayoutParams(0, WRAP, 1f))
-                row.addView(TextView(ctx).apply { text = store.ageLabel(ctx, c); textSize = 11f; setTextColor(t.hint); setPadding(pad / 2, 0, pad / 2, 0) })
-                row.addView(TextView(ctx).apply {
+                r.addView(TextView(ctx).apply { text = store.ageLabel(ctx, c); textSize = 11f; setTextColor(t.hint); setPadding(pad / 2, 0, pad / 2, 0) })
+                r.addView(TextView(ctx).apply {
                     text = "✕"; textSize = 15f; setTextColor(t.hint); setPadding(pad / 2, 0, pad / 2, 0)
                     setOnClickListener { store.remove(c); rebuild() }
                 })
-                row.setOnClickListener { onPick(c.text) }
-                row.setOnLongClickListener { store.togglePin(c); rebuild(); true }
-                list.addView(row, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = pad / 2 })
+                r.setOnClickListener { onPick(c.text) }
+                r.setOnLongClickListener { store.togglePin(c); rebuild(); true }
+                list.addView(r, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = pad / 2 })
             }
+            addFresh()
             // at the end of the list: clear everything that is not pinned (a second tap confirms)
             if (tab == "all" && items.any { !it.kept }) {
                 var armed = false
@@ -238,6 +252,73 @@ class ClipPanel(ctx: Context, t: KbTheme, store: ClipStore, onPick: (String) -> 
             }
         }
         rebuild()
+    }
+}
+
+/** The clipboard's screenshots: the Screenshots tab (a grid; tap one for Send and Edit) and the newest one among the recent items. */
+object ShotRow {
+    class Hooks(val on: Boolean, val allowed: Boolean, val list: () -> List<Shot>, val send: (Shot) -> Unit, val edit: (Shot) -> Unit, val ask: () -> Unit)
+
+    private val main = android.os.Handler(android.os.Looper.getMainLooper())
+
+    private fun thumbView(ctx: Context, t: KbTheme, s: Shot, w: Int): android.widget.ImageView = android.widget.ImageView(ctx).apply {
+        scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
+        background = roundBg(t.key, ctx.dp(8f), t.line, 2); clipToOutline = true
+        contentDescription = ctx.getString(R.string.shots_label)
+        val px = ctx.dp(2f).toInt(); setPadding(px, px, px, px)
+        Background.run(Dispatchers.IO) { val b = Shots.thumb(ctx, s, w * 2); main.post { if (b != null) setImageBitmap(b) } }
+    }
+
+    /** The Screenshots tab: asks for the permission first; then the screenshots, four a row; tap one for Send and Edit. */
+    fun grid(ctx: Context, t: KbTheme, h: Hooks, shots: List<Shot>): View {
+        val pad = ctx.dp(10f).toInt()
+        if (!h.allowed) return ctx.pill("📸 " + ctx.getString(R.string.shots_show_here), t) { h.ask() }.apply { gravity = Gravity.CENTER }
+        val box = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; layoutDirection = L.dir(context) }
+        if (shots.isEmpty()) {
+            box.addView(TextView(ctx).apply { text = ctx.getString(R.string.shots_none); textSize = 15f; setTextColor(t.hint); gravity = Gravity.CENTER; setPadding(0, pad * 4, 0, 0) })
+            return box
+        }
+        var picked: Shot? = null
+        val actions = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; layoutDirection = L.dir(context); visibility = View.GONE; gravity = Gravity.CENTER_VERTICAL }
+        actions.addView(ctx.pill(ctx.getString(R.string.shots_send), t, on = true) { picked?.let(h.send) }, LinearLayout.LayoutParams(WRAP, WRAP).apply { marginEnd = pad / 2 })
+        actions.addView(ctx.pill(ctx.getString(R.string.shots_edit), t) { picked?.let(h.edit) }, LinearLayout.LayoutParams(WRAP, WRAP))
+        box.addView(actions, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = pad / 2 })
+        val cols = 4
+        val cellW = (ctx.resources.displayMetrics.widthPixels - pad * 2) / cols
+        val views = ArrayList<View>()
+        shots.chunked(cols).forEach { chunk ->
+            val line = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; layoutDirection = L.dir(context) }
+            chunk.forEach { s ->
+                val iv = thumbView(ctx, t, s, cellW)
+                val i = views.size; views += iv
+                iv.setOnClickListener {
+                    picked = s
+                    views.forEachIndexed { j, v -> v.background = roundBg(t.key, ctx.dp(8f), if (j == i) t.acc else t.line, if (j == i) ctx.dp(2.5f).toInt() else 2) }
+                    actions.visibility = View.VISIBLE
+                }
+                line.addView(iv, LinearLayout.LayoutParams(0, (cellW * 1.6f).toInt(), 1f).apply { val m = pad / 4; setMargins(m, m, m, m) })
+            }
+            repeat(cols - chunk.size) { line.addView(View(ctx), LinearLayout.LayoutParams(0, 1, 1f)) }
+            box.addView(line, LinearLayout.LayoutParams(MATCH, WRAP))
+        }
+        return box
+    }
+
+    /** The newest screenshot among the recent items: a small picture, "Screenshot", Send and Edit. */
+    fun card(ctx: Context, t: KbTheme, h: Hooks, s: Shot): View {
+        val pad = ctx.dp(10f).toInt()
+        val row = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; layoutDirection = L.dir(context)
+            background = roundBg(t.key, ctx.dp(10f), t.line, if (t.glass) 2 else 0)
+            setPadding(pad / 2, pad / 2, pad, pad / 2)
+        }
+        val w = ctx.dp(34f).toInt()
+        row.addView(thumbView(ctx, t, s, w).apply { setOnClickListener { h.edit(s) } }, LinearLayout.LayoutParams(w, ctx.dp(56f).toInt()).apply { marginEnd = pad })
+        row.addView(TextView(ctx).apply { text = "📸 " + ctx.getString(R.string.shots_label); textSize = 15f; setTextColor(t.fg); typeface = Fonts.w(600) }, LinearLayout.LayoutParams(0, WRAP, 1f))
+        row.addView(ctx.pill(ctx.getString(R.string.shots_edit), t) { h.edit(s) }.apply { textSize = 13f }, LinearLayout.LayoutParams(WRAP, WRAP).apply { marginEnd = pad / 2 })
+        row.addView(ctx.pill(ctx.getString(R.string.shots_send), t, on = true) { h.send(s) }.apply { textSize = 13f }, LinearLayout.LayoutParams(WRAP, WRAP))
+        row.setOnClickListener { h.send(s) }
+        return row
     }
 }
 
@@ -280,8 +361,8 @@ class QuickSettingsPanel(ctx: Context, t: KbTheme, onChanged: () -> Unit, openAl
         section(context.getString(R.string.emoji_row_above_the_letters), context.getString(R.string.your_8_most_used_emoji_one),
             listOf(context.getString(R.string.on) to er, context.getString(R.string.off) to !er)) { p.edit().putBoolean(Prefs.EMOJI_ROW, it == 0).apply(); onChanged() }
         val th = p.getString(Prefs.THEME, "auto")
-        section(context.getString(R.string.theme), null, listOf(context.getString(R.string.follow_device) to (th == "auto"), context.getString(R.string.light) to (th == "light"), context.getString(R.string.dark) to (th == "dark"), context.getString(R.string.glass) to (th == "glass"), "Liquid" to (th == "liquid"))) {
-            p.edit().putString(Prefs.THEME, listOf("auto", "light", "dark", "glass", "liquid")[it]).apply(); onChanged()
+        section(context.getString(R.string.theme), null, listOf(context.getString(R.string.follow_device) to (th == "auto"), context.getString(R.string.light) to (th == "light"), context.getString(R.string.dark) to (th == "dark"), context.getString(R.string.glass) to (th == "glass"), "Liquid" to (th == "liquid"), context.getString(R.string.theme_material) to (th == "material"))) {
+            p.edit().putString(Prefs.THEME, listOf("auto", "light", "dark", "glass", "liquid", "material")[it]).apply(); onChanged()
         }
         col.addView(ctx.pill(context.getString(R.string.all_settings), t) { openAll() }, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = pad })
     }
@@ -311,70 +392,108 @@ private class TileGrid(ctx: Context, private val cols: Int, private val cellH: I
 }
 
 class MorePanel(ctx: Context, private val t: KbTheme, barIds: List<String>, private val onAction: (String) -> Unit,
-                private val onBarChange: (List<String>) -> Unit, private val rtlText: Boolean = false) : LinearLayout(ctx) {
+                private val onBarChange: (List<String>) -> Unit, private val rtlText: Boolean = false,
+                moreIds: List<String> = emptyList(), private val onMoreChange: (List<String>) -> Unit = {}) : LinearLayout(ctx) {
     private val bar = barIds.toMutableList()
-    private var editing = false
+    /** The order of the tools in this panel (those not on the bar), as you arranged them. */
+    private val more = moreIds.toMutableList()
+    /** The tools not on the bar, in your order (new ones at the end, in their usual order). */
+    private fun rest() = Tools.ALL.filter { it.id !in bar && Tools.usable(context, it.id) }
+        .sortedBy { more.indexOf(it.id).let { i -> if (i < 0) 1000 + Tools.ALL.indexOf(it) else i } }
+    /** Using the tools; picking which ones sit on the bar; putting the bar's tools in order. */
+    private enum class Step { USE, PICK, ORDER }
+    private var step = Step.USE
+    private val editing get() = step != Step.USE
     private val grid = LinearLayout(ctx).apply { orientation = VERTICAL; layoutDirection = L.dir(context); clipChildren = false; clipToPadding = false }
-    private val title = TextView(ctx); private val sub = TextView(ctx)
-    private val editBtn: TextView; private val resetBtn: TextView
+    private val head = LinearLayout(ctx)
     private val pad = ctx.dp(10f).toInt()
 
     init {
         orientation = VERTICAL; layoutDirection = L.dir(context)
-        val head = LinearLayout(ctx).apply { orientation = HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(pad + pad / 2, pad, pad, pad / 3) }
-        val texts = LinearLayout(ctx).apply { orientation = VERTICAL }
-        title.apply { textSize = 15f; setTextColor(t.fg); typeface = Fonts.w(600) }
-        sub.apply { textSize = 11f; setTextColor(t.hint) }
-        texts.addView(title); texts.addView(sub)
-        head.addView(texts, LayoutParams(0, WRAP, 1f))
-        resetBtn = ctx.pill(context.getString(R.string.default_label), t) { bar.clear(); bar += Tools.DEFAULT; onBarChange(bar.toList()); render() }.apply { textSize = 12f }
-        head.addView(resetBtn, LayoutParams(WRAP, WRAP).apply { marginEnd = pad / 2 })
-        editBtn = ctx.pill("", t) { editing = !editing; render() }.apply { textSize = 12f }
-        head.addView(editBtn)
-        addView(head)
+        // two slim buttons side by side, no title: what they do is shown once, the first time the panel opens
+        head.apply { orientation = HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; layoutDirection = L.dir(context); setPadding(pad, pad * 2 / 3, pad, pad / 3) }
+        addView(head, LayoutParams(MATCH, WRAP))
         addView(ScrollView(ctx).apply { addView(grid) }, LayoutParams(MATCH, 0, 1f))
         render()
     }
 
+    /** A slim pill: an optional drawn icon and its label, centred together. */
+    private fun headButton(text: String, on: Boolean, icon: Int = 0, click: () -> Unit) = LinearLayout(context).apply {
+        orientation = HORIZONTAL; gravity = Gravity.CENTER; layoutDirection = L.dir(context)
+        val fgc = if (on) t.onAcc else t.fg
+        background = roundBg(if (on) t.acc else t.key, context.dp(10f), t.line, if (t.glass && !on) 2 else 0)
+        val v = context.dp(7f).toInt(); setPadding(pad, v, pad, v)
+        if (icon != 0) addView(android.widget.ImageView(context).apply { setImageDrawable(context.getDrawable(icon)!!.mutate().apply { setTint(fgc) }) },
+            LayoutParams(context.dp(16f).toInt(), context.dp(16f).toInt()).apply { marginEnd = context.dp(6f).toInt() })
+        addView(TextView(context).apply { this.text = text; textSize = 13f; typeface = Fonts.w(600); maxLines = 1; setTextColor(fgc) })
+        setOnClickListener { click() }
+    }
+
     private fun render() {
-        title.text = if (editing) context.getString(R.string.customize_the_bar) else context.getString(R.string.tools)
-        sub.text = if (editing) context.getString(R.string.long_press_a_tool_on_the, Tools.MAX) else context.getString(R.string.tap_a_tool_to_use_it)
-        editBtn.text = if (editing) context.getString(R.string.done) else context.getString(R.string.customize_the_bar_2)
-        editBtn.background = roundBg(if (editing) t.acc else t.key, context.dp(9f), t.line, if (t.glass) 2 else 0)
-        editBtn.setTextColor(if (editing) (if (t.glass) t.popSelFg else t.bar) else t.fg)
-        resetBtn.visibility = if (editing) VISIBLE else GONE
-        grid.removeAllViews(); grid.setPadding(pad / 2, 0, pad / 2, pad)
-        if (!editing) {
-            // what is already on the bar is one tap away there, so it is not repeated here
-            val rest = Tools.ALL.filter { it.id !in bar && Tools.usable(context, it.id) }
-            if (rest.isEmpty()) label(context.getString(R.string.all_tools_are_on_the_bar)) else addTiles(rest)
-            return
+        head.removeAllViews()
+        val lp = { LayoutParams(0, WRAP, 1f).apply { val m = pad / 4; setMargins(m, 0, m, 0) } }
+        when (step) {
+            Step.USE -> {
+                head.addView(headButton(context.getString(R.string.more_reorder), false, R.drawable.ic_reorder) { step = Step.ORDER; render() }, lp())
+                head.addView(headButton(context.getString(R.string.more_customize), false, R.drawable.ic_edit) { step = Step.PICK; render() }, lp())
+            }
+            Step.PICK -> {
+                head.addView(headButton(context.getString(R.string.default_label), false) { bar.clear(); bar += Tools.DEFAULT; onBarChange(bar.toList()); render() }, lp())
+                head.addView(headButton(context.getString(R.string.done), true, R.drawable.ic_done) { step = Step.USE; render() }, lp())
+            }
+            Step.ORDER -> head.addView(headButton(context.getString(R.string.done), true, R.drawable.ic_done) { step = Step.USE; render() }, lp())
         }
-        // Editing: the tools already on the bar are listed once, on top (tap to remove); only the rest is offered below.
+        grid.removeAllViews(); grid.setPadding(pad / 2, 0, pad / 2, pad)
         val chosen = bar.mapNotNull { Tools.get(it) }
-        label(context.getString(R.string.on_the_bar, chosen.size, Tools.MAX))
-        if (chosen.isEmpty()) label(context.getString(R.string.empty_pick_from_below))
-        addTiles(chosen, reorder = true)
-        val rest = Tools.ALL.filter { it.id !in bar && Tools.usable(context, it.id) }
-        if (rest.isNotEmpty()) { label(context.getString(R.string.other_tools)); addTiles(rest) }
+        val rest = rest()
+        when (step) {
+            // what is already on the bar is one tap away there, so it is not repeated here
+            Step.USE -> if (rest.isEmpty()) label(context.getString(R.string.all_tools_are_on_the_bar)) else addTiles(rest)
+            // the bar's tools on top (tap to take one off), the others below (tap to put it on);
+            // a long press on any of them, then a drag, moves it within its own group
+            Step.PICK -> {
+                label(context.getString(R.string.more_pick_hint))
+                label(context.getString(R.string.on_the_bar, chosen.size, Tools.MAX))
+                if (chosen.isEmpty()) label(context.getString(R.string.empty_pick_from_below))
+                addTiles(chosen, order = bar) { onBarChange(bar.toList()) }
+                if (rest.isNotEmpty()) { label(context.getString(R.string.other_tools)); addTiles(rest, order = syncMore(rest)) { onMoreChange(more.toList()) } }
+            }
+            // the bar's tools and the panel's tools, each dragged within its own group (no long press needed here)
+            Step.ORDER -> {
+                label(context.getString(R.string.more_drag))
+                label(context.getString(R.string.on_the_bar, chosen.size, Tools.MAX))
+                addTiles(chosen, order = bar) { onBarChange(bar.toList()) }
+                if (rest.isNotEmpty()) {
+                    label(context.getString(R.string.more_in_panel))
+                    addTiles(rest, order = syncMore(rest)) { onMoreChange(more.toList()) }
+                }
+            }
+        }
+    }
+
+    /** [more] holds exactly the panel's tools in their shown order, so a drag moves the right one. */
+    private fun syncMore(rest: List<Tool>): MutableList<String> {
+        if (more != rest.map { it.id }) { more.clear(); more += rest.map { it.id } }
+        return more
     }
 
     private fun label(s: String) = grid.addView(TextView(context).apply {
         text = s; textSize = 12f; setTextColor(t.hint); typeface = Fonts.w(600); setPadding(pad, pad / 2, pad, 0)
     })
 
-    private fun addTiles(list: List<Tool>, reorder: Boolean = false) {
+    /** A grid of [list]; with [order], its tiles can be dragged into a new order (saved by [save]). */
+    private fun addTiles(list: List<Tool>, order: MutableList<String>? = null, save: () -> Unit = {}) {
         val inset = pad / 3
         val g = TileGrid(context, 4, context.dp(68f).toInt() + inset * 2, inset)
         val views = list.map { tile(it) }
         views.forEach { g.addView(it) }
         grid.addView(g, LayoutParams(MATCH, WRAP))
-        if (reorder) views.indices.forEach { enableReorder(views, list, it) }
+        if (order != null) views.indices.forEach { enableReorder(views, list, it, order, save) }
     }
 
-    /** Long-press a tile on the bar, then drag: the others slide out of the way; letting go saves the new order. */
+    /** Long-press a tile (at once in the order step), then drag: the others slide out of the way; letting go saves the new order. */
     @SuppressLint("ClickableViewAccessibility")
-    private fun enableReorder(views: List<View>, list: List<Tool>, i: Int) {
+    private fun enableReorder(views: List<View>, list: List<Tool>, i: Int, order: MutableList<String>, save: () -> Unit) {
         val v = views[i]
         val slop = android.view.ViewConfiguration.get(context).scaledTouchSlop
         var x0 = 0f; var y0 = 0f; var dragging = false; var slot = i
@@ -389,7 +508,7 @@ class MorePanel(ctx: Context, private val t: KbTheme, barIds: List<String>, priv
         }
         v.setOnTouchListener { _, e ->
             when (e.actionMasked) {
-                android.view.MotionEvent.ACTION_DOWN -> { x0 = e.rawX; y0 = e.rawY; dragging = false; v.postDelayed(start, 380); false }
+                android.view.MotionEvent.ACTION_DOWN -> { x0 = e.rawX; y0 = e.rawY; dragging = false; v.postDelayed(start, if (step == Step.ORDER) 90 else 380); false }
                 android.view.MotionEvent.ACTION_MOVE ->
                     if (!dragging) {
                         if (kotlin.math.abs(e.rawX - x0) > slop || kotlin.math.abs(e.rawY - y0) > slop) v.removeCallbacks(start)
@@ -400,9 +519,9 @@ class MorePanel(ctx: Context, private val t: KbTheme, barIds: List<String>, priv
                         var best = slot; var bd = Float.MAX_VALUE
                         for (j in views.indices) { val d = (px - cx(j)) * (px - cx(j)) + (py - cy(j)) * (py - cy(j)); if (d < bd) { bd = d; best = j } }
                         if (best != slot) {
-                            bar.remove(list[i].id); bar.add(best, list[i].id); slot = best
+                            order.remove(list[i].id); order.add(best, list[i].id); slot = best
                             for (j in views.indices) if (j != i) {
-                                val sj = bar.indexOf(list[j].id)
+                                val sj = order.indexOf(list[j].id)
                                 views[j].animate().translationX(cx(sj) - cx(j)).translationY(cy(sj) - cy(j)).setDuration(140).start()
                             }
                         }
@@ -410,7 +529,7 @@ class MorePanel(ctx: Context, private val t: KbTheme, barIds: List<String>, priv
                     }
                 android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> {
                     v.removeCallbacks(start)
-                    if (dragging) { dragging = false; onBarChange(bar.toList()); render(); true } else false
+                    if (dragging) { dragging = false; save(); render(); true } else false
                 }
                 else -> false
             }
@@ -420,7 +539,8 @@ class MorePanel(ctx: Context, private val t: KbTheme, barIds: List<String>, priv
     private fun tile(tool: Tool): View {
         val pos = bar.indexOf(tool.id)
         val selected = editing && pos >= 0
-        val fgc = if (selected) (if (t.glass) t.popSelFg else t.bar) else t.fg
+        val badge = step == Step.PICK || (step == Step.ORDER && pos >= 0)
+        val fgc = if (selected) t.onAcc else t.fg
         val box = FrameLayout(context).apply {
             background = roundBg(if (selected) t.acc else t.key, context.dp(12f), t.line, if (t.glass) 2 else 0)
         }
@@ -434,7 +554,7 @@ class MorePanel(ctx: Context, private val t: KbTheme, barIds: List<String>, priv
             ellipsize = TextUtils.TruncateAt.END; setPadding(pad / 3, pad / 3, pad / 3, 0)
         }, LayoutParams(MATCH, WRAP))
         box.addView(col, FrameLayout.LayoutParams(MATCH, MATCH))
-        if (editing) box.addView(TextView(context).apply {
+        if (badge) box.addView(TextView(context).apply {
             text = if (pos >= 0) "${pos + 1}" else "+"
             textSize = 11f; gravity = Gravity.CENTER; typeface = Fonts.w(700)
             setTextColor(if (pos >= 0) t.acc else t.hint)
@@ -442,6 +562,7 @@ class MorePanel(ctx: Context, private val t: KbTheme, barIds: List<String>, priv
         }, FrameLayout.LayoutParams(context.dp(18f).toInt(), context.dp(18f).toInt(), Gravity.TOP or Gravity.END).apply { setMargins(0, pad / 2, pad / 2, 0) })
         box.setOnClickListener {
             if (!editing) { onAction(tool.id); return@setOnClickListener }
+            if (step == Step.ORDER) return@setOnClickListener
             if (pos >= 0) bar.remove(tool.id)
             else if (bar.size >= Tools.MAX) { android.widget.Toast.makeText(context, context.getString(R.string.the_bar_already_has_tools_remove, Tools.MAX), android.widget.Toast.LENGTH_SHORT).show(); return@setOnClickListener }
             else bar += tool.id
@@ -495,7 +616,7 @@ class TranslateBar(ctx: Context, val t: KbTheme, onTarget: () -> Unit, onSend: (
         boxes.addView(src, LayoutParams(0, WRAP, 1f).apply { marginEnd = pad / 2 })
         boxes.addView(dst, LayoutParams(0, WRAP, 1f).apply { marginEnd = pad / 2 })
         boxes.addView(TextView(ctx).apply {
-            text = "✓"; textSize = 18f; gravity = Gravity.CENTER; setTextColor(if (t.glass) t.popSelFg else t.bar)
+            text = "✓"; textSize = 18f; gravity = Gravity.CENTER; setTextColor(t.onAcc)
             background = roundBg(t.acc, ctx.dp(8f)); setOnClickListener { onSend() }
         }, LayoutParams(ctx.dp(46f).toInt(), MATCH))
         addView(boxes)
@@ -539,16 +660,9 @@ class SizePanel(ctx: Context, private val t: KbTheme, private val prefs: android
         val value = TextView(ctx).apply { text = "$cur%"; textSize = 17f; setTextColor(t.acc); typeface = Fonts.w(700); textDirection = View.TEXT_DIRECTION_LTR }
         head.addView(value)
         addView(head, LayoutParams(MATCH, WRAP))
-        val seek = android.widget.SeekBar(ctx).apply {
+        val seek = GlassSlider(ctx, t.acc or 0xFF000000.toInt(), t.dark).apply {
             max = 70; progress = cur - 70
-            progressTintList = android.content.res.ColorStateList.valueOf(t.acc); thumbTintList = android.content.res.ColorStateList.valueOf(t.acc)
-            setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
-                override fun onProgressChanged(s: android.widget.SeekBar?, p: Int, fromUser: Boolean) {
-                    prefs.edit().putInt(Prefs.HEIGHT, 70 + p).apply(); value.text = "${70 + p}%"; onApply()
-                }
-                override fun onStartTrackingTouch(s: android.widget.SeekBar?) {}
-                override fun onStopTrackingTouch(s: android.widget.SeekBar?) {}
-            })
+            onChange = { p -> prefs.edit().putInt(Prefs.HEIGHT, 70 + p).apply(); value.text = "${70 + p}%"; onApply() }
         }
         addView(seek, LayoutParams(MATCH, WRAP).apply { topMargin = pad; bottomMargin = pad })
         val row = LinearLayout(ctx).apply { orientation = HORIZONTAL; gravity = Gravity.CENTER }
@@ -649,6 +763,47 @@ class GifPanel(ctx: Context, private val t: KbTheme, private val key: String, pr
             val iv = h.itemView as android.widget.ImageView
             GifImages.load(item.preview, iv)
             iv.setOnClickListener { onPick(item) }
+        }
+    }
+}
+
+/**
+ * Shown once, the first time a panel opens, in its place: what it does and how to make it yours, in a few lines that
+ * come in one after the other. "Got it" opens the panel itself; the intro never shows again.
+ */
+@SuppressLint("ViewConstructor")
+class PanelIntro(ctx: Context, t: KbTheme, icon: Int, title: String, lines: List<String>, extra: Pair<String, () -> Unit>?, onDone: () -> Unit) : ScrollView(ctx) {
+    init {
+        isFillViewport = true
+        val pad = ctx.dp(14f).toInt()
+        val col = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; layoutDirection = L.dir(context); setPadding(pad, pad, pad, pad) }
+        addView(col, LayoutParams(MATCH, MATCH))
+        val anim = ArrayList<View>()
+        // the panel's own icon in a soft accent circle
+        col.addView(FrameLayout(ctx).apply {
+            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor((t.acc and 0xFFFFFF) or 0x2E000000) }
+            addView(android.widget.ImageView(ctx).apply { setImageDrawable(ctx.getDrawable(icon)!!.mutate().apply { setTint(t.acc) }) },
+                FrameLayout.LayoutParams(ctx.dp(26f).toInt(), ctx.dp(26f).toInt(), Gravity.CENTER))
+        }.also { anim += it }, LinearLayout.LayoutParams(ctx.dp(44f).toInt(), ctx.dp(44f).toInt()))
+        col.addView(TextView(ctx).apply { text = title; textSize = 16f; typeface = Fonts.w(700); setTextColor(t.fg); gravity = Gravity.CENTER; setPadding(0, pad / 3, 0, pad / 2) }.also { anim += it })
+        lines.forEach { l ->
+            col.addView(LinearLayout(ctx).apply {
+                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; layoutDirection = L.dir(context)
+                background = roundBg(t.key, ctx.dp(12f), t.line, if (t.glass) 2 else 0)
+                setPadding(pad, pad / 2, pad, pad / 2)
+                addView(View(ctx).apply { background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(t.acc) } },
+                    LinearLayout.LayoutParams(ctx.dp(7f).toInt(), ctx.dp(7f).toInt()).apply { marginEnd = pad * 2 / 3 })
+                addView(TextView(ctx).apply { text = l; textSize = 13.5f; setTextColor(t.fg); textDirection = TEXT_DIRECTION_LOCALE }, LinearLayout.LayoutParams(0, WRAP, 1f))
+            }.also { anim += it }, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = pad / 3 })
+        }
+        val btns = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER; layoutDirection = L.dir(context) }
+        extra?.let { (label, go) -> btns.addView(ctx.pill(label, t) { go() }, LinearLayout.LayoutParams(WRAP, WRAP).apply { marginEnd = pad / 2 }) }
+        btns.addView(ctx.pill(ctx.getString(R.string.intro_got_it), t, on = true) { onDone() })
+        col.addView(btns.also { anim += it }, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = pad / 2 })
+        // the rows rise in one after the other
+        anim.forEachIndexed { i, v ->
+            v.alpha = 0f; v.translationY = ctx.dp(14f)
+            v.animate().alpha(1f).translationY(0f).setStartDelay(60L + i * 70L).setDuration(260).setInterpolator(android.view.animation.DecelerateInterpolator()).start()
         }
     }
 }

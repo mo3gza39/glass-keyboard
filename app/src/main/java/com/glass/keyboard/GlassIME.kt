@@ -50,6 +50,10 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
     internal lateinit var autofillRow: android.widget.HorizontalScrollView
     internal lateinit var content: FrameLayout
     internal lateinit var kv: KeyboardView
+    /** The letters and, in one-handed mode, the strip beside them (switch side / back to full width). */
+    internal lateinit var kvHolder: LinearLayout
+    /** The app being typed in (its package name), for the per-app modes. */
+    internal var appPkg: String? = null
 
     internal var langs = listOf("ar", "en")
     internal var lang = "ar"
@@ -63,10 +67,23 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
     internal var noLearnField = false
     /** The translation box above the toolbar. */
     internal val tr = TranslationController(this)
+    internal val cs = ClipSearch(this)
+    /** What is in the calculator, kept while the keyboard is open so it is still there when the calculator comes back. */
+    internal var calcExpr = ""
+    /** The word a held-down suggestion asks to remove, until it is answered. */
+    internal var pendingRemove: String? = null
+    /** The screenshot offered in the strip (Send / Edit / ✕), see ImeShots. */
+    internal var shotOffer: Shot? = null
+    /** A key was pressed since the keyboard opened: the screenshot gives the strip back to the suggestions (until it opens again, or the field is empty). */
+    internal var shotTyped = false
+    internal val voice = VoiceInput(this)
+    /** The keyboard's own box the keys type into (translation or clipboard search), or null: they type into the app. */
+    internal val box: TypingBox? get() = if (tr.on) tr else if (cs.on) cs else null
+    internal val boxOn get() = tr.on || cs.on
+    internal val bx: TypingBox get() = box!!
     /** The phone's clipboard into the history, and the "just copied" offer in the strip. */
     internal val clip = ClipboardWatcher(this)
     internal var mode = Mode.KEYS
-    internal var snippets: List<Snippets.Snippet> = emptyList()
     /** Shortcut / command suggestions on the strip right now: what is shown → what it writes. */
     internal var shortcutSugg: Map<String, String> = emptyMap()
     internal val dicts = HashMap<String, Dictionary>()
@@ -84,6 +101,8 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
         override fun removeEldestEntry(e: MutableMap.MutableEntry<String, String>?) = size > 300
     }
     internal var lastCorrection: Pair<String, String>? = null
+    /** What the strip showed space would do to the word being typed (see [SpacePreview]); space does exactly that. */
+    internal var spacePreview: SpacePreview? = null
     internal var lastAutoSpace = false
     /** Where each letter of the current word was tapped (see KeyboardView.tapOptions). */
     internal val taps = ArrayList<List<Pair<String, Float>>>()
@@ -101,12 +120,16 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
     override fun onCreate() {
         super.onCreate()
         Prefs.migrate(prefs)
+        Tools.keepOldDefault(this, prefs)
+        Updates.schedule(this)
+        NetLog.init(this); Stats.init(this)
+        Translate.refreshModels()   // which translation languages are on the phone, so a missing one is reported at once
         sounds = Sounds(this)
         clips = ClipStore.shared(this)
-        val purge = !prefs.getBoolean("tokens_purged_b1", false)
+        val purge = !prefs.getBoolean("tokens_purged_b7", false)
         tokens = TokenStore(filesDir).also { t -> scope.launch {
             withContext(Dispatchers.IO) {
-                if (purge) { TokenStore.purgeNumbersOnce(filesDir); prefs.edit().putBoolean("tokens_purged_b1", true).apply() }
+                if (purge) { TokenStore.purgeNumbersOnce(filesDir); prefs.edit().putBoolean("tokens_purged_b7", true).apply() }
                 t.load()
             }
             updateSuggestions()
@@ -120,7 +143,7 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
     }
 
     override fun onDestroy() {
-        clip.stop()
+        clip.stop(); watchShots(false)
         dicts.values.forEach { it.save() }
         tokens.save()
         sounds.release(); Translate.close(); scope.cancel()
@@ -137,7 +160,13 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
 
     // ---------------------------------------------------------------- views
     override fun onCreateInputView(): View {
-        val r = FrameLayout(this).apply { clipChildren = false; clipToPadding = false }
+        // every touch on the keyboard counts: a showing hide button goes a moment later, and the idle count starts again
+        val r = object : FrameLayout(this) {
+            override fun dispatchTouchEvent(e: android.view.MotionEvent): Boolean {
+                if (e.actionMasked == android.view.MotionEvent.ACTION_DOWN) keyboardTouched()
+                return super.dispatchTouchEvent(e)
+            }
+        }.apply { clipChildren = false; clipToPadding = false }
         bgImage = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
         column = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; clipChildren = false; clipToPadding = false }
         bar = BarView(this, this)
@@ -146,6 +175,8 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
         autofillRow = Autofill.row(this)
         content = FrameLayout(this).apply { clipChildren = false; clipToPadding = false }
         kv = KeyboardView(this, this)
+        // always left to right: in one-handed mode "left" means the left of the screen, whatever the phone's language
+        kvHolder = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; clipChildren = false; clipToPadding = false; layoutDirection = View.LAYOUT_DIRECTION_LTR }
         // the translation box sits above the toolbar, so the suggestions stay right on top of the letters
         column.addView(trHolder, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         column.addView(bar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
@@ -161,6 +192,8 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
         })
         root = r
         applyTheme()
+        // the setting may have changed in the settings screen: every loaded language follows it
+        Prefs.blockOffensive(prefs).let { b -> dicts.values.forEach { it.blockOffensive = b } }
         showMode(Mode.KEYS)
         return r
     }
@@ -210,6 +243,8 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
             r.setBackgroundColor(theme.bg); column.background = null
         }
         if (tr.on) tr.build()
+        if (cs.on) cs.build()
+        applyOneHand()
         styleNavBar()
     }
 
@@ -261,15 +296,28 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
         // the emoji and clipboard panels take the suggestion strip's place (the emoji tabs sit where it was); every panel takes
         // the emoji row's place when that row is on. The keyboard keeps its height either way.
         val w = resources.displayMetrics.widthPixels
-        val hideStrip = m == Mode.EMOJI || m == Mode.CLIP
+        val hideStrip = m == Mode.EMOJI || m == Mode.CLIP || m == Mode.MORE || m == Mode.CALC
         bar.stripHidden = hideStrip
         val extra = (if (m != Mode.KEYS && emojiRowAllowed()) emojiRow.heightFor(w) else 0) + (if (hideStrip) bar.stripHeightFor(w) else 0)
         val lp = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, panelHeight() + extra)
         if (m == Mode.CLIP) clip.sync()
-        when (m) {
+        // the first time the clipboard or the tools panel opens: what it does and how to make it yours, once
+        val introKey = when (m) { Mode.CLIP -> Prefs.INTRO_CLIP; Mode.MORE -> Prefs.INTRO_MORE; else -> null }
+        if (introKey != null && !prefs.getBoolean(introKey, false)) {
+            val done = { prefs.edit().putBoolean(introKey, true).apply(); showMode(m) }
+            content.addView(if (m == Mode.CLIP) PanelIntro(this, theme, R.drawable.ic_clipboard, getString(R.string.clipboard),
+                listOf(getString(R.string.intro_clip_1), getString(R.string.intro_clip_2), getString(R.string.intro_clip_3), getString(R.string.intro_clip_4)),
+                getString(R.string.intro_clip_sections) to { done(); openSettings(SettingsPage.CLIPBOARD) }, done)
+            else PanelIntro(this, theme, R.drawable.ic_more, getString(R.string.tools),
+                listOf(getString(R.string.intro_more_1), getString(R.string.intro_more_2, Tools.MAX), getString(R.string.intro_more_3), getString(R.string.intro_more_4)),
+                null, done), lp)
+        } else when (m) {
             Mode.EMOJI -> content.addView(EmojiPanel(this, theme, Glass.emojiTypeface(this), EmojiHistory.recent(prefs),
-                { e -> commit(e); EmojiHistory.used(prefs, e, learning()) }, { showMode(Mode.KEYS) }, { deleteBack() }, mirrorBack = !isLatin), lp)
-            Mode.CLIP -> content.addView(ClipPanel(this, theme, clips, { t -> commit(t); showMode(Mode.KEYS) }, { openSettings(SettingsPage.CLIPBOARD) }), lp)
+                { e -> commit(e); EmojiHistory.used(prefs, e, learning()); if (learning()) Stats.emoji() }, { showMode(Mode.KEYS) }, { deleteBack() }, mirrorBack = !isLatin), lp)
+            Mode.CLIP -> content.addView(ClipPanel(this, theme, clips, { t -> commit(t); showMode(Mode.KEYS) },
+                { showMode(Mode.KEYS); cs.open(); shift = 0; updateShiftAuto(); rebuildLayout(); updateSuggestions() },
+                ShotRow.Hooks(Shots.enabled(prefs) && !privateMode(), Shots.allowed(this), { if (shotsShown()) Shots.recent(this, Shots.PANEL_MAX, Shots.PANEL_AGE) else emptyList() },
+                    { sendShot(it) }, { editShot(it) }, { askShotsPermission() })), lp)
             Mode.QUICK_SETTINGS -> content.addView(QuickSettingsPanel(this, theme, {
                 applyTheme(); rebuildLayout(); showMode(Mode.QUICK_SETTINGS); sounds.play('k')
             }, { openSettings() }), lp)
@@ -278,8 +326,14 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
             Mode.SIZE -> content.addView(SizePanel(this, theme, prefs, { bar.requestLayout() }, { showMode(Mode.KEYS) }), lp)
             Mode.MORE -> content.addView(MorePanel(this, theme, Tools.bar(prefs), { runTool(it, fromPanel = true) }, { ids ->
                 Tools.setBar(prefs, ids); refreshToolbar()
-            }, rtlText = !isLatin), lp)
-            Mode.KEYS -> { mode = Mode.KEYS; content.addView(kv, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)) }
+            }, rtlText = !isLatin, moreIds = Tools.more(prefs), onMoreChange = { Tools.setMore(prefs, it) }), lp)
+            Mode.CALC -> content.addView(CalcPanel(this, theme, calcExpr, { calcExpr = it }, { line ->
+                commit(line); calcExpr = ""; showMode(Mode.KEYS); updateShiftAuto(); updateSuggestions()
+            }, { showMode(Mode.KEYS) }, { sounds.play('k'); if (prefs.getBoolean(Prefs.HAPTIC, false)) kv.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP) }), lp)
+            Mode.VOICE -> content.addView(VoicePanel(this, theme, Prefs.LANG_NAMES[lang] ?: lang,
+                getString(if (privateMode()) R.string.voice_note_private else R.string.voice_note),
+                { voice.stop() }, { voice.cancel(); showMode(Mode.KEYS) }, { voice.detached(it) }).also { voice.attach(it) }, lp)
+            Mode.KEYS -> { mode = Mode.KEYS; content.addView(kvHolder, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)) }
         }
         // switching between the keys and a panel (emoji, clipboard, settings…) fades the new one in
         content.getChildAt(0)?.let { v ->
@@ -306,7 +360,7 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
     internal fun onRowEmoji(e: String) {
         sounds.play('k')
         lastDeleted = null; lastAutoSpace = false; lastCorrection = null; taps.clear()
-        commit(e); EmojiHistory.used(prefs, e, learning())
+        commit(e); EmojiHistory.used(prefs, e, learning()); if (learning()) Stats.emoji()
         refreshEmojiRow(); updateShiftAuto(); updateSuggestions()
     }
 
@@ -316,6 +370,7 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
         bar.activeIds = buildSet {
             mode.tool?.let { add(it) }
             if (tr.on) add("translate"); if (incognito || autoIncognito) add("incognito")
+            if ((prefs.getString(Prefs.ONE_HAND, "off") ?: "off") != "off") add("one_hand")
         }
     }
 
@@ -325,18 +380,25 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
         if (root == null) return
         langs = Prefs.enabledLangs(prefs)
         if (lang !in langs) lang = langs.first()
-        snippets = Snippets.parse(prefs.getString(Prefs.SNIPPETS, null))
+        Stats.enabled = prefs.getBoolean(Prefs.STATS, true)
         val cls = info.inputType and InputType.TYPE_MASK_CLASS
-        val variation = info.inputType and InputType.TYPE_MASK_VARIATION
         val password = isPasswordType(info.inputType)
-        autoIncognito = password || (info.imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING) != 0
-        noLearnField = cls == InputType.TYPE_CLASS_NUMBER || cls == InputType.TYPE_CLASS_PHONE || cls == InputType.TYPE_CLASS_DATETIME
-        field = when {
-            cls == InputType.TYPE_CLASS_TEXT && (variation == InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS || variation == InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS) -> FieldKind.EMAIL
-            cls == InputType.TYPE_CLASS_TEXT && variation == InputType.TYPE_TEXT_VARIATION_URI -> FieldKind.URL
-            else -> FieldKind.TEXT
-        }
-        noCorrect = field != FieldKind.TEXT || password || (info.inputType and InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS) != 0
+        // per-app mode: this app's own language, incognito, auto-correct (settings → per-app modes)
+        val pkg = info.packageName?.takeIf { it != packageName }
+        val newApp = pkg != appPkg
+        appPkg = pkg
+        val appMode = AppModes.get(prefs, pkg)
+        autoIncognito = password || appMode.incognito || (info.imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING) != 0
+        if (!autoIncognito && !incognito) { AppModes.seen(prefs, pkg); AppModes.remember(this, prefs, pkg) }
+        // a new app opens in its own language (fixed, or the last one used there), else in the keyboard's usual one
+        if (newApp && !restarting) (AppModes.startLang(prefs, pkg, langs) ?: prefs.getString(Prefs.LANG, lang)?.takeIf { it in langs })
+            ?.takeIf { it != lang }?.let { l -> lang = l; dict(l); emojiFor(l) }
+        // A terminal or a game's own text box (no input type at all): a password typed there looks like any text, so
+        // nothing is learned, and commands are never "corrected".
+        val raw = info.inputType == InputType.TYPE_NULL
+        noLearnField = raw || cls == InputType.TYPE_CLASS_NUMBER || cls == InputType.TYPE_CLASS_PHONE || cls == InputType.TYPE_CLASS_DATETIME
+        field = Fields.kind(info.inputType)
+        noCorrect = field != FieldKind.TEXT || password || raw || appMode.noCorrect || Fields.noAutoCorrect(info.inputType)
         page = when (cls) {
             InputType.TYPE_CLASS_NUMBER, InputType.TYPE_CLASS_PHONE -> Layouts.PAGE_NUMPAD
             InputType.TYPE_CLASS_DATETIME -> 1
@@ -344,13 +406,8 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
         }
         val action = info.imeOptions and EditorInfo.IME_MASK_ACTION
         val noAction = (info.imeOptions and EditorInfo.IME_FLAG_NO_ENTER_ACTION) != 0
-        kv.enterIcon = when {
-            noAction -> R.drawable.ic_enter
-            action == EditorInfo.IME_ACTION_SEARCH -> R.drawable.ic_search
-            action == EditorInfo.IME_ACTION_SEND || action == EditorInfo.IME_ACTION_GO -> R.drawable.ic_send
-            else -> R.drawable.ic_enter
-        }
-        if (!restarting) tr.close()
+        kv.enterIcon = Fields.enterIcon(action, noAction)
+        if (!restarting) { tr.close(); cs.close() }
         lastCorrection = null; lastAutoSpace = false
         clip.sync()
         clip.refresh()
@@ -358,6 +415,8 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
         shift = 0
         showMode(Mode.KEYS)
         updateShiftAuto(); rebuildLayout(); updateSuggestions()
+        shotTyped = false
+        refreshShot()
         main.postDelayed({ syncSubtype() }, 300)   // system calls: not on the way of the first key
         // with the one-time adb grant the keyboard picks its own spell checker, once: a later choice of yours is left alone
         if (!prefs.getBoolean("checker_auto_done", false) && SpellSetup.canWrite(this)) {
@@ -380,18 +439,34 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
         return true
     }
 
+    internal var shotWatch: android.database.ContentObserver? = null
+    internal val idleShow = Runnable { showHideButton() }
+    internal val idleHide = Runnable { if (root != null) { bar.hideShown = false; bar.hideGlow = false } }
+
+    override fun onWindowShown() {
+        super.onWindowShown()
+        if (root != null) { refreshShot(opening = true); watchShots(true); armIdleHide(); maybeSwipeTeach() }
+    }
+
+    override fun onWindowHidden() {
+        watchShots(false); stopIdleHide()
+        super.onWindowHidden()
+    }
+
     override fun onFinishInputView(finishingInput: Boolean) {
         if (root != null) Autofill.clear(autofillRow)
+        voice.cancel(); if (mode == Mode.VOICE && root != null) showMode(Mode.KEYS)
         runCatching { learnToken() }   // a number typed last, with no space or enter after it
         super.onFinishInputView(finishingInput)
         dicts.values.forEach { it.save() }
         tokens.save()
+        Stats.flush()
     }
 
     override fun onUpdateSelection(os: Int, oe: Int, ns: Int, ne: Int, cs: Int, ce: Int) {
         super.onUpdateSelection(os, oe, ns, ne, cs, ce)
         selStart = ns; selEnd = ne
-        if (tr.on) return
+        if (boxOn) return
         // the cursor moved without a key press of ours (a tap in the text, the app changed it): the touches kept for the word are stale
         if (SystemClock.uptimeMillis() - lastKeyAt > 400) taps.clear()
         main.removeCallbacks(selRefresh); main.postDelayed(selRefresh, 30)
@@ -419,12 +494,13 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
         kv.rows = Layouts.build(layoutLang, page, shift > 0 && isLatin, !prefs.getBoolean(Prefs.SWIPE, true), enterKey, field.name.lowercase(), digitsStyle(), Prefs.second(prefs), Prefs.layout(prefs, layoutLang))
         kv.shiftState = if (isLatin) shift else 0
         kv.mirrorBack = !isLatin
+        kv.mirrorBrackets = !isLatin
         bar.rtlText = !isLatin
     }
 
     internal fun updateShiftAuto() {
         if (!isLatin || page != 0 || shift == 2 || root == null) return
-        val want = if (tr.on) tr.ed.before().let { b -> b.isEmpty() || b.trimEnd().lastOrNull()?.let { it in ".!?" } == true && b.endsWith(" ") }
+        val want = if (boxOn) bx.ed.before().let { b -> b.isEmpty() || b.trimEnd().lastOrNull()?.let { it in ".!?" } == true && b.endsWith(" ") }
         else (currentInputConnection?.getCursorCapsMode(currentInputEditorInfo?.inputType ?: 0) ?: 0) != 0
         val ns = if (want) 1 else 0
         if (ns != shift) { shift = ns; rebuildLayout() }
@@ -451,6 +527,9 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
 
     override fun onKey(k: Key, text: String?) {
         lastKeyAt = SystemClock.uptimeMillis()
+        // typing on answers "no" to a pending "remove this suggestion?"
+        if (bar.removeAsk != null) { bar.removeAsk = null; pendingRemove = null }
+        shotTyped = true
         val wasAutoSpace = lastAutoSpace
         lastAutoSpace = false
         lastDeleted = null
@@ -459,6 +538,7 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
         when (k.type) {
             KT.CHAR -> {
                 val out = text ?: k.out
+                if (learning() && out.length == 1 && out[0].isLetter()) Stats.letter(lastKeyAt)
                 if (out.length == 1 && isWordChar(out[0]) && out !in seps) taps += (if (text == null && tap != null) tap else listOf(out.lowercase() to 0f))
                 else if (out !in seps) taps.clear()
                 if (out in seps) {
@@ -497,7 +577,10 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
             KT.GLOBE -> switchLang(1)
             KT.SPACER -> {}
         }
-        updateShiftAuto()
+        // after a letter or digit, capitals can't come on: skip asking the app (a call into the other app on every key)
+        // (all-capitals fields keep asking: there every letter is a capital)
+        val capsAll = (currentInputEditorInfo?.inputType ?: 0) and android.text.InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS != 0
+        if (capsAll || !(k.type == KT.CHAR && (text ?: k.out).let { it.length == 1 && it[0].isLetterOrDigit() })) updateShiftAuto()
         updateSuggestions()
     }
 
@@ -514,7 +597,7 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
 
     override fun onBackSelect(words: Int) {
         sounds.play('d')
-        if (tr.on) { selText = tr.ed.before(); selAnchor = words; return }
+        if (boxOn) { selText = bx.ed.before(); selAnchor = words; return }
         val ic = currentInputConnection ?: return
         if (selAnchor < 0) { selAnchor = liveCursor(ic); selText = ic.getTextBeforeCursor(3000, 0)?.toString() ?: "" }
         val len = tailWords(selText, words)
@@ -523,8 +606,8 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
     }
 
     override fun onBackSelectDone(cancel: Boolean) {
-        if (tr.on) {
-            if (!cancel && selAnchor > 0) { val b = tr.ed.before(); val n = tailWords(b, selAnchor); lastDeleted = b.takeLast(n); tr.ed.deleteBefore(n); tr.refresh() }
+        if (boxOn) {
+            if (!cancel && selAnchor > 0) { val b = bx.ed.before(); val n = tailWords(b, selAnchor); lastDeleted = b.takeLast(n); bx.ed.deleteBefore(n); bx.refresh() }
             selAnchor = -1; return
         }
         val ic = currentInputConnection
@@ -541,13 +624,13 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
 
     override fun onCursorMove(dir: Int) {
         // in the translation box: right-to-left text goes forward to the left on screen
-        if (tr.on) { tr.ed.moveBy(if (isLatin) dir else -dir); tr.refreshCaret(); return }
+        if (boxOn) { bx.ed.moveBy(if (isLatin) dir else -dir); bx.refreshCaret(); return }
         lastCorrection = null
         sendDownUpKeyEvents(if (dir < 0) KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_RIGHT)
     }
 
     override fun onCursorMoveV(dir: Int) {
-        if (tr.on) return
+        if (boxOn) return
         lastCorrection = null
         sendDownUpKeyEvents(if (dir < 0) KeyEvent.KEYCODE_DPAD_UP else KeyEvent.KEYCODE_DPAD_DOWN)
     }
@@ -582,15 +665,16 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
         val i = (langs.indexOf(lang) + dir + langs.size) % langs.size
         lang = langs[i]
         prefs.edit().putString(Prefs.LANG, lang).apply()
+        AppModes.usedLang(prefs, appPkg, lang)
         dict(lang); page = 0; shift = 0
         syncSubtype()
-        kv.animateChange(dir) { rebuildLayout() }
+        kv.animateChange { rebuildLayout() }
         updateShiftAuto(); updateSuggestions()
         tr.languageChanged()
     }
 
     internal fun onEnter() {
-        if (tr.on) { tr.send(); return }
+        if (boxOn) { bx.send(); return }
         val info = currentInputEditorInfo ?: return
         val ic = currentInputConnection ?: return
         val action = info.imeOptions and EditorInfo.IME_MASK_ACTION
@@ -600,7 +684,7 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
     }
 
     // ---------------------------------------------------------------- toolbar
-    override fun onTool(id: String) = runTool(id, fromPanel = false)
+    override fun onTool(id: String) { endTip(); runTool(id, fromPanel = false) }
 
     /** Tap on the "just copied" offer in the strip: it is pasted. */
     override fun onClipOffer() {
@@ -611,6 +695,12 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
         updateShiftAuto(); updateSuggestions()
     }
     override fun onSuggestion(index: Int, word: String) = handleSuggestion(index, word)
+    override fun onSuggestionLong(index: Int, word: String) = askRemoveSuggestion(word)
+    override fun onRemoveSuggestion(word: String, remove: Boolean) = answerRemoveSuggestion(remove)
     override fun onUndoCorrection() = undoCorrection()
+    override fun onShot(action: String) {
+        val s = shotOffer ?: return
+        when (action) { "send" -> sendShot(s); "edit" -> editShot(s); else -> dismissShot() }
+    }
 
 }

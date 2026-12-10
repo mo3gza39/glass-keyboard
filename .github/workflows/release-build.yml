@@ -58,12 +58,27 @@ jobs:
           ./gradlew --no-daemon assemblePublicRelease
           cp app/build/outputs/apk/public/release/app-public-release.apk "Glass-Keyboard-Build-${{ steps.v.outputs.name }}.apk"
           rm -f "$RUNNER_TEMP/release.jks"
+      - name: Fingerprints for the notes
+        run: |
+          apk="Glass-Keyboard-Build-${{ steps.v.outputs.name }}.apk"
+          # a build-tools version that runs on the job's Java 17 (the newest ones may need a newer Java)
+          signer=""
+          for v in 35.0.0 34.0.0 33.0.2; do [ -x "$ANDROID_HOME/build-tools/$v/apksigner" ] && { signer="$ANDROID_HOME/build-tools/$v/apksigner"; break; }; done
+          [ -n "$signer" ] || signer=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | head -1)
+          echo "apksigner: $signer"
+          out=$("$signer" verify --print-certs "$apk" 2>&1) || { echo "$out"; echo "::error::apksigner could not read the APK"; exit 1; }
+          cert=$(echo "$out" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')
+          if [ -z "$cert" ]; then echo "::error::The APK is not signed"; exit 1; fi
+          { cat BUILD_NOTES.md; echo; echo "---"; echo
+            echo "**التحقق** (شوف docs/SIGNING.md)"; echo
+            echo "- بصمة شهادة التوقيع SHA-256: \`$cert\`"
+            echo "- SHA-256 للملف: \`$(sha256sum "$apk" | cut -d' ' -f1)\`"; } > "$RUNNER_TEMP/notes.md"
       - name: Publish release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: build-${{ steps.v.outputs.name }}
           name: Glass Keyboard Build ${{ steps.v.outputs.name }}
           target_commitish: ${{ github.sha }}
-          body_path: BUILD_NOTES.md
+          body_path: ${{ runner.temp }}/notes.md
           make_latest: true
           files: "Glass-Keyboard-Build-${{ steps.v.outputs.name }}.apk"

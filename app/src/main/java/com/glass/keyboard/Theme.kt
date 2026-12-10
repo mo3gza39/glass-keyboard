@@ -6,6 +6,7 @@ import android.content.res.Configuration
 
 object Prefs {
     fun of(c: Context): SharedPreferences = c.getSharedPreferences("glass", Context.MODE_PRIVATE)
+    fun blockOffensive(p: SharedPreferences) = p.getBoolean(BLOCK_OFFENSIVE, BuildConfig.BLOCK_OFFENSIVE)
     const val THEME = "theme"        // auto | light | dark | glass
     const val SOUND = "sound"        // modern | classic | off
     const val VOLUME = "volume"      // 0..100
@@ -17,19 +18,31 @@ object Prefs {
     const val SUGG = "sugg"
     const val POPUP = "key_popup"
     const val AUTOCORRECT = "autocorrect"
+    const val INTRO_CLIP = "intro_clip"   // the clipboard explained itself (once)
+    const val INTRO_MORE = "intro_more"   // the tools panel explained itself (once)
+    const val HIDE_BUTTON = "hide_button"     // the hide button comes after a while without typing
+    const val HIDE_GLOW_N = "hide_glow_n"     // how many times it came glowing
+    const val SWIPE_TAUGHT = "swipe_taught"   // "swipe the toolbar down" was shown (once)
+    const val WELCOMED = "welcomed"     // the welcome screens were seen or skipped
+    const val TIP_LEFT = "tip_left_done"     // the first correction explained "one letter back" (once)
     const val HINTS = "key_hints"      // small symbols on the keys
     const val REAL_BLUR = "real_blur"  // Liquid: blur what is behind the keyboard (Android 12+, when the phone allows it)
     const val HEIGHT = "height_scale"  // keyboard height, 70..140 (percent)
     const val DIGITS = "digits_style"  // ar | en: the digits on the number row and the number pad (default Arabic ١٢٣; long press gives the other)
     const val EMOJI_ROW = "emoji_row"  // a row with your 8 most used emoji above the letters (off by default)
-    const val TR_ONLINE = "tr_online"  // translate with Google online (falls back to the on-device model)
+    const val TR_ONLINE = "tr_online"  // translate online with MyMemory (falls back to the on-device model)
+    const val MM_EMAIL = "mymemory_email"  // optional: sent to MyMemory so it allows ~50,000 characters a day instead of ~5,000
     const val SECOND = "second_lang"   // "" | es | de | fr: the keyboard is Arabic, and switching gives English merged with this language
     const val LEARN = "learn"          // learn new words, numbers and emoji habits while typing (on by default)
     const val CLIP_KEEP = "clip_keep"  // hours an unpinned clipboard item is kept: 1, 24, 168 (a week, default), 0 = until deleted
     const val MY_EMAILS = "my_emails"  // your own addresses, offered first in email fields
-    const val SNIPPETS = "snippets"    // text shortcuts: ";sig" → your signature (see Snippets)
+    const val BLOCK_OFFENSIVE = "block_offensive"   // swear words and slurs never offered (on in Build, off in V)
+    const val SPACE_AFTER_PICK = "space_after_pick" // a space after a picked suggestion (on by default)
+    const val SHOTS = "shots"          // a new screenshot offered in the strip and the last ones in the clipboard (needs the photos permission)
     const val COMMANDS = "commands"    // quick commands /ar /en /fix typed at the end of a sentence
     const val INLINE_AUTOFILL = "inline_autofill"  // passwords / cards / addresses from the autofill service in the strip (Android 11+)
+    const val ONE_HAND = "one_hand"    // off | left | right: the letters narrower, on one side of the screen
+    const val STATS = "stats"          // count typing statistics (numbers only); on by default
 
     /**
      * Settings saved by older versions, renamed once: the sound sets were "ios" (now "modern") and "modern" (now
@@ -52,7 +65,6 @@ object Prefs {
 
     val ALL_LANGS = listOf("ar", "en", "fr", "es", "de")
     val LANG_NAMES = mapOf("ar" to "العربية", "en" to "English", "fr" to "Français", "es" to "Español", "de" to "Deutsch")
-    val LANG_AR_NAMES = mapOf("ar" to "عربي", "en" to "إنجليزي", "fr" to "فرنسي", "es" to "إسباني", "de" to "ألماني")
 
     /** The language one of the keyboard's subtypes stands for: its extra value ("lang=ar"), else the start of its locale. */
     fun subtypeLang(s: android.view.inputmethod.InputMethodSubtype?): String? {
@@ -75,31 +87,35 @@ object Prefs {
 class KbTheme(
     val name: String,
     val bg: Int, val bar: Int, val key: Int, val fn: Int, val fg: Int, val hint: Int,
-    val line: Int, val acc: Int, val pop: Int, val popSelFg: Int, val glass: Boolean, val dark: Boolean,
+    val line: Int, val acc: Int, val pop: Int, val glass: Boolean, val dark: Boolean,
     /** Glass only: how opaque the frosted keys are (letter keys; function keys get ~60% of it). */
     val glassBase: Float = 0f,
     /** Liquid: floating panel, flat soft keys, regular-weight letters, capsule toolbar. */
     val liquid: Boolean = false
 ) {
+    /** Text and icons drawn on the accent colour: white or near-black, whichever reads better on it, in every theme. */
+    val onAcc: Int = if (MaterialTheme.contrast(0xFFFFFFFF.toInt(), acc or 0xFF000000.toInt()) >=
+        MaterialTheme.contrast(0xFF141416.toInt(), acc or 0xFF000000.toInt())) 0xFFFFFFFF.toInt() else 0xFF141416.toInt()
+
     companion object {
         // One accent everywhere: indigo #4F46E5 on light themes, its lighter shade #818CF8 on dark ones (Glass night keeps white)
         val LIGHT = KbTheme("light", 0xFFD8D8D8.toInt(), 0xFFFAFAFA.toInt(), 0xFFFAFAFA.toInt(), 0xFFEDEDED.toInt(),
-            0xFF2B2B2B.toInt(), 0xFF9B9B9B.toInt(), 0x1F000000, 0xFF4F46E5.toInt(), 0xFFFAFAFA.toInt(), 0xFFFFFFFF.toInt(), false, false)
+            0xFF2B2B2B.toInt(), 0xFF9B9B9B.toInt(), 0x1F000000, 0xFF4F46E5.toInt(), 0xFFFAFAFA.toInt(), false, false)
         val DARK = KbTheme("dark", 0xFF141416.toInt(), 0xFF1F1F22.toInt(), 0xFF3A3A3E.toInt(), 0xFF2A2A2E.toInt(),
-            0xFFF2F2F2.toInt(), 0xFF8E8E93.toInt(), 0x1AFFFFFF, 0xFF818CF8.toInt(), 0xFF4A4A4F.toInt(), 0xFFFFFFFF.toInt(), false, true)
+            0xFFF2F2F2.toInt(), 0xFF8E8E93.toInt(), 0x1AFFFFFF, 0xFF818CF8.toInt(), 0xFF4A4A4F.toInt(), false, true)
         /** Night glass: dark scrim over the picture, smoky keys, white letters. */
         val GLASS = KbTheme("glass", 0x66000000, 0x26000000, 0x29FFFFFF, 0x14FFFFFF,
-            0xFFFFFFFF.toInt(), 0xB3FFFFFF.toInt(), 0x33FFFFFF, 0xFFFFFFFF.toInt(), 0xF0202230.toInt(), 0xFF202230.toInt(), true, true, 0.13f)
+            0xFFFFFFFF.toInt(), 0xB3FFFFFF.toInt(), 0x33FFFFFF, 0xFFFFFFFF.toInt(), 0xF0202230.toInt(), true, true, 0.13f)
         /** Day glass: light frosted scrim, milky keys, dark letters. */
         val GLASS_LIGHT = KbTheme("glass", 0x59FFFFFF, 0x4DFFFFFF, 0x8CFFFFFF.toInt(), 0x59FFFFFF,
-            0xFF1C1D22.toInt(), 0x99000000.toInt(), 0x80FFFFFF.toInt(), 0xFF4F46E5.toInt(), 0xF5FFFFFF.toInt(), 0xFFFFFFFF.toInt(), true, false, 0.50f)
+            0xFF1C1D22.toInt(), 0x99000000.toInt(), 0x80FFFFFF.toInt(), 0xFF4F46E5.toInt(), 0xF5FFFFFF.toInt(), true, false, 0.50f)
 
         /** Liquid, night: smoky panel, soft translucent keys. */
         val LIQUID = KbTheme("liquid", 0xB3141418.toInt(), 0x33FFFFFF, 0x2EFFFFFF, 0x17FFFFFF,
-            0xFFFFFFFF.toInt(), 0x8CFFFFFF.toInt(), 0x1AFFFFFF, 0xFF818CF8.toInt(), 0xF22C2C32.toInt(), 0xFFFFFFFF.toInt(), false, true, liquid = true)
+            0xFFFFFFFF.toInt(), 0x8CFFFFFF.toInt(), 0x1AFFFFFF, 0xFF818CF8.toInt(), 0xF22C2C32.toInt(), false, true, liquid = true)
         /** Liquid, day: milky panel, near-white keys, dark letters. */
         val LIQUID_LIGHT = KbTheme("liquid", 0xB8EEF0F5.toInt(), 0x8CFFFFFF.toInt(), 0xE6FFFFFF.toInt(), 0x80D5D8E0.toInt(),
-            0xFF1C1C1E.toInt(), 0x8A3C3C43.toInt(), 0x14000000, 0xFF4F46E5.toInt(), 0xFAFFFFFF.toInt(), 0xFFFFFFFF.toInt(), false, false, liquid = true)
+            0xFF1C1C1E.toInt(), 0x8A3C3C43.toInt(), 0x14000000, 0xFF4F46E5.toInt(), 0xFAFFFFFF.toInt(), false, false, liquid = true)
 
         fun current(c: Context): KbTheme {
             val sysDark = (c.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
@@ -108,6 +124,7 @@ class KbTheme(
                 "dark" -> DARK
                 "glass" -> if (sysDark) GLASS else GLASS_LIGHT
                 "liquid" -> if (sysDark) LIQUID else LIQUID_LIGHT
+                "material" -> MaterialTheme.of(c, sysDark)
                 else -> if (sysDark) DARK else LIGHT
             }
         }

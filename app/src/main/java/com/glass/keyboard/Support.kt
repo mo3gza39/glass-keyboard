@@ -148,7 +148,8 @@ class ClipStore(ctx: Context) {
     /** How many items there are (after a wipe from the settings: none). */
     fun count(): Int { checkWiped(); return items.size }
 
-    fun sorted(): List<Clip> { checkWiped(); return items.filter { it.pinned } + items.filter { !it.pinned } }
+    /** Newest first; a pinned item stays where its time puts it (the Pinned tab gathers them). */
+    fun sorted(): List<Clip> { checkWiped(); return items.sortedByDescending { it.time } }
 
     /** Your sections, in the order you made them (kept even while empty). */
     fun cats(): List<String> = (prefs.getString(CATS, "") ?: "").split('\n').filter { it.isNotBlank() }
@@ -240,40 +241,113 @@ object Translate {
 
     private val net = Background.serial()
     private val main = android.os.Handler(android.os.Looper.getMainLooper())
-    /** After Google refuses or fails, it is left alone for a minute (on-device only meanwhile). */
+    /** After the online translation fails, it is left alone for a short while (on-device only meanwhile). */
     @Volatile private var onlineOffUntil = 0L
+    /** The on-device languages known to be on the phone (English is always there). Filled by [refreshModels]. */
+    @Volatile private var onPhone: Set<String> = setOf("en")
+    @Volatile private var modelsChecked = false
+    /** Languages being downloaded right now (with who waits for each), so a download is not started again on every key. */
+    private val downloading = HashMap<String, MutableList<(Boolean) -> Unit>>()
+
+    /** An answer never takes longer than this: past it the box says translation isn't working instead of waiting forever. */
+    const val TIMEOUT_MS = 10_000L
+    /** How long the online translation is skipped after it failed. It was a minute: one slow answer left the box on the phone model for that long. */
+    const val ONLINE_PAUSE_MS = 15_000L
+    /** How long the online translation is skipped once its free allowance for the day is used up. */
+    const val QUOTA_PAUSE_MS = 30 * 60_000L
 
     /**
-     * Google first when [online] (it understands Egyptian Arabic; it gets the text as typed), then the on-device model
-     * (which gets the Egyptian words put into standard Arabic). [onReady] runs on the main thread.
+     * MyMemory first when [online] (it gets the text as typed), then the on-device model
+     * (which gets the Egyptian words put into standard Arabic). [onReady] runs once, on the main thread: the text, or
+     * null with true when a language still has to be downloaded, or null with false when it failed.
+     *
+     * It used to wait for the on-device model to download "on Wi-Fi only": away from Wi-Fi that wait never ended, and the
+     * box said "translating…" for good. Now a missing language is reported at once (and fetched in the background on
+     * Wi-Fi), and every answer has a time limit.
      */
-    fun translate(from: String, to: String, text: String, online: Boolean, onReady: (String?, Boolean) -> Unit) {
-        if (!online || android.os.SystemClock.uptimeMillis() < onlineOffUntil) { translate(from, to, text, onReady); return }
+    fun translate(ctx: Context, from: String, to: String, text: String, online: Boolean, onReady: (String?, Boolean) -> Unit) {
+        if (from == to) { onReady(text, false); return }
+        val done = java.util.concurrent.atomic.AtomicBoolean(false)
+        val finish = { res: String?, needsModel: Boolean -> main.post { if (done.compareAndSet(false, true)) onReady(res, needsModel) }; Unit }
+        main.postDelayed({ finish(null, false) }, TIMEOUT_MS)
+        if (!online || android.os.SystemClock.uptimeMillis() < onlineOffUntil) { onDevice(ctx, from, to, text, finish); return }
         Background.run(net) {
-            val res = runCatching { OnlineTranslate.google(from, to, text) }.getOrNull()
-            if (res == null) onlineOffUntil = android.os.SystemClock.uptimeMillis() + 60_000
-            main.post { if (res != null) onReady(res, false) else translate(from, to, text, onReady) }
+            val email = Prefs.of(ctx).getString(Prefs.MM_EMAIL, "")
+            val res = runCatching { OnlineTranslate.translate(from, to, text, email) }.getOrNull()
+            if (res != null) { finish(res, false); return@run }
+            // the day's free allowance used up: no point asking on every key, the phone translates for the next half hour
+            onlineOffUntil = android.os.SystemClock.uptimeMillis() + if (OnlineTranslate.quotaFinished) QUOTA_PAUSE_MS else ONLINE_PAUSE_MS
+            main.post { onDevice(ctx, from, to, text, finish) }
         }
     }
 
-    fun translate(from: String, to: String, text: String, onReady: (String?, Boolean) -> Unit) {
-        val t = get(from, to)
-        // the translator only knows standard Arabic: Egyptian words are put into it first
-        val src = if (from == "ar") Dialect.toMsa(text) else text
-        // while typing, a missing language downloads by itself on Wi-Fi only; the settings button downloads on any connection
-        t.downloadModelIfNeeded(DownloadConditions.Builder().requireWifi().build())
-            .addOnSuccessListener { t.translate(src).addOnSuccessListener { onReady(it, false) }.addOnFailureListener { onReady(null, false) } }
-            .addOnFailureListener { onReady(null, true) }
+    /** The phone's own model; answers at once when a language is missing instead of waiting for its download. */
+    private fun onDevice(ctx: Context, from: String, to: String, text: String, finish: (String?, Boolean) -> Unit) {
+        val missing = missing(from, to)
+        if (missing.isNotEmpty()) {
+            // on Wi-Fi the missing languages are fetched in the background; the next try finds them
+            if (!Net.metered(ctx)) missing.forEach { fetch(it, wifiOnly = true) }
+            refreshModels()
+            finish(null, true); return
+        }
+        val src = if (from == "ar") Dialect.toMsa(text) else text   // the model only knows standard Arabic
+        runCatching {
+            get(from, to).translate(src).addOnSuccessListener { finish(it, false) }.addOnFailureListener {
+                // a model deleted behind our back: look again, so the next try says what is missing
+                modelsChecked = false; refreshModels(); finish(null, false)
+            }
+        }.onFailure { finish(null, false) }
     }
 
+    /** The languages of [from] → [to] that are not on the phone yet. Before the first check, nothing is assumed missing. */
+    fun missing(from: String, to: String): List<String> {
+        if (!modelsChecked) { refreshModels(); return emptyList() }
+        return listOf(from, to).filter { it !in onPhone }
+    }
+
+    /** Asks ML Kit which languages are downloaded (cheap; runs in the background). */
+    fun refreshModels() {
+        runCatching {
+            com.google.mlkit.common.model.RemoteModelManager.getInstance()
+                .getDownloadedModels(com.google.mlkit.nl.translate.TranslateRemoteModel::class.java)
+                .addOnSuccessListener { models ->
+                    onPhone = models.mapNotNull { m -> code.entries.firstOrNull { it.value == m.language }?.key }.toSet() + "en"
+                    modelsChecked = true
+                }
+        }
+    }
+
+    /** Downloads one language's model. [done] gets true when it is on the phone; a second ask while it downloads waits for the same download. */
+    private fun fetch(lang: String, wifiOnly: Boolean, done: ((Boolean) -> Unit)? = null) {
+        if (lang == "en" || code[lang] == null) { done?.invoke(true); return }
+        // a Wi-Fi-only download can wait for Wi-Fi a long time: a download asked for from the settings never joins one
+        val key = "$lang:$wifiOnly"
+        synchronized(downloading) {
+            val wait = downloading[key]
+            if (wait != null) { done?.let { wait += it }; return }
+            downloading[key] = ArrayList<(Boolean) -> Unit>().also { l -> done?.let { l += it } }
+        }
+        fun end(ok: Boolean) {
+            val waiting = synchronized(downloading) { downloading.remove(key) } ?: emptyList()
+            if (ok) onPhone = onPhone + lang
+            NetLog.log("https://dl.google.com/", NetLog.Kind.TRANSLATE_MODEL, ok)
+            waiting.forEach { it(ok) }
+        }
+        val model = com.google.mlkit.nl.translate.TranslateRemoteModel.Builder(code[lang]!!).build()
+        val cond = DownloadConditions.Builder().apply { if (wifiOnly) requireWifi() }.build()
+        runCatching {
+            com.google.mlkit.common.model.RemoteModelManager.getInstance().download(model, cond)
+                .addOnSuccessListener { end(true) }.addOnFailureListener { end(false) }
+        }.onFailure { end(false) }
+    }
+
+    /** The settings button: every language in [langs], on any connection. */
     fun downloadAll(langs: List<String>, done: (Int, Int) -> Unit) {
         var ok = 0; var fail = 0
         val others = langs.filter { it != "en" }
         if (others.isEmpty()) { done(0, 0); return }
         others.forEach { l ->
-            get(l, "en").downloadModelIfNeeded(DownloadConditions.Builder().build())
-                .addOnSuccessListener { ok++; if (ok + fail == others.size) done(ok, fail) }
-                .addOnFailureListener { fail++; if (ok + fail == others.size) done(ok, fail) }
+            fetch(l, wifiOnly = false) { good -> main.post { if (good) ok++ else fail++; if (ok + fail == others.size) done(ok, fail) } }
         }
     }
 

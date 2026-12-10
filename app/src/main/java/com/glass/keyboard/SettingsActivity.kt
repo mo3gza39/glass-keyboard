@@ -22,8 +22,6 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
-import android.widget.SeekBar
-import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
 import kotlinx.coroutines.Dispatchers
@@ -33,8 +31,8 @@ import kotlinx.coroutines.withContext
 
 @Suppress("DEPRECATION")
 class SettingsActivity : Activity() {
-    private val prefs by lazy { Prefs.of(this) }
-    private lateinit var col: LinearLayout
+    internal val prefs by lazy { Prefs.of(this) }
+    internal lateinit var col: LinearLayout
     /** Where each page was scrolled to ("" = the main page), so going back lands where you left it. */
     private val scrollPos = HashMap<String, Int>()
     private var builtFor: String? = null
@@ -43,46 +41,53 @@ class SettingsActivity : Activity() {
     private var learnedCache = -1
     private var learnedAt = 0L
     private var scroll: ScrollView? = null
-    private var dark = false
+    internal var dark = false
     /** null = the main page (the tiles); otherwise the page that is open. */
-    private var page: SettingsPage? = null
+    internal var page: SettingsPage? = null
 
     // Dark: deep navy, slate cards, one soft indigo accent. Light: Claude's warm paper tones, with the picture's navy
     // in place of the orange as the one accent. The settings follow the phone's day / night setting.
-    private val bg get() = if (dark) 0xFF111827.toInt() else 0xFFEEF1F6.toInt()
-    private val card get() = if (dark) 0xFF1E293B.toInt() else 0xFFFFFFFF.toInt()
+    internal val bg get() = if (dark) 0xFF111827.toInt() else 0xFFEEF1F6.toInt()
+    internal val card get() = if (dark) 0xFF1E293B.toInt() else 0xFFFFFFFF.toInt()
     private val tileIcon get() = if (dark) 0xFF273449.toInt() else 0xFFEAEEFB.toInt()
-    private val fg get() = if (dark) 0xFFF1F5F9.toInt() else 0xFF111827.toInt()
-    private val muted get() = if (dark) 0xFF94A3B8.toInt() else 0xFF5B6474.toInt()
-    private val faint get() = if (dark) 0xFF64748B.toInt() else 0xFF9AA3B2.toInt()
-    private val divider get() = if (dark) 0xFF2B384C.toInt() else 0xFFE5E9F0.toInt()
-    private val chip get() = if (dark) 0xFF0F172A.toInt() else 0xFFF1F4F9.toInt()
-    private val acc get() = if (dark) 0xFFA5B4FC.toInt() else 0xFF4F46E5.toInt()
+    internal val fg get() = if (dark) 0xFFF1F5F9.toInt() else 0xFF111827.toInt()
+    internal val muted get() = if (dark) 0xFF94A3B8.toInt() else 0xFF5B6474.toInt()
+    internal val faint get() = if (dark) 0xFF64748B.toInt() else 0xFF9AA3B2.toInt()
+    internal val divider get() = if (dark) 0xFF2B384C.toInt() else 0xFFE5E9F0.toInt()
+    internal val chip get() = if (dark) 0xFF0F172A.toInt() else 0xFFF1F4F9.toInt()
+    internal val acc get() = if (dark) 0xFFA5B4FC.toInt() else 0xFF4F46E5.toInt()
     /** Tappable text: the accent in the dark; in the light a clearer blue, because the navy is too close to the body text to tell it apart. */
-    private val link get() = if (dark) acc else 0xFF4F46E5.toInt()
+    internal val link get() = if (dark) acc else 0xFF4F46E5.toInt()
     /** Text on an [acc] background. */
-    private val onAcc get() = if (dark) 0xFF111827.toInt() else 0xFFFAF9F5.toInt()
-    private val good get() = if (dark) 0xFF22C55E.toInt() else 0xFF15803D.toInt()
-    private val ripple get() = if (dark) 0x22FFFFFF else 0x14000000
+    internal val onAcc get() = if (dark) 0xFF111827.toInt() else 0xFFFAF9F5.toInt()
+    internal val good get() = if (dark) 0xFF22C55E.toInt() else 0xFF15803D.toInt()
+    internal val ripple get() = if (dark) 0x22FFFFFF else 0x14000000
     /** Light cards get a hairline edge, as Claude's do; dark ones stand out on their own. */
-    private fun cardBg(r: Float) = GradientDrawable().apply { setColor(card); cornerRadius = r; if (!dark) setStroke(dp(1), divider) }
-    private val semi = Fonts.w(600)
-    private val bold = Fonts.w(700)
-    private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
+    internal fun cardBg(r: Float) = GradientDrawable().apply { setColor(card); cornerRadius = r; if (!dark) setStroke(dp(1), divider) }
+    /** A switch in the settings' colours. */
+    internal fun themedSwitch(on: Boolean) = GlassSwitch(this, glassAcc, dark).apply { isChecked = on }
+    /** The glass controls' fill: the settings' accent, a touch deeper in the dark so the white pill stands out on it. */
+    internal val glassAcc get() = if (dark) 0xFF818CF8.toInt() else 0xFF4F46E5.toInt()
+    internal val semi = Fonts.w(600)
+    internal val bold = Fonts.w(700)
+    internal fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
     /** Dialogs follow the phone's day / night setting, like the page under them. */
-    private val dialogTheme get() = if (dark) android.R.style.Theme_DeviceDefault_Dialog_Alert else android.R.style.Theme_DeviceDefault_Light_Dialog_Alert
+    internal val dialogTheme get() = if (dark) android.R.style.Theme_DeviceDefault_Dialog_Alert else android.R.style.Theme_DeviceDefault_Light_Dialog_Alert
 
     companion object {
         /** Words in each language's dictionary (read once, in the background). */
         private val dictSize = java.util.concurrent.ConcurrentHashMap<String, Int>()
         const val EXTRA_PAGE = "page"
+        /** Opened from the "new Build" notification: the About page with the update sheet on top. */
+        const val EXTRA_UPDATE = "update"
+        /** The update sheet is on screen (its download then opens Downloads itself, no notification needed). */
+        @Volatile var showingUpdate = false
         /** Turn on when the GitHub repository is made public: "Know more about us" then shows in About. */
-        const val PROJECT_PUBLIC = false
         const val PICK_BG = 1; const val PICK_FONT = 2; const val EXPORT_LEARNED = 3; const val IMPORT_LEARNED = 4
     }
 
     /** The page's background work (downloads, file import/export, counting): stops when the page closes. */
-    private val scope = Background.screen()
+    internal val scope = Background.screen()
 
     private var downloading = false
     /** This activity, for the translated texts in the rows below. */
@@ -122,6 +127,7 @@ class SettingsActivity : Activity() {
                 } finally { conn.disconnect() }
                 tmp.copyTo(file, overwrite = true)
             }.isSuccess
+            NetLog.log(f.url, NetLog.Kind.EMOJI_FONT, ok)
             tmp.delete()
             withContext(Dispatchers.Main) {
                 downloading = false
@@ -142,9 +148,14 @@ class SettingsActivity : Activity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        NetLog.init(this); Stats.init(this)
         super.onCreate(savedInstanceState)
         Prefs.migrate(prefs)
         SettingsPage.from(intent?.getStringExtra(EXTRA_PAGE))?.let { page = it }
+        // the first time the app opens: the welcome screens, once
+        if (savedInstanceState == null && page == null && WelcomeActivity.due(this)) startActivity(Intent(this, WelcomeActivity::class.java))
+        else askNotifications()
+        Updates.schedule(this)
         // turned the screen / the system closed the page in the background: the page and where it was scrolled come back
         if (savedInstanceState != null) {
             page = SettingsPage.from(savedInstanceState.getString("page"))
@@ -163,7 +174,16 @@ class SettingsActivity : Activity() {
         }
     }
 
-    override fun onResume() { super.onResume(); build() }
+    override fun onResume() {
+        super.onResume(); build()
+        if (intent?.getBooleanExtra(EXTRA_UPDATE, false) == true) { intent.removeExtra(EXTRA_UPDATE); openUpdate() }
+    }
+
+    /** The update sheet for the Build found last; if none is known (yet), look now. */
+    private fun openUpdate() {
+        Updates.found(this)?.let { showUpdateSheet(it); return }
+        scope.launch { withContext(Dispatchers.IO) { Updates.check(this@SettingsActivity, announce = false) }?.let { build(); showUpdateSheet(it) } }
+    }
 
     override fun onDestroy() { scope.cancel(); super.onDestroy() }
 
@@ -178,10 +198,11 @@ class SettingsActivity : Activity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         SettingsPage.from(intent.getStringExtra(EXTRA_PAGE))?.let { page = it }
+        setIntent(intent)
     }
 
     // ------------------------------------------------------------------ page
-    private fun build() {
+    internal fun build() {
         // the same page built again (a switch was flipped): stay put; another page: its own spot (inner pages from the top)
         val key = page?.name ?: ""
         val cur = scroll?.scrollY ?: 0
@@ -243,9 +264,10 @@ class SettingsActivity : Activity() {
         }
 
         section(SettingsPage.LOOK) {
-            segmentRow(this@SettingsActivity.getString(R.string.theme), listOf("auto" to this@SettingsActivity.getString(R.string.auto), "light" to this@SettingsActivity.getString(R.string.light), "dark" to this@SettingsActivity.getString(R.string.dark), "glass" to this@SettingsActivity.getString(R.string.glass), "liquid" to "Liquid"), prefs.getString(Prefs.THEME, "auto")) {
+            segmentRow(this@SettingsActivity.getString(R.string.theme), listOf("auto" to this@SettingsActivity.getString(R.string.auto), "light" to this@SettingsActivity.getString(R.string.light), "dark" to this@SettingsActivity.getString(R.string.dark), "glass" to this@SettingsActivity.getString(R.string.glass), "liquid" to "Liquid", "material" to this@SettingsActivity.getString(R.string.theme_material)), prefs.getString(Prefs.THEME, "auto")) {
                 prefs.edit().putString(Prefs.THEME, it).apply()
             }
+            note(this@SettingsActivity.getString(R.string.theme_material_note))
             val hasBg = Glass.bgFile(this@SettingsActivity).exists()
             actionRow(if (hasBg) this@SettingsActivity.getString(R.string.change_the_glass_background_picture) else this@SettingsActivity.getString(R.string.pick_a_picture_for_the_glass), this@SettingsActivity.getString(R.string.the_picture_is_blurred_behind_the), null) {
                 startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("image/*"), PICK_BG)
@@ -260,6 +282,9 @@ class SettingsActivity : Activity() {
             }
             note(this@SettingsActivity.getString(R.string.long_press_a_digit_for_the))
             switchRow(this@SettingsActivity.getString(R.string.emoji_row_above_the_letters), this@SettingsActivity.getString(R.string.your_8_most_used_emoji_one), Prefs.EMOJI_ROW, false)
+            segmentRow(a.getString(R.string.one_handed_mode), listOf("off" to a.getString(R.string.off), "left" to a.getString(R.string.left_hand), "right" to a.getString(R.string.right_hand)),
+                prefs.getString(Prefs.ONE_HAND, "off")) { prefs.edit().putString(Prefs.ONE_HAND, it).apply { if (it != "off") putString("one_hand_side", it) }.apply() }
+            note(a.getString(R.string.one_handed_note))
         }
 
         section(SettingsPage.SOUND) {
@@ -307,9 +332,13 @@ class SettingsActivity : Activity() {
         section(SettingsPage.TYPING) {
             switchRow(a.getString(R.string.auto_correction), a.getString(R.string.fixes_the_word_when_you_press), Prefs.AUTOCORRECT, true)
             switchRow(a.getString(R.string.suggestion_strip), a.getString(R.string.next_word_corrections_and_emoji_above), Prefs.SUGG, true)
+            switchRow(a.getString(R.string.space_after_pick), a.getString(R.string.space_after_pick_sub), Prefs.SPACE_AFTER_PICK, true)
+            switchRow(a.getString(R.string.block_offensive), a.getString(R.string.block_offensive_sub), Prefs.BLOCK_OFFENSIVE, BuildConfig.BLOCK_OFFENSIVE)
             note(a.getString(R.string.correction_for_each_language_is_on))
             if (Build.VERSION.SDK_INT >= 30) switchRow(a.getString(R.string.autofill_suggestions),
                 a.getString(R.string.passwords_cards_and_addresses_saved_in), Prefs.INLINE_AUTOFILL, true)
+            switchRow(a.getString(R.string.quick_commands), a.getString(R.string.type_at_the_end_of_a), Prefs.COMMANDS, true)
+            actionRow(a.getString(R.string.learned_words), a.getString(R.string.learned_words_sub), "›") { page = SettingsPage.LEARNED; build() }
         }
 
         section(SettingsPage.GESTURES) {
@@ -317,25 +346,8 @@ class SettingsActivity : Activity() {
             infoRow(a.getString(R.string.trackpad), a.getString(R.string.long_press_space_and_move_your))
             infoRow(a.getString(R.string.backspace_swipe), a.getString(R.string.swipe_from_backspace_towards_the_letters))
             infoRow(a.getString(R.string.double_space), a.getString(R.string.two_spaces_in_a_row_type))
-        }
-
-        section(SettingsPage.SHORTCUTS) {
-            header(a.getString(R.string.text_shortcuts))
-            note(a.getString(R.string.type_the_shortcut_and_press_space))
-            val list = Snippets.parse(prefs.getString(Prefs.SNIPPETS, null)).toMutableList()
-            list.forEachIndexed { i, sn ->
-                actionRow(sn.key, sn.text.preview(60), "✕") { editSnippet(list, i) }.also { row ->
-                    (row.getChildAt(row.childCount - 1) as TextView).setOnClickListener {
-                        list.removeAt(i); prefs.edit().putString(Prefs.SNIPPETS, Snippets.encode(list)).apply(); build()
-                    }
-                }
-            }
-            actionRow(a.getString(R.string.add_shortcut), null, "+") { editSnippet(list, -1) }
-            header(a.getString(R.string.your_emails))
-            textField(a.getString(R.string.one_or_more_emails_one_per), Prefs.MY_EMAILS, multi = true)
-            note(a.getString(R.string.in_email_fields_your_emails_come))
-            header(a.getString(R.string.quick_commands))
-            switchRow(a.getString(R.string.quick_commands), a.getString(R.string.type_at_the_end_of_a), Prefs.COMMANDS, true)
+            infoRow(a.getString(R.string.swipe_hide_title), a.getString(R.string.swipe_hide_sub))
+            switchRow(a.getString(R.string.hide_button_title), a.getString(R.string.hide_button_sub), Prefs.HIDE_BUTTON, true)
         }
 
         section(SettingsPage.EMOJI) {
@@ -372,6 +384,9 @@ class SettingsActivity : Activity() {
 
         section(SettingsPage.TRANSLATION) {
             switchRow(this@SettingsActivity.getString(R.string.online_translation_google), this@SettingsActivity.getString(R.string.much_better_with_dialects_the_text), Prefs.TR_ONLINE, true)
+            header(a.getString(R.string.mymemory_email))
+            textField(a.getString(R.string.mymemory_email_hint), Prefs.MM_EMAIL, multi = false)
+            note(a.getString(R.string.mymemory_email_note))
             val status = actionRow(this@SettingsActivity.getString(R.string.download_translation_languages), this@SettingsActivity.getString(R.string.once_about_30_mb_per_language), "↓") {}
             status.setOnClickListener { confirmData((Prefs.enabledLangs(prefs).count { it != "en" } * 30).toString()) {
                 val sub = status.findViewWithTag<TextView>("sub")
@@ -395,6 +410,7 @@ class SettingsActivity : Activity() {
                 Toast.makeText(a, a.getString(R.string.cleared), Toast.LENGTH_SHORT).show()
             }
             infoRow(a.getString(R.string.incognito_3), a.getString(R.string.from_the_incognito_button_on_the))
+            actionRow(a.getString(R.string.network_activity), a.getString(R.string.network_activity_sub), "›") { page = SettingsPage.NETLOG; build() }
             actionRow(a.getString(R.string.clipboard), a.getString(R.string.keep_time_and_sections_are_on), "›") { page = SettingsPage.CLIPBOARD; build() }
             header(a.getString(R.string.your_data))
             actionRow(a.getString(R.string.export_learned_words_and_numbers), a.getString(R.string.one_file_you_can_keep_and), null) {
@@ -413,51 +429,26 @@ class SettingsActivity : Activity() {
                 TokenStore.clearAll(filesDir)
                 ClipStore.wipeAll(a)
                 EmojiHistory.clear(prefs)
+                AppModes.clear(prefs); AppModes.clearIcons(a); Stats.clear(); NetLog.clear()
                 learnedCache = 0; learnedAt = System.currentTimeMillis()   // the numbers on the main page show the wipe at once
                 Toast.makeText(a, a.getString(R.string.cleared), Toast.LENGTH_SHORT).show()
                 build()
             }
         }
 
-        section(SettingsPage.ABOUT) {
-            val ver = runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull() ?: "1.0"
-            infoRow(this@SettingsActivity.getString(R.string.version), ver)
-            infoRow(this@SettingsActivity.getString(R.string.translation), this@SettingsActivity.getString(R.string.google_ml_kit_on_the_device))
-            infoRow(this@SettingsActivity.getString(R.string.emoji_data), "Unicode · unicode-emoji-json (MIT)")
-            // the project page: just the mark and a line. Hidden while the repository is private (the link would open a 404)
-            if (PROJECT_PUBLIC) add(LinearLayout(this@SettingsActivity).apply {
-                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER; layoutDirection = View.LAYOUT_DIRECTION_LTR
-                setPadding(dp(16), dp(16), dp(16), dp(4))
-                isClickable = true
-                setOnClickListener { runCatching { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://github.com/mo3gza39/glass-keyboard"))) } }
-                addView(ImageView(this@SettingsActivity).apply { setImageResource(R.drawable.ic_github); setColorFilter(fg) }, LinearLayout.LayoutParams(dp(20), dp(20)))
-                addView(TextView(this@SettingsActivity).apply {
-                    text = "Know more about us"; textSize = 14f; setTextColor(fg); typeface = semi; gravity = Gravity.CENTER
-                    setPadding(dp(8), 0, 0, 0)
-                })
-            })
-            add(LinearLayout(this@SettingsActivity).apply {
-                orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; layoutDirection = View.LAYOUT_DIRECTION_LTR
-                setPadding(dp(16), dp(22), dp(16), dp(20))
-                // the logo as it is (a 560 px picture, shown at 120 dp), with rounded corners
-                addView(ImageView(this@SettingsActivity).apply {
-                    setImageResource(R.drawable.logo_signature); scaleType = ImageView.ScaleType.FIT_CENTER
-                    outlineProvider = object : android.view.ViewOutlineProvider() {
-                        override fun getOutline(v: View, o: android.graphics.Outline) { o.setRoundRect(0, 0, v.width, v.height, dp(24).toFloat()) }
-                    }
-                    clipToOutline = true
-                }, LinearLayout.LayoutParams(dp(120), dp(120)))
-                addView(TextView(this@SettingsActivity).apply {
-                    text = "Created by saeed & claude"; textSize = 14f; setTextColor(muted); typeface = semi
-                    gravity = Gravity.CENTER; textAlignment = View.TEXT_ALIGNMENT_CENTER
-                    setPadding(0, dp(14), 0, 0)
-                }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-            })
-        }
+        // pages of their own (SettingsExtra.kt)
+        appModesPage(); statsPage(); learnedPage(); netLogPage()
+
+        aboutPage()
         if (page == null) { grid(); footer() }
     }
 
     // ------------------------------------------------------------------ clipboard page
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 7 || requestCode == 8) build()   // the screenshots switch / the installed apps: the page shows what is now allowed
+    }
+
     private var clipTab = "all"
     private var clipQuery = ""
 
@@ -532,6 +523,15 @@ class SettingsActivity : Activity() {
             }
         }
         card {
+            // screenshots: the new one in the strip, the last week's at the top of the keyboard's clipboard
+            switchRowRaw(a.getString(R.string.shots_setting), a.getString(R.string.shots_setting_sub), Shots.enabled(prefs)) { on ->
+                prefs.edit().putBoolean(Prefs.SHOTS, on).apply()
+                if (on && !Shots.allowed(a)) a.requestPermissions(arrayOf(Shots.permission()), 7)
+            }
+            if (Shots.enabled(prefs) && !Shots.allowed(a))
+                actionRow(a.getString(R.string.shots_show_here), a.getString(R.string.shots_allow), "›") { a.requestPermissions(arrayOf(Shots.permission()), 7) }
+        }
+        card {
             segmentRow(a.getString(R.string.keep_clipboard_items_for), listOf("1" to a.getString(R.string.n_1_hour), "24" to a.getString(R.string.n_1_day), "168" to a.getString(R.string.n_1_week), "0" to a.getString(R.string.always)),
                 prefs.getInt(Prefs.CLIP_KEEP, 168).toString()) { prefs.edit().putInt(Prefs.CLIP_KEEP, it.toInt()).apply() }
             note(a.getString(R.string.pinned_items_and_those_in_your))
@@ -582,7 +582,7 @@ class SettingsActivity : Activity() {
     }
 
     /** A small dialog with one text box. */
-    private fun askText(title: String, value: String, multi: Boolean = false, secret: Boolean = false, done: (String) -> Unit) {
+    internal fun askText(title: String, value: String, multi: Boolean = false, secret: Boolean = false, done: (String) -> Unit) {
         val box = FrameLayout(this).apply { setPadding(dp(20), dp(8), dp(20), 0) }
         val e = EditText(this).apply {
             setText(value); if (multi) minLines = 3 else setSingleLine()
@@ -613,57 +613,36 @@ class SettingsActivity : Activity() {
         }
     }
 
-    /** Adds ([index] -1) or edits a text shortcut. */
-    private fun editSnippet(list: MutableList<Snippets.Snippet>, index: Int) {
-        val cur = list.getOrNull(index)
-        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(8), dp(20), 0) }
-        val key = EditText(this).apply { hint = a.getString(R.string.shortcut_e_g_sig); setText(cur?.key ?: ";"); textDirection = View.TEXT_DIRECTION_LTR; setSingleLine() }
-        val text = EditText(this).apply { hint = a.getString(R.string.text_to_write); setText(cur?.text ?: ""); minLines = 2 }
-        box.addView(key); box.addView(text)
-        android.app.AlertDialog.Builder(this, dialogTheme)
-            .setTitle(if (cur == null) a.getString(R.string.add_shortcut) else cur.key)
-            .setView(box)
-            .setPositiveButton(a.getString(R.string.save)) { _, _ ->
-                val k = key.text.toString().trim(); val v = text.text.toString()
-                if (!Snippets.validKey(k) || v.isBlank()) { Toast.makeText(a, a.getString(R.string.the_shortcut_must_be_2_characters), Toast.LENGTH_LONG).show(); return@setPositiveButton }
-                val sn = Snippets.Snippet(k, v)
-                list.removeAll { it.key == k && it !== cur }
-                val at = list.indexOf(cur)
-                if (at >= 0) list[at] = sn else list.add(sn)
-                prefs.edit().putString(Prefs.SNIPPETS, Snippets.encode(list)).apply(); build()
-            }
-            .setNegativeButton(a.getString(R.string.cancel), null)
-            .show()
-    }
 
-    /** "YOUR TYPING EXPERIENCE / Glass Keyboard. / Intelligent. Personal. Private." with the keyboard mark. */
+    /** The app's mark and name on one line, "YOUR TYPING EXPERIENCE · Intelligent. Personal. Private." under them. */
     private fun header() {
-        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(4), dp(12), dp(4), dp(10)) }
-        val texts = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        texts.addView(TextView(this).apply {
-            text = a.getString(R.string.your_typing_experience); textSize = 12f; setTextColor(muted); typeface = bold; letterSpacing = 0.12f
-        })
-        texts.addView(TextView(this).apply {
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(4), dp(14), dp(4), dp(12)) }
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        // the app's own icon (its gradient and keyboard drawing, cropped the way the launcher crops it)
+        row.addView(FrameLayout(this).apply {
+            background = getDrawable(R.drawable.ic_launcher_bg)
+            outlineProvider = object : android.view.ViewOutlineProvider() {
+                override fun getOutline(v: View, o: android.graphics.Outline) { o.setRoundRect(0, 0, v.width, v.height, dp(13).toFloat()) }
+            }
+            clipToOutline = true; elevation = dp(3).toFloat()
+            addView(ImageView(this@SettingsActivity).apply { setImageResource(R.drawable.ic_launcher_fg); scaleType = ImageView.ScaleType.FIT_XY },
+                FrameLayout.LayoutParams(dp(66), dp(66), Gravity.CENTER))
+        }, LinearLayout.LayoutParams(dp(44), dp(44)).apply { marginEnd = dp(12) })
+        row.addView(TextView(this).apply {
             val name = getString(R.string.app_name)
             text = android.text.SpannableString("$name.").apply {
                 setSpan(android.text.style.ForegroundColorSpan(link), name.length, name.length + 1, 0)
             }
-            textSize = 32f; setTextColor(fg); typeface = Fonts.w(800); textDirection = View.TEXT_DIRECTION_LTR; textAlignment = View.TEXT_ALIGNMENT_VIEW_START
-            setPadding(0, dp(2), 0, dp(2))
+            textSize = 26f; setTextColor(fg); typeface = Fonts.w(800); maxLines = 2; setLineSpacing(0f, 0.92f)
+            textDirection = View.TEXT_DIRECTION_LTR; textAlignment = View.TEXT_ALIGNMENT_VIEW_START
+        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        box.addView(row)
+        box.addView(TextView(this).apply {
+            text = a.getString(R.string.your_typing_experience); textSize = 11f; setTextColor(muted); typeface = bold; letterSpacing = 0.14f
+            setPadding(0, dp(12), 0, dp(2))
         })
-        texts.addView(TextView(this).apply { text = a.getString(R.string.intelligent_personal_private); textSize = 14f; setTextColor(muted); typeface = semi })
-        row.addView(texts, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        // the app's own icon (its gradient and keyboard drawing, cropped the way the launcher crops it), not a generic keyboard glyph
-        row.addView(FrameLayout(this).apply {
-            background = getDrawable(R.drawable.ic_launcher_bg)
-            outlineProvider = object : android.view.ViewOutlineProvider() {
-                override fun getOutline(v: View, o: android.graphics.Outline) { o.setRoundRect(0, 0, v.width, v.height, dp(22).toFloat()) }
-            }
-            clipToOutline = true
-            addView(ImageView(this@SettingsActivity).apply { setImageResource(R.drawable.ic_launcher_fg); scaleType = ImageView.ScaleType.FIT_XY },
-                FrameLayout.LayoutParams(dp(102), dp(102), Gravity.CENTER))
-        }, LinearLayout.LayoutParams(dp(68), dp(68)))
-        col.addView(row)
+        box.addView(TextView(this).apply { text = a.getString(R.string.intelligent_personal_private); textSize = 15f; setTextColor(fg); typeface = semi; alpha = 0.85f })
+        col.addView(box)
     }
 
     /**
@@ -704,7 +683,7 @@ class SettingsActivity : Activity() {
         box.addView(keys, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(14) })
 
         // theme and size; the arrow opens the look page
-        val themeName = mapOf("auto" to R.string.auto, "light" to R.string.light, "dark" to R.string.dark, "glass" to R.string.glass)[prefs.getString(Prefs.THEME, "auto")]
+        val themeName = mapOf("auto" to R.string.auto, "light" to R.string.light, "dark" to R.string.dark, "glass" to R.string.glass, "material" to R.string.theme_material)[prefs.getString(Prefs.THEME, "auto")]
         val info = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(10), 0, 0)
             setOnClickListener { page = SettingsPage.LOOK; build() }
@@ -755,7 +734,7 @@ class SettingsActivity : Activity() {
 
     /** Every settings page as a tile, two per row. */
     private fun grid() {
-        val list = SettingsPage.entries
+        val list = SettingsPage.entries.filter { it.tile }
         col.addView(View(this), LinearLayout.LayoutParams(1, dp(8)))
         for (i in list.indices step 2) {
             val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
@@ -800,9 +779,9 @@ class SettingsActivity : Activity() {
     }
 
     // ------------------------------------------------------------------ building blocks
-    private fun round(c: Int, r: Float) = GradientDrawable().apply { setColor(c); cornerRadius = r }
+    internal fun round(c: Int, r: Float) = GradientDrawable().apply { setColor(c); cornerRadius = r }
 
-    private inner class Section(val box: LinearLayout) {
+    internal inner class Section(val box: LinearLayout) {
         private var count = 0
         fun add(v: View, lp: LinearLayout.LayoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT), divider: Boolean = true) {
             if (count > 0 && divider) box.addView(View(this@SettingsActivity).apply { setBackgroundColor(this@SettingsActivity.divider) },
@@ -810,7 +789,7 @@ class SettingsActivity : Activity() {
             box.addView(v, lp); count++
         }
 
-        private fun rowBase(title: String, sub: String?): Pair<LinearLayout, LinearLayout> {
+        internal fun rowBase(title: String, sub: String?): Pair<LinearLayout, LinearLayout> {
             val r = LinearLayout(this@SettingsActivity).apply {
                 orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; minimumHeight = dp(56)
                 setPadding(dp(16), dp(10), dp(16), dp(10))
@@ -830,18 +809,14 @@ class SettingsActivity : Activity() {
                 text = trailing; textSize = 18f; typeface = semi; setTextColor(if (trailing == "✓") good else muted); setPadding(dp(12), 0, 0, 0)
             })
             r.setOnClickListener { click() }
-            r.background = android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(ripple), null, null)
+            // the press fills the row (a mask keeps the ripple inside it; without one it spread as a circle over the page)
+            r.background = android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(ripple), null, android.graphics.drawable.ColorDrawable(Color.WHITE))
             add(r); return r
         }
 
         fun switchRowRaw(title: String, sub: String?, on: Boolean, change: (Boolean) -> Unit): LinearLayout {
             val (r, _) = rowBase(title, sub)
-            val sw = Switch(this@SettingsActivity).apply {
-                isChecked = on; setOnCheckedChangeListener { _, c -> change(c) }
-                val states = arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf())
-                thumbTintList = android.content.res.ColorStateList(states, intArrayOf(acc, if (dark) 0xFFCBD5E1.toInt() else 0xFFFFFFFF.toInt()))
-                trackTintList = android.content.res.ColorStateList(states, intArrayOf((acc and 0x00FFFFFF) or 0x88000000.toInt(), if (dark) 0xFF475569.toInt() else 0xFFD6D3C9.toInt()))
-            }
+            val sw = themedSwitch(on).apply { setOnCheckedChangeListener { _, c -> change(c) } }
             r.addView(sw)
             r.setOnClickListener { sw.toggle() }
             add(r); return r
@@ -875,7 +850,9 @@ class SettingsActivity : Activity() {
         fun segmentRow(title: String, opts: List<Pair<String, String>>, current: String?, pick: (String) -> Unit) {
             val box = LinearLayout(this@SettingsActivity).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(12), dp(16), dp(14)) }
             box.addView(TextView(this@SettingsActivity).apply { text = title; textSize = 16f; setTextColor(fg) })
-            val seg = LinearLayout(this@SettingsActivity).apply { orientation = LinearLayout.HORIZONTAL; background = round(chip, dp(10).toFloat()); setPadding(dp(3), dp(3), dp(3), dp(3)) }
+            // all the options on one line when every name fits whole; with a big font or a narrow phone they go on two
+            // (or three) lines instead, so a name is never broken in the middle ("Mater / ial")
+            val seg = SegmentGrid(this@SettingsActivity).apply { background = round(chip, dp(10).toFloat()); setPadding(dp(3), dp(3), dp(3), dp(3)) }
             // a tap moves the highlight here, in place: the page is not built again for it
             val cells = ArrayList<TextView>()
             fun mark(sel: String?) = cells.forEachIndexed { i, tv ->
@@ -886,10 +863,10 @@ class SettingsActivity : Activity() {
             }
             opts.forEach { (id, label) ->
                 seg.addView(TextView(this@SettingsActivity).apply {
-                    text = label; textSize = 14f; gravity = Gravity.CENTER
+                    text = label; textSize = 14f; gravity = Gravity.CENTER; maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
                     setPadding(dp(4), dp(8), dp(4), dp(8))
                     setOnClickListener { mark(id); pick(id) }
-                }.also { cells += it }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                }.also { cells += it })
             }
             mark(current)
             box.addView(seg, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(10) })
@@ -901,7 +878,7 @@ class SettingsActivity : Activity() {
             val head = LinearLayout(this@SettingsActivity).apply { orientation = LinearLayout.HORIZONTAL }
             head.addView(TextView(this@SettingsActivity).apply { text = title; textSize = 16f; setTextColor(fg) }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             val value = TextView(this@SettingsActivity).apply { text = "${prefs.getInt(key, def)}$suffix"; textSize = 14f; setTextColor(muted); textDirection = View.TEXT_DIRECTION_LTR }
-            val seek = SeekBar(this@SettingsActivity)
+            val seek = GlassSlider(this@SettingsActivity, glassAcc, dark)
             if (resetTo != null) head.addView(TextView(this@SettingsActivity).apply {
                 text = this@SettingsActivity.getString(R.string.reset_to, "$resetTo$suffix"); textSize = 13f; setTextColor(link); typeface = semi
                 setPadding(dp(12), dp(2), dp(12), dp(2))
@@ -910,13 +887,8 @@ class SettingsActivity : Activity() {
             head.addView(value)
             box.addView(head)
             box.addView(seek.apply {
-                progressTintList = android.content.res.ColorStateList.valueOf(acc); thumbTintList = android.content.res.ColorStateList.valueOf(acc)
                 max = hi - lo; progress = prefs.getInt(key, def).coerceIn(lo, hi) - lo
-                setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-                    override fun onProgressChanged(s: SeekBar?, p: Int, u: Boolean) { val v = lo + p; prefs.edit().putInt(key, v).apply(); value.text = "$v$suffix" }
-                    override fun onStartTrackingTouch(s: SeekBar?) {}
-                    override fun onStopTrackingTouch(s: SeekBar?) {}
-                })
+                onChange = { p -> val v = lo + p; prefs.edit().putInt(key, v).apply(); value.text = "$v$suffix" }
             })
             add(box)
         }
@@ -955,7 +927,7 @@ class SettingsActivity : Activity() {
             setImageDrawable(getDrawable(R.drawable.ic_back)!!.mutate().apply { setTint(fg) })
             setPadding(dp(10), dp(10), dp(10), dp(10))
             background = cardBg(dp(22).toFloat())
-            setOnClickListener { page = null; build() }
+            setOnClickListener { page = page?.parent; build() }
         }, LinearLayout.LayoutParams(dp(44), dp(44)))
         val texts = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(14), 0, dp(14), 0) }
         texts.addView(TextView(this).apply { text = getString(p.title); textSize = 24f; setTextColor(fg); typeface = bold })
@@ -975,7 +947,7 @@ class SettingsActivity : Activity() {
         if (Build.VERSION.SDK_INT < 33) return
         val d = onBackInvokedDispatcher
         if (page != null && backCallback == null) {
-            val cb = android.window.OnBackInvokedCallback { page = null; build() }
+            val cb = android.window.OnBackInvokedCallback { page = page?.parent; build() }
             d.registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, cb)
             backCallback = cb
         } else if (page == null) {
@@ -986,11 +958,11 @@ class SettingsActivity : Activity() {
 
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
-        if (page != null) { page = null; build() } else super.onBackPressed()
+        if (page != null) { page = page?.parent; build() } else super.onBackPressed()
     }
 
     /** A page's rows: shown when that page is open (the main page shows tiles instead). */
-    private fun section(p: SettingsPage, fill: Section.() -> Unit) {
+    internal fun section(p: SettingsPage, fill: Section.() -> Unit) {
         if (page != p) return
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; background = cardBg(dp(20).toFloat()); clipToOutline = true }
         Section(box).fill()
@@ -1007,7 +979,7 @@ class SettingsActivity : Activity() {
     }
 
     /** A card of rows outside the usual one-card-per-page layout. */
-    private fun card(fill: Section.() -> Unit) {
+    internal fun card(fill: Section.() -> Unit) {
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; background = cardBg(dp(20).toFloat()); clipToOutline = true }
         Section(box).fill()
         col.addView(box, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(14) })
@@ -1058,6 +1030,43 @@ class SettingsActivity : Activity() {
                     build()
                 }
             }
+        }
+    }
+}
+
+/** Equal cells in as few rows as keep every label whole: all in one row, else halved (6 → 3 + 3 → 2 + 2 + 2). */
+class SegmentGrid(ctx: android.content.Context) : ViewGroup(ctx) {
+    private var perRow = 1
+    override fun onMeasure(wSpec: Int, hSpec: Int) {
+        val w = MeasureSpec.getSize(wSpec); val inner = w - paddingLeft - paddingRight
+        val n = childCount
+        val need = (0 until n).maxOfOrNull { getChildAt(it).measure(MeasureSpec.UNSPECIFIED, MeasureSpec.UNSPECIFIED); getChildAt(it).measuredWidth } ?: 0
+        perRow = maxOf(n, 1)
+        while (perRow > 1 && need > inner / perRow) perRow = (perRow + 1) / 2
+        var h = paddingTop + paddingBottom
+        for (r in 0 until n step perRow) {
+            val inRow = minOf(perRow, n - r); var rowH = 0
+            for (i in r until r + inRow) {
+                getChildAt(i).measure(MeasureSpec.makeMeasureSpec(inner / inRow, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+                rowH = maxOf(rowH, getChildAt(i).measuredHeight)
+            }
+            h += rowH
+        }
+        setMeasuredDimension(w, resolveSize(h, hSpec))
+    }
+
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        val rtl = layoutDirection == LAYOUT_DIRECTION_RTL
+        val inner = r - l - paddingLeft - paddingRight
+        var y = paddingTop
+        for (s in 0 until childCount step perRow) {
+            val inRow = minOf(perRow, childCount - s); val cw = inner / inRow; var rowH = 0
+            for (k in 0 until inRow) {
+                val c = getChildAt(s + k)
+                val x = if (rtl) paddingLeft + inner - (k + 1) * cw else paddingLeft + k * cw
+                c.layout(x, y, x + cw, y + c.measuredHeight); rowH = maxOf(rowH, c.measuredHeight)
+            }
+            y += rowH
         }
     }
 }

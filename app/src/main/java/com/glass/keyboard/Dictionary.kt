@@ -93,6 +93,45 @@ class Dictionary(
     private val learnedFile get() = File(dir, "learned_$lang.tsv")
     private val bigramFile get() = File(dir, "bigram_$lang.tsv")
     private val trigramFile get() = File(dir, "trigram_$lang.tsv")
+    private val hiddenFile get() = File(dir, "hidden_$lang.txt")
+
+    /**
+     * Words you removed from the suggestions (a long press on one): never suggested, predicted or written by auto-correct
+     * again. Typed by hand they are left as they are. Lower-cased.
+     */
+    private val hidden: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+
+    /** Swear words and slurs are never offered (suggested, predicted, or put in by auto-correct) unless you use them yourself. */
+    @Volatile var blockOffensive = false
+
+    /** Whether [w] may be offered: not removed by you, and not an offensive word you haven't used yourself. */
+    fun shows(w: String): Boolean {
+        if (hidden.isNotEmpty() && w.split(' ').any { it.lowercase() in hidden }) return false
+        if (blockOffensive && w.split(' ').any { Offensive.has(lang, it) && (learned[it] ?: 0) < 2 }) return false
+        return true
+    }
+
+    /** Removes [word] from the suggestions for good (and forgets it, if it was learned). */
+    fun hide(word: String) {
+        val w = word.trim().lowercase()
+        if (w.isEmpty() || !safe(w)) return
+        hidden += w
+        if (learned.containsKey(word)) forget(word)
+        learned.keys.filter { it.lowercase() == w }.forEach { forget(it) }
+        saveHidden()
+    }
+
+    /** Lets a removed word be suggested again. */
+    fun unhide(word: String) { if (hidden.remove(word.lowercase())) saveHidden() }
+
+    /** The words you removed from the suggestions, A to Z. */
+    fun hiddenWords(): List<String> { sync(); return hidden.sorted() }
+
+    private fun saveHidden() {
+        val text = hidden.sorted().joinToString("\n")
+        val gen = fileGen
+        Background.run(io) { synchronized(fileLock) { if (gen == fileGen) runCatching { writeAtomic(hiddenFile, text) } } }
+    }
 
     fun load() {
         loadUser()   // pairs and learned words first: next-word suggestions work while the big word list is still being built
@@ -126,6 +165,8 @@ class Dictionary(
     private fun loadUser() {
         userReady = false
         learned.clear(); lnorm.clear(); bigram.clear(); trigram.clear(); seedWords.clear(); bigramN.clear(); ubi.clear(); uti.clear(); dirty = 0
+        hidden.clear()
+        runCatching { if (hiddenFile.exists()) hiddenFile.forEachLine { l -> l.trim().takeIf { it.isNotEmpty() }?.let { hidden += it } } }
         runCatching {
             seed()?.bufferedReader()?.useLines { lines -> lines.forEach { l ->
                 val p = l.split('\t')
@@ -274,7 +315,7 @@ class Dictionary(
             }
             if (ok) out[w] = s + lm(w, -1, prev)
         }
-        return out.entries.sortedByDescending { it.value }.take(5).map { it.key to it.value }
+        return out.entries.filter { shows(it.key) }.sortedByDescending { it.value }.take(5).map { it.key to it.value }
     }
 
     /** Spatial auto-correction: a different word only when it explains the taps clearly better than what was typed. */
@@ -355,11 +396,13 @@ class Dictionary(
         }
         if (p.length >= 3) for (e in edits1(p)) byNorm[e]?.forEach { idx -> put(words[idx], score(words[idx], idx, prev, prev2) - 45) }
         // "the" from the list and "The" learned at a sentence start would both show as the same word
-        return best.entries.sortedByDescending { it.value }.asSequence().map { matchCase(typed, it.key) }.distinct().take(n).toList()
+        return best.entries.sortedByDescending { it.value }.asSequence().map { matchCase(typed, it.key) }.distinct().filter { shows(it) }.take(n).toList()
     }
 
-    /** The word to auto-correct [typed] to when the user finishes it, or null to keep it. */
-    fun correction(typed: String, prev: String?): String? {
+    /** The word to auto-correct [typed] to when the user finishes it, or null to keep it. Never a word that may not be offered. */
+    fun correction(typed: String, prev: String?): String? = correctionAny(typed, prev)?.takeIf { shows(it) }
+
+    private fun correctionAny(typed: String, prev: String?): String? {
         sync()
         if (!ready || typed.isEmpty() || typed.any { it.isDigit() }) return null
         if (lang == "en" && typed == "i") return "I"
@@ -368,13 +411,10 @@ class Dictionary(
         if (p.isEmpty()) return null
         val own = exact[typed.lowercase()]
         if ((learned[typed] ?: 0) >= 2) return null
-        if (own != null) {
-            // A rare word that is one letter away from a much more common one is most likely a typo.
-            if (lang == "ar" || freq[own] >= 100 || p.length < 4) return null
-            var bw: String? = null; var bs = freq[own] + 90
-            for (e in edits1(p, true)) byNorm[e]?.forEach { idx -> val s = score(words[idx], idx, prev); if (s > bs) { bs = s; bw = words[idx] } }
-            return bw?.let { matchCase(typed, it) }
-        }
+        // A word that is in the list is left as typed: "rant", "lore", "yelp" are words, and changing a right word is the
+        // most hated thing a keyboard does. (It used to become the common word one letter away: rant → can't, lore → more,
+        // 326 of the 30,000 most common English words.) The common word still shows as a suggestion, to pick by hand.
+        if (own != null) return null
         // Same word up to normalisation. In Arabic only the alef/hamza forms are fixed; ه/ة and ي/ى are left as typed.
         fun alef(x: String) = x.map { if (it in "أإآٱ") 'ا' else it }.joinToString("")
         byNorm[p]?.filter { lang != "ar" || alef(words[it]) == alef(typed) }
@@ -420,7 +460,7 @@ class Dictionary(
         if (p.length < 2) return emptyList()
         val best = HashMap<String, Int>()
         for (e in edits1(p)) byNorm[e]?.forEach { i -> if ((best[words[i]] ?: -1) < freq[i]) best[words[i]] = freq[i] }
-        return best.entries.sortedByDescending { it.value }.take(n).map { matchCase(word, it.key) }
+        return best.entries.filter { shows(it.key) }.sortedByDescending { it.value }.take(n).map { matchCase(word, it.key) }
     }
 
     private val arPrefixes = listOf("", "و", "ف", "ب", "ل", "ال", "وال", "بال", "فال", "لل", "ولل", "وب", "ح", "ه", "بي", "هي", "حي", "مي", "ما")
@@ -443,9 +483,9 @@ class Dictionary(
     fun topWords(n: Int, exclude: Collection<String> = emptyList()): List<String> {
         sync()
         val out = ArrayList<String>()
-        learned.entries.filter { it.value >= 2 }.sortedByDescending { it.value }.forEach { if (out.size < n && it.key !in exclude) out += it.key }
+        learned.entries.filter { it.value >= 2 }.sortedByDescending { it.value }.forEach { if (out.size < n && it.key !in exclude && shows(it.key)) out += it.key }
         var i = 0
-        while (out.size < n && i < words.size) { val w = words[i++]; if (w !in exclude && w !in out && w.length > 1) out += w }
+        while (out.size < n && i < words.size) { val w = words[i++]; if (w !in exclude && w !in out && w.length > 1 && shows(w)) out += w }
         return out
     }
 
@@ -459,7 +499,7 @@ class Dictionary(
         if (prev != null && prev2 != null) trigram[k3(prev2, prev)]?.forEach { (w, c) -> score[w] = (score[w] ?: 0) + c * 4 }
         // "The" and "the" are one word here; on a tie the order is fixed (alphabetical) instead of the map's
         return score.entries.sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key })
-            .distinctBy { nk(it.key) }.take(n).map { it.key }
+            .distinctBy { nk(it.key) }.filter { shows(it.key) }.take(n).map { it.key }
     }
 
     /** [words] is how the typed text reads with spaces put in. [auto]: sure enough to apply when the user presses space. */
@@ -582,7 +622,7 @@ class Dictionary(
         while (words.size < maxWords) {
             val m = bigram[nk(words.last())] ?: break
             val best = m.entries.maxByOrNull { it.value } ?: break
-            if (best.value < 3 || best.value * 100 < m.values.sum() * 55 || best.key in words) break
+            if (best.value < 3 || best.value * 100 < m.values.sum() * 55 || best.key in words || !shows(best.key)) break
             words += best.key
         }
         return words.joinToString(" ")
@@ -617,6 +657,15 @@ class Dictionary(
 
     /** Tabs and line breaks split the lines of the files, [SEP] splits the pair keys: a word with one of them is never stored. */
     private fun safe(s: String) = s.none { it == '\t' || it == '\n' || it == '\r' || it == SEP }
+
+    /** True once what was learned is loaded (the learned-words screen waits for it). */
+    val learnedReady: Boolean get() = userReady
+
+    /** The words learned from your typing, most used first, with how often each was used. */
+    fun learnedWords(): List<Pair<String, Int>> {
+        sync()
+        return learned.entries.map { it.key to it.value }.sortedWith(compareByDescending<Pair<String, Int>> { it.second }.thenBy { it.first })
+    }
 
     /** Forgets a word: its count, and the pairs it is part of (as the next word and as the context). Pairs shipped with the app come back after a restart. */
     fun forget(word: String) {
@@ -672,9 +721,9 @@ class Dictionary(
     fun clearLearned() {
         synchronized(fileLock) {
             fileGen++
-            learnedFile.delete(); bigramFile.delete(); trigramFile.delete()
+            learnedFile.delete(); bigramFile.delete(); trigramFile.delete(); hiddenFile.delete()
         }
-        learned.clear(); lnorm.clear(); bigram.clear(); trigram.clear(); ubi.clear(); uti.clear(); dirty = 0
+        learned.clear(); lnorm.clear(); bigram.clear(); trigram.clear(); ubi.clear(); uti.clear(); hidden.clear(); dirty = 0
         reloadAll()
     }
 }

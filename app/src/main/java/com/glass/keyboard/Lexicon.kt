@@ -10,6 +10,7 @@ object Lexicon {
     /** The dictionary for [lang]; it loads in the background the first time, then [onReady] runs (on the loader thread). */
     @Synchronized fun get(ctx: Context, lang: String, onReady: (() -> Unit)? = null): Dictionary = dicts.getOrPut(lang) {
         Dictionary(ctx.applicationContext, lang).also { d ->
+            d.blockOffensive = Prefs.blockOffensive(Prefs.of(ctx))
             Background.run(loader) {
                 runCatching { d.load() }
                 onReady?.invoke()

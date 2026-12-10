@@ -3,8 +3,8 @@ package com.glass.keyboard
 import java.io.File
 
 /**
- * Remembers what the word list can't: numbers and anything with digits or symbols in it
- * (phone numbers, codes, emails, "C++", "5kg", "12:30"…), typed on any page, including the symbols page.
+ * Remembers what the word list can't: the email addresses you type, and phone numbers written with their country
+ * code (+20…, 0020…). Typed once, they are offered again as soon as their start is typed.
  * The suggestion strip offers them back as soon as the start of one is typed.
  *
  * Plain words (letters only) stay with [Dictionary]. Nothing is stored in incognito or password fields
@@ -118,8 +118,8 @@ class TokenStore(private val dir: File) {
         }
 
         /**
-         * Once, on the first start of Build 1: older versions learned numbers typed in number fields too (PINs, CVVs, card
-         * numbers), which cannot be told apart from other numbers afterwards. Only the email addresses are kept.
+         * Once, on the first start of Build 7: older versions learned any number (PINs, codes, local numbers, card numbers in
+         * the oldest ones). Only what is still worth remembering stays: email addresses and international phone numbers.
          */
         fun purgeNumbersOnce(dir: File) {
             synchronized(fileLock) {
@@ -127,7 +127,7 @@ class TokenStore(private val dir: File) {
                 runCatching {
                     val f = File(dir, FILE)
                     if (!f.exists()) return@runCatching
-                    val kept = f.readLines().filter { l -> EmailSuggest.isEmail(l.substringBefore('\t')) }
+                    val kept = f.readLines().filter { l -> learnable(l.substringBefore('\t')) }
                     val tmp = File(dir, "$FILE.tmp")
                     tmp.writeText(kept.joinToString("\n"))
                     if (!tmp.renameTo(f)) { f.delete(); tmp.renameTo(f) }
@@ -169,24 +169,19 @@ class TokenStore(private val dir: File) {
         /** True for a word the dictionary handles (letters only), false for anything with a digit or symbol in it. */
         fun isPlainWord(t: String) = t.all { letterish(it) }
 
-        /** Worth remembering: 2–64 characters, has a letter or digit, is not just a word, and is not a card number. */
-        fun learnable(t: String): Boolean =
-            t.length in 2..64 && t.none { it.isWhitespace() } && t.any { it.isLetterOrDigit() } && !isPlainWord(t) && !looksLikeCard(t)
-
         /**
-         * 13 to 19 digits (with or without - or . between groups) that pass the Luhn check a card number has: such a number
-         * is never stored, whatever field it was typed in.
+         * Worth remembering: an email address, or a phone number written with its country code (+20… or 0020…). Nothing
+         * else is kept: other numbers (codes, amounts, local numbers, card numbers) may be private and are never stored.
+         * A card number never starts with + or 00, so the phone rule cannot take one in.
          */
-        fun looksLikeCard(t: String): Boolean {
-            val digits = normalizeDigits(t).filter { it != '-' && it != '.' }
-            if (digits.length !in 13..19 || !digits.all { it in '0'..'9' }) return false
-            var sum = 0
-            for ((i, c) in digits.reversed().withIndex()) {
-                var d = c - '0'
-                if (i % 2 == 1) { d *= 2; if (d > 9) d -= 9 }
-                sum += d
-            }
-            return sum % 10 == 0
+        fun learnable(t: String): Boolean =
+            t.length in 5..64 && t.none { it.isWhitespace() } && (EmailSuggest.isEmail(t) || isIntlPhone(t))
+
+        /** "+201001234567", "00201001234567", "+20-100-123-4567": a country code, then 8 to 15 digits in all. */
+        fun isIntlPhone(t: String): Boolean {
+            val s = normalizeDigits(t).filter { it !in "-.()" }
+            val digits = when { s.startsWith("+") -> s.drop(1); s.startsWith("00") -> s.drop(2); else -> return false }
+            return digits.length in 8..15 && digits.all { it in '0'..'9' } && digits[0] != '0'
         }
     }
 }

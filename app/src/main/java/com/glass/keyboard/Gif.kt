@@ -31,6 +31,7 @@ object GifApi {
         else "$BASE/search?api_key=$key&q=${URLEncoder.encode(q, "UTF-8")}&limit=30&rating=pg-13&lang=$lang"
         val c = URL(url).openConnection() as HttpURLConnection
         c.connectTimeout = 6000; c.readTimeout = 8000
+        var ok = false
         try {
             when (c.responseCode) {
                 200 -> {}
@@ -38,8 +39,8 @@ object GifApi {
                 429 -> throw GifException("limit")
                 else -> throw GifException("net")
             }
-            return parse(c.inputStream.bufferedReader().use { it.readText() })
-        } finally { c.disconnect() }
+            return parse(c.inputStream.bufferedReader().use { it.readText() }).also { ok = true }
+        } finally { c.disconnect(); NetLog.log(url, NetLog.Kind.GIF_SEARCH, ok, q.length) }
     }
 
     fun parse(json: String): List<GifItem> {
@@ -73,7 +74,8 @@ object GifApi {
                 while (true) { val n = i.read(buf); if (n < 0) break; total += n; if (total > 4_000_000) throw GifException("big"); o.write(buf, 0, n) }
             } }
             if (!part.renameTo(f)) throw GifException("net")
-        } catch (e: Exception) { part.delete(); throw e } finally { c.disconnect() }
+            NetLog.log(item.send, NetLog.Kind.GIF_SEND, true)
+        } catch (e: Exception) { part.delete(); NetLog.log(item.send, NetLog.Kind.GIF_SEND, false); throw e } finally { c.disconnect() }
         return f
     }
 }
@@ -94,6 +96,7 @@ object GifImages {
                 c.connectTimeout = 5000; c.readTimeout = 6000
                 try { c.inputStream.use { BitmapFactory.decodeStream(it) } } finally { c.disconnect() }
             }.getOrNull()
+            NetLog.log(url, NetLog.Kind.GIF_PREVIEW, bmp != null)
             if (bmp != null) { cache.put(url, bmp); main.post { if (into.tag == url) into.setImageBitmap(bmp) } }
         }
     }
