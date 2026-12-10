@@ -484,4 +484,6 @@
     <string name="weight_medium">متوسط</string>
     <string name="weight_bold">تقيل</string>
     <string name="key_weight_heavy_light">Heavy مفيهوش خفيف، فالخفيف بيرجع لخط System.</string>
+    <string name="haptic_strength">قوة الاهتزاز</string>
+    <string name="haptic_strength_length_only">الموبايل ده مبيتحكمش في قوة الاهتزاز، فالسلايدر بيطوّل الهزة أو يقصّرها بدل كده.</string>
 </resources>

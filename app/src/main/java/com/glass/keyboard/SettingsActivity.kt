@@ -296,6 +296,13 @@ class SettingsActivity : Activity() {
             }
             rangeRow(this@SettingsActivity.getString(R.string.volume), Prefs.VOLUME, 60, 0, 100, "%")
             switchRow(this@SettingsActivity.getString(R.string.vibrate_on_key_press), null, Prefs.HAPTIC, false)
+            // how strong the keyboard's buzz is; while you slide it you feel each strength (at most one buzz every 80 ms)
+            var felt = 0L
+            rangeRow(a.getString(R.string.haptic_strength), Prefs.HAPTIC_STRENGTH, Haptics.DEFAULT, Haptics.MIN, Haptics.MAX, "%", resetTo = Haptics.DEFAULT) { v ->
+                val now = android.os.SystemClock.uptimeMillis()
+                if (now - felt >= 80) { felt = now; Haptics.buzz(a, strength = v) }
+            }
+            if (!Haptics.canSetStrength(a)) note(a.getString(R.string.haptic_strength_length_only))
             note(this@SettingsActivity.getString(R.string.no_sound_while_the_phone_is))
         }
 
@@ -913,7 +920,7 @@ class SettingsActivity : Activity() {
             note(ctx.getString(R.string.key_font_note))
         }
 
-        fun rangeRow(title: String, key: String, def: Int, lo: Int, hi: Int, suffix: String, resetTo: Int? = null) {
+        fun rangeRow(title: String, key: String, def: Int, lo: Int, hi: Int, suffix: String, resetTo: Int? = null, onValue: ((Int) -> Unit)? = null) {
             val box = LinearLayout(this@SettingsActivity).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(12), dp(16), dp(8)) }
             val head = LinearLayout(this@SettingsActivity).apply { orientation = LinearLayout.HORIZONTAL }
             head.addView(TextView(this@SettingsActivity).apply { text = title; textSize = 16f; setTextColor(fg) }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
@@ -928,7 +935,7 @@ class SettingsActivity : Activity() {
             box.addView(head)
             box.addView(seek.apply {
                 max = hi - lo; progress = prefs.getInt(key, def).coerceIn(lo, hi) - lo
-                onChange = { p -> val v = lo + p; prefs.edit().putInt(key, v).apply(); value.text = "$v$suffix" }
+                onChange = { p -> val v = lo + p; prefs.edit().putInt(key, v).apply(); value.text = "$v$suffix"; onValue?.invoke(v) }
             })
             add(box)
         }

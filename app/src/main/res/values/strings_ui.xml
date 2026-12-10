@@ -485,4 +485,6 @@
     <string name="weight_medium">Medium</string>
     <string name="weight_bold">Bold</string>
     <string name="key_weight_heavy_light">Heavy has no light weight, so Light uses the System font.</string>
+    <string name="haptic_strength">Vibration strength</string>
+    <string name="haptic_strength_length_only">This phone can\'t set how hard it vibrates, so the slider makes each buzz longer or shorter instead.</string>
 </resources>

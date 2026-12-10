@@ -11,6 +11,7 @@ object Prefs {
     const val SOUND = "sound"        // modern | classic | off
     const val VOLUME = "volume"      // 0..100
     const val HAPTIC = "haptic"
+    const val HAPTIC_STRENGTH = "haptic_strength"  // 10..100: how strong the keyboard's buzz is (default 50); see Haptics
     const val SWIPE = "swipe_space"  // true: swipe on space switches language, globe hidden
     const val LANGS = "langs"        // comma list of enabled language ids
     const val LANG = "lang"          // current language id

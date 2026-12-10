@@ -86,12 +86,10 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
     private val POP_MS = 360f
 
     /**
-     * The little buzz of a long press (pop-up, trackpad, word selection), when vibration is on in the settings. It used
-     * to pass HAPTIC_FEEDBACK_ENABLED, a View flag rather than a kind of feedback, so it never buzzed as meant.
+     * The little buzz of a long press (pop-up, trackpad, word selection), when vibration is on in the settings, at the
+     * strength set there.
      */
-    private fun longPressBuzz() {
-        if (Prefs.of(context).getBoolean(Prefs.HAPTIC, false)) performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
-    }
+    private fun longPressBuzz() = Haptics.key(context, long = true)
 
     private fun icon(id: Int): Drawable = icons.getOrPut(id) { context.getDrawable(id)!!.mutate() }
 

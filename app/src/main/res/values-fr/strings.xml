@@ -484,4 +484,6 @@
     <string name="weight_medium">Moyenne</string>
     <string name="weight_bold">Grasse</string>
     <string name="key_weight_heavy_light">Heavy n\'a pas de graisse fine : Fine utilise la police System.</string>
+    <string name="haptic_strength">Force de la vibration</string>
+    <string name="haptic_strength_length_only">Ce téléphone ne règle pas la force de la vibration : le curseur rend chaque vibration plus longue ou plus courte.</string>
 </resources>

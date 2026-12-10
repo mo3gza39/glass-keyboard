@@ -484,4 +484,6 @@
     <string name="weight_medium">Media</string>
     <string name="weight_bold">Gruesa</string>
     <string name="key_weight_heavy_light">Heavy no tiene grosor fino: Fina usa la fuente System.</string>
+    <string name="haptic_strength">Intensidad de la vibración</string>
+    <string name="haptic_strength_length_only">Este teléfono no puede ajustar la fuerza de la vibración: el control hace cada vibración más larga o más corta.</string>
 </resources>

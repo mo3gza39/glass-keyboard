@@ -16,7 +16,6 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.text.InputType
-import android.view.HapticFeedbackConstants
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
@@ -330,7 +329,7 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
             }, rtlText = !isLatin, moreIds = Tools.more(prefs), onMoreChange = { Tools.setMore(prefs, it) }), lp)
             Mode.CALC -> content.addView(CalcPanel(this, theme, calcExpr, { calcExpr = it }, { line ->
                 commit(line); calcExpr = ""; showMode(Mode.KEYS); updateShiftAuto(); updateSuggestions()
-            }, { showMode(Mode.KEYS) }, { sounds.play('k'); if (prefs.getBoolean(Prefs.HAPTIC, false)) kv.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP) }), lp)
+            }, { showMode(Mode.KEYS) }, { sounds.play('k'); Haptics.key(this) }), lp)
             Mode.VOICE -> content.addView(VoicePanel(this, theme, Prefs.LANG_NAMES[lang] ?: lang,
                 getString(if (privateMode()) R.string.voice_note_private else R.string.voice_note),
                 { voice.stop() }, { voice.cancel(); showMode(Mode.KEYS) }, { voice.detached(it) }).also { voice.attach(it) }, lp)
@@ -523,7 +522,7 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
     // ---------------------------------------------------------------- keys
     override fun onKeyDown(k: Key) {
         sounds.play(when (k.type) { KT.BACK -> 'd'; KT.SPACE -> 's'; else -> 'k' })
-        if (prefs.getBoolean(Prefs.HAPTIC, false)) kv.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+        Haptics.key(this)
     }
 
     override fun onKey(k: Key, text: String?) {

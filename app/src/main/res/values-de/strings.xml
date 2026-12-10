@@ -484,4 +484,6 @@
     <string name="weight_medium">Mittel</string>
     <string name="weight_bold">Fett</string>
     <string name="key_weight_heavy_light">Heavy hat keine dünne Stärke, daher nutzt Dünn die System-Schrift.</string>
+    <string name="haptic_strength">Vibrationsstärke</string>
+    <string name="haptic_strength_length_only">Dieses Handy kann die Stärke nicht einstellen, daher macht der Regler jede Vibration länger oder kürzer.</string>
 </resources>
