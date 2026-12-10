@@ -477,6 +477,6 @@
     <string name="notify_update_sub">Una notificación cuando salga un nuevo Build</string>
     <string name="credits">Créditos</string>
     <string name="key_font">Fuente de las teclas</string>
-    <string name="key_font_system">Del teléfono</string>
+    <string name="key_font_system">Sistema</string>
     <string name="key_font_note">Para las teclas y las sugerencias. Naskh Roboto cambia las letras árabes; Heavy cambia el árabe y el inglés.</string>
 </resources>

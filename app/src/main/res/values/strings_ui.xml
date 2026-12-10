@@ -478,6 +478,6 @@
     <string name="notify_update_sub">A notification when a new Build is out</string>
     <string name="credits">Credits</string>
     <string name="key_font">Letter font</string>
-    <string name="key_font_system">Phone\'s</string>
+    <string name="key_font_system">System</string>
     <string name="key_font_note">For the keys and the suggestions. Naskh Roboto changes the Arabic letters; Heavy changes Arabic and English.</string>
 </resources>
