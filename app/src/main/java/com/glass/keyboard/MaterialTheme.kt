@@ -10,12 +10,12 @@ import android.os.Build
  *  - Android 12+: the phone's own Material You colours (made from the wallpaper by the system), so it matches the rest
  *    of the phone and changes when the wallpaper does.
  *  - Android 8.1–11: the wallpaper's main colour, turned into soft tones here.
- *  - Older: the keyboard's indigo.
+ *  - Older: the keyboard's royal blue.
  * Light or dark with the phone, like the other themes.
  */
 object MaterialTheme {
-    /** The keyboard's indigo, when the phone gives no colour. */
-    const val FALLBACK_SEED = 0xFF4F46E5.toInt()
+    /** The keyboard's royal blue, when the phone gives no colour. */
+    const val FALLBACK_SEED = 0xFF3D5AFE.toInt()
 
     fun of(c: Context, dark: Boolean): KbTheme =
         if (Build.VERSION.SDK_INT >= 31) system(c, dark) ?: fromSeed(seed(c), dark) else fromSeed(seed(c), dark)
@@ -32,7 +32,7 @@ object MaterialTheme {
         else KbTheme("material", n2(50), n2(50), n1(10), a2(100), n1(900), n2(500), 0x1F000000, a1(600), n1(10), false, false)
     }.getOrNull()
 
-    /** The wallpaper's main colour (Android 8.1+), or the keyboard's indigo. */
+    /** The wallpaper's main colour (Android 8.1+), or the keyboard's royal blue. */
     fun seed(c: Context): Int {
         if (Build.VERSION.SDK_INT < 27) return FALLBACK_SEED
         // asked again at most every half minute: the keyboard is themed every time it shows, and this asks the system

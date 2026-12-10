@@ -49,15 +49,15 @@ class SettingsActivity : Activity() {
     // in place of the orange as the one accent. The settings follow the phone's day / night setting.
     internal val bg get() = if (dark) 0xFF111827.toInt() else 0xFFEEF1F6.toInt()
     internal val card get() = if (dark) 0xFF1E293B.toInt() else 0xFFFFFFFF.toInt()
-    private val tileIcon get() = if (dark) 0xFF273449.toInt() else 0xFFEAEEFB.toInt()
+    private val tileIcon get() = if (dark) 0xFF1F2E52.toInt() else 0xFFE5EBFF.toInt()
     internal val fg get() = if (dark) 0xFFF1F5F9.toInt() else 0xFF111827.toInt()
     internal val muted get() = if (dark) 0xFF94A3B8.toInt() else 0xFF5B6474.toInt()
     internal val faint get() = if (dark) 0xFF64748B.toInt() else 0xFF9AA3B2.toInt()
     internal val divider get() = if (dark) 0xFF2B384C.toInt() else 0xFFE5E9F0.toInt()
     internal val chip get() = if (dark) 0xFF0F172A.toInt() else 0xFFF1F4F9.toInt()
-    internal val acc get() = if (dark) 0xFFA5B4FC.toInt() else 0xFF4F46E5.toInt()
+    internal val acc get() = if (dark) 0xFF6B8CFF.toInt() else 0xFF3D5AFE.toInt()
     /** Tappable text: the accent in the dark; in the light a clearer blue, because the navy is too close to the body text to tell it apart. */
-    internal val link get() = if (dark) acc else 0xFF4F46E5.toInt()
+    internal val link get() = if (dark) acc else 0xFF3D5AFE.toInt()
     /** Text on an [acc] background. */
     internal val onAcc get() = if (dark) 0xFF111827.toInt() else 0xFFFAF9F5.toInt()
     internal val good get() = if (dark) 0xFF22C55E.toInt() else 0xFF15803D.toInt()
@@ -67,7 +67,7 @@ class SettingsActivity : Activity() {
     /** A switch in the settings' colours. */
     internal fun themedSwitch(on: Boolean) = GlassSwitch(this, glassAcc, dark).apply { isChecked = on }
     /** The glass controls' fill: the settings' accent, a touch deeper in the dark so the white pill stands out on it. */
-    internal val glassAcc get() = if (dark) 0xFF818CF8.toInt() else 0xFF4F46E5.toInt()
+    internal val glassAcc get() = if (dark) 0xFF3D5AFE.toInt() else 0xFF3D5AFE.toInt()
     internal val semi = Fonts.w(600)
     internal val bold = Fonts.w(700)
     internal fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()

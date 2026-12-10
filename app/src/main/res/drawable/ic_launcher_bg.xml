@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The app's one gradient: deep indigo at the top left, through the brand indigo, into teal at the bottom right. -->
+<!-- The app's one gradient: deep royal blue at the top left, through the brand royal blue, into cyan at the bottom right. -->
 <shape xmlns:android="http://schemas.android.com/apk/res/android">
-    <gradient android:angle="315" android:startColor="#FF4338CA" android:centerColor="#FF5B5FEF" android:endColor="#FF14B8C8" />
+    <gradient android:angle="315" android:startColor="#FF1E3FC4" android:centerColor="#FF3D5AFE" android:endColor="#FF18B4E0" />
 </shape>

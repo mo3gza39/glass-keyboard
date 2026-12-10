@@ -98,24 +98,24 @@ class KbTheme(
         MaterialTheme.contrast(0xFF141416.toInt(), acc or 0xFF000000.toInt())) 0xFFFFFFFF.toInt() else 0xFF141416.toInt()
 
     companion object {
-        // One accent everywhere: indigo #4F46E5 on light themes, its lighter shade #818CF8 on dark ones (Glass night keeps white)
+        // One accent everywhere: royal blue #3D5AFE on light themes, its lighter shade #6B8CFF on dark ones (Glass night keeps white)
         val LIGHT = KbTheme("light", 0xFFD8D8D8.toInt(), 0xFFFAFAFA.toInt(), 0xFFFAFAFA.toInt(), 0xFFEDEDED.toInt(),
-            0xFF2B2B2B.toInt(), 0xFF9B9B9B.toInt(), 0x1F000000, 0xFF4F46E5.toInt(), 0xFFFAFAFA.toInt(), false, false)
+            0xFF2B2B2B.toInt(), 0xFF9B9B9B.toInt(), 0x1F000000, 0xFF3D5AFE.toInt(), 0xFFFAFAFA.toInt(), false, false)
         val DARK = KbTheme("dark", 0xFF141416.toInt(), 0xFF1F1F22.toInt(), 0xFF3A3A3E.toInt(), 0xFF2A2A2E.toInt(),
-            0xFFF2F2F2.toInt(), 0xFF8E8E93.toInt(), 0x1AFFFFFF, 0xFF818CF8.toInt(), 0xFF4A4A4F.toInt(), false, true)
+            0xFFF2F2F2.toInt(), 0xFF8E8E93.toInt(), 0x1AFFFFFF, 0xFF6B8CFF.toInt(), 0xFF4A4A4F.toInt(), false, true)
         /** Night glass: dark scrim over the picture, smoky keys, white letters. */
         val GLASS = KbTheme("glass", 0x66000000, 0x26000000, 0x29FFFFFF, 0x14FFFFFF,
             0xFFFFFFFF.toInt(), 0xB3FFFFFF.toInt(), 0x33FFFFFF, 0xFFFFFFFF.toInt(), 0xF0202230.toInt(), true, true, 0.13f)
         /** Day glass: light frosted scrim, milky keys, dark letters. */
         val GLASS_LIGHT = KbTheme("glass", 0x59FFFFFF, 0x4DFFFFFF, 0x8CFFFFFF.toInt(), 0x59FFFFFF,
-            0xFF1C1D22.toInt(), 0x99000000.toInt(), 0x80FFFFFF.toInt(), 0xFF4F46E5.toInt(), 0xF5FFFFFF.toInt(), true, false, 0.50f)
+            0xFF1C1D22.toInt(), 0x99000000.toInt(), 0x80FFFFFF.toInt(), 0xFF3D5AFE.toInt(), 0xF5FFFFFF.toInt(), true, false, 0.50f)
 
         /** Liquid, night: smoky panel, soft translucent keys. */
         val LIQUID = KbTheme("liquid", 0xB3141418.toInt(), 0x33FFFFFF, 0x2EFFFFFF, 0x17FFFFFF,
-            0xFFFFFFFF.toInt(), 0x8CFFFFFF.toInt(), 0x1AFFFFFF, 0xFF818CF8.toInt(), 0xF22C2C32.toInt(), false, true, liquid = true)
+            0xFFFFFFFF.toInt(), 0x8CFFFFFF.toInt(), 0x1AFFFFFF, 0xFF6B8CFF.toInt(), 0xF22C2C32.toInt(), false, true, liquid = true)
         /** Liquid, day: milky panel, near-white keys, dark letters. */
         val LIQUID_LIGHT = KbTheme("liquid", 0xB8EEF0F5.toInt(), 0x8CFFFFFF.toInt(), 0xE6FFFFFF.toInt(), 0x80D5D8E0.toInt(),
-            0xFF1C1C1E.toInt(), 0x8A3C3C43.toInt(), 0x14000000, 0xFF4F46E5.toInt(), 0xFAFFFFFF.toInt(), false, false, liquid = true)
+            0xFF1C1C1E.toInt(), 0x8A3C3C43.toInt(), 0x14000000, 0xFF3D5AFE.toInt(), 0xFAFFFFFF.toInt(), false, false, liquid = true)
 
         fun current(c: Context): KbTheme {
             val sysDark = (c.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES

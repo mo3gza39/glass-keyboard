@@ -47,8 +47,8 @@ class WelcomeActivity : Activity() {
     }
 
     private val ink = 0xFFF4F6FF.toInt()
-    private val soft = 0xB3E3E7FF.toInt()
-    private val accent = 0xFF7C83FF.toInt()
+    private val soft = 0xB3E3EAFF.toInt()
+    private val accent = 0xFF7C97FF.toInt()
     private val teal = 0xFF2DD4BF.toInt()
     private lateinit var pages: FrameLayout
     private lateinit var dots: LinearLayout
@@ -94,7 +94,7 @@ class WelcomeActivity : Activity() {
         bottom.addView(dots, LinearLayout.LayoutParams(WRAP, WRAP).apply { bottomMargin = dpi(18) })
         next = TextView(this).apply {
             textSize = 17f; typeface = Fonts.w(700); setTextColor(Color.WHITE); gravity = Gravity.CENTER
-            background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(0xFF4338CA.toInt(), 0xFF5B5FEF.toInt(), 0xFF14B8C8.toInt())).apply { cornerRadius = dp(28f) }
+            background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(0xFF1E3FC4.toInt(), 0xFF3D5AFE.toInt(), 0xFF18B4E0.toInt())).apply { cornerRadius = dp(28f) }
             elevation = dp(6f)
             setOnClickListener { if (at == built.size - 1) finishWelcome() else go(at + 1) }
         }
@@ -347,7 +347,7 @@ class WelcomeActivity : Activity() {
         val card = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; background = glass(22f); setPadding(dpi(12), dpi(18), dpi(12), dpi(18)) }
         card.addView(TextView(this).apply {
             text = glyph; textSize = 22f; typeface = Fonts.w(800); setTextColor(Color.WHITE); gravity = Gravity.CENTER
-            background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(0xFF5B5FEF.toInt(), 0xFF14B8C8.toInt())).apply { cornerRadius = dp(14f) }
+            background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(0xFF3D5AFE.toInt(), 0xFF18B4E0.toInt())).apply { cornerRadius = dp(14f) }
         }, LinearLayout.LayoutParams(dpi(48), dpi(48)))
         val num = TextView(this).apply { text = "0"; textSize = 30f; typeface = Fonts.w(800); setTextColor(ink); gravity = Gravity.CENTER; setPadding(0, dpi(12), 0, 0) }
         card.addView(num)
@@ -368,8 +368,8 @@ class WelcomeActivity : Activity() {
         orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; layoutDirection = L.dir(context)
         background = glass(18f); setPadding(dpi(14), dpi(13), dpi(16), dpi(13))
         addView(FrameLayout(context).apply {
-            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0x33A5B4FC) }
-            addView(ImageView(context).apply { setImageDrawable(getDrawable(icon)!!.mutate().apply { setTint(0xFFC7D2FE.toInt()) }) },
+            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0x336B8CFF) }
+            addView(ImageView(context).apply { setImageDrawable(getDrawable(icon)!!.mutate().apply { setTint(0xFFC9D6FF.toInt()) }) },
                 FrameLayout.LayoutParams(dpi(20), dpi(20), Gravity.CENTER))
         }, LinearLayout.LayoutParams(dpi(38), dpi(38)).apply { marginEnd = dpi(14) })
         addView(TextView(context).apply { this.text = text; textSize = 14.5f; setTextColor(ink); setLineSpacing(0f, 1.15f) }, LinearLayout.LayoutParams(0, WRAP, 1f))
@@ -379,7 +379,7 @@ class WelcomeActivity : Activity() {
         orientation = LinearLayout.VERTICAL; background = glass(22f); setPadding(dpi(16), dpi(16), dpi(14), dpi(16))
         layoutDirection = L.dir(context)
         addView(FrameLayout(context).apply {
-            background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(0xFF4338CA.toInt(), 0xFF14B8C8.toInt())).apply { cornerRadius = dp(14f) }
+            background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(0xFF1E3FC4.toInt(), 0xFF18B4E0.toInt())).apply { cornerRadius = dp(14f) }
             addView(ImageView(context).apply { setImageDrawable(getDrawable(icon)!!.mutate().apply { setTint(Color.WHITE) }) },
                 FrameLayout.LayoutParams(dpi(22), dpi(22), Gravity.CENTER))
         }, LinearLayout.LayoutParams(dpi(44), dpi(44)))
@@ -402,7 +402,7 @@ object Words {
 private class Aurora(ctx: Context) : View(ctx) {
     private val p = Paint(Paint.ANTI_ALIAS_FLAG)
     private val t0 = SystemClock.uptimeMillis()
-    private val blobs = listOf(Triple(0xFF4338CA.toInt(), 0.2f, 0.18f), Triple(0xFF14B8C8.toInt(), 0.85f, 0.42f), Triple(0xFF7C3AED.toInt(), 0.35f, 0.85f))
+    private val blobs = listOf(Triple(0xFF1E3FC4.toInt(), 0.2f, 0.18f), Triple(0xFF18B4E0.toInt(), 0.85f, 0.42f), Triple(0xFF4F46E5.toInt(), 0.35f, 0.85f))
 
     override fun onDraw(c: Canvas) {
         c.drawColor(0xFF080A1A.toInt())
@@ -439,7 +439,7 @@ private class LogoMark(ctx: Context, private val small: Boolean = false) : View(
         val side = s * 0.72f * pop
         // the halo breathes behind it
         val halo = 0.55f + 0.15f * sin(t * 2.2f)
-        p.shader = RadialGradient(cx, cy + float, s * 0.5f, intArrayOf(0x995B5FEF.toInt(), 0x3314B8C8, 0), floatArrayOf(0f, 0.6f, 1f), Shader.TileMode.CLAMP)
+        p.shader = RadialGradient(cx, cy + float, s * 0.5f, intArrayOf(0x993D5AFE.toInt(), 0x3318B4E0, 0), floatArrayOf(0f, 0.6f, 1f), Shader.TileMode.CLAMP)
         p.alpha = (255 * halo * pop.coerceIn(0f, 1f)).toInt()
         c.drawCircle(cx, cy + float, s * 0.5f, p)
         p.shader = null; p.alpha = 255
@@ -495,7 +495,7 @@ private class ShieldMark(ctx: Context) : View(ctx) {
         val a = ((t - 0.1f) / 0.9f).coerceIn(0f, 1f)
         fill.color = ((a * 40).toInt() shl 24) or 0x7C83FF
         c.drawPath(shield, fill)
-        stroke.color = 0xFFC7D2FE.toInt(); draw(c, shield, a)
+        stroke.color = 0xFFC9D6FF.toInt(); draw(c, shield, a)
         stroke.color = 0xFF2DD4BF.toInt(); draw(c, tick, ((t - 0.9f) / 0.45f).coerceIn(0f, 1f))
         postInvalidateOnAnimation()
     }
