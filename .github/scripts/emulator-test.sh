@@ -48,6 +48,8 @@ shot 04-keyboard-up
 adb shell input swipe 565 2200 765 2200 300
 pause 2
 shot 04b-lang-picker
+adb shell input touchscreen tap 960 200
+pause 2
 adb shell input touchscreen tap 540 1162
 pause 3
 shot 04c-keyboard-english
