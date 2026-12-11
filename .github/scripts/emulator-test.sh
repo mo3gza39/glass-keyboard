@@ -37,31 +37,8 @@ pause 3
 shot 02-app-home
 adb shell uiautomator dump /sdcard/ui-home.xml >/dev/null 2>&1
 adb pull /sdcard/ui-home.xml shots/ui-home.xml >/dev/null 2>&1 || true
-for i in 1 2 3; do
-  adb shell input swipe 540 1800 540 700 400
-  pause 1
-  shot "02-app-scroll-$i"
-done
-adb shell uiautomator dump /sdcard/ui-scroll.xml >/dev/null 2>&1
-adb pull /sdcard/ui-scroll.xml shots/ui-scroll.xml >/dev/null 2>&1 || true
-# Open About (bottom-right tile after scrolling) for update-flow shots
-adb shell input tap 795 1970
-pause 3
-shot 02-about
-adb shell uiautomator dump /sdcard/ui-about.xml >/dev/null 2>&1
-adb pull /sdcard/ui-about.xml shots/ui-about.xml >/dev/null 2>&1 || true
-adb shell input swipe 540 1800 540 700 400
-pause 1
-shot 02-about-scroll
-adb shell input swipe 540 700 540 1900 300
-pause 1
-adb shell input tap 100 230
-pause 2
-
 echo "== raise keyboard in the app's own Try-typing field =="
 adb shell pm disable-user --user 0 com.google.android.apps.nexuslauncher || true
-for i in 1 2 3 4; do adb shell input swipe 540 700 540 1900 300; pause 1; done
-shot 03-app-home-again
 adb shell input tap 540 1165
 pause 3
 adb shell input tap 540 1165
