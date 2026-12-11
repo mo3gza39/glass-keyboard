@@ -38,7 +38,7 @@ echo "== open system Settings search to raise the keyboard =="
 adb shell am start -a android.settings.SETTINGS
 pause 3
 shot 03-settings
-adb shell input tap 540 350
+adb shell input tap 540 660
 pause 3
 shot 04-keyboard-up
 
