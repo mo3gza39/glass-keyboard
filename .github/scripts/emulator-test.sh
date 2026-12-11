@@ -3,7 +3,7 @@
 set -u
 mkdir -p shots
 PKG=com.glass.keyboard.build
-IME="$PKG/.GlassIME"
+IME="$PKG/com.glass.keyboard.GlassIME"
 
 shot() { adb exec-out screencap -p > "shots/$1.png" && echo "shot $1"; }
 pause() { sleep "${1:-2}"; }
@@ -23,7 +23,7 @@ adb shell ime list -s | tee shots/ime-list.txt
 adb shell settings get secure default_input_method | tee shots/default-ime.txt
 
 echo "== launch app =="
-adb shell am start -n "$PKG/.SettingsActivity"
+adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1
 pause 4
 shot 01-app-launch
 
