@@ -15,6 +15,7 @@ adb shell wm size
 echo "== install =="
 APK=$(ls apk/*.apk | head -1)
 adb install -r "$APK" | tee shots/install.txt
+adb shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS || true
 
 echo "== enable IME (retry until package scan settles) =="
 for i in $(seq 1 15); do
