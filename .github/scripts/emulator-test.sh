@@ -38,6 +38,8 @@ for i in 1 2 3; do
 done
 
 echo "== open system Settings search to raise the keyboard =="
+# Pixel Launcher ANRs on the google_apis image and covers the screen; disable it
+adb shell pm disable-user --user 0 com.google.android.apps.nexuslauncher || true
 adb shell am start -a android.settings.SETTINGS
 pause 5
 # Dismiss a possible "Pixel Launcher isn't responding" ANR dialog (Wait button)
