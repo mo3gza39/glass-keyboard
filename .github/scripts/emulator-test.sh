@@ -62,7 +62,7 @@ echo "== raise keyboard in the app's own Try-typing field =="
 adb shell pm disable-user --user 0 com.google.android.apps.nexuslauncher || true
 for i in 1 2 3 4; do adb shell input swipe 540 700 540 1900 300; pause 1; done
 shot 03-app-home-again
-adb shell input tap 540 1165
+adb shell input tap 540 665
 pause 3
 shot 04-keyboard-up
 # Switch to English: long-press spacebar
