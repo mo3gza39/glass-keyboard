@@ -39,9 +39,15 @@ done
 
 echo "== open system Settings search to raise the keyboard =="
 adb shell am start -a android.settings.SETTINGS
-pause 3
+pause 5
+# Dismiss a possible "Pixel Launcher isn't responding" ANR dialog (Wait button)
+adb shell input tap 300 1360
+pause 2
 shot 03-settings
 adb shell input tap 540 660
+pause 2
+adb shell input tap 300 1360
+pause 1
 pause 3
 shot 04-keyboard-up
 
