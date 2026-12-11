@@ -26,7 +26,7 @@ adb shell ime list -s | tee shots/ime-list.txt
 adb shell settings get secure default_input_method | tee shots/default-ime.txt
 
 echo "== launch app =="
-adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1
+adb shell am start -n "$PKG/com.glass.keyboard.SettingsActivity"
 pause 4
 shot 01-app-launch
 
@@ -57,7 +57,7 @@ pause 1
 
 echo "== raise keyboard in the app's own Try-typing field =="
 adb shell pm disable-user --user 0 com.google.android.apps.nexuslauncher || true
-adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1
+adb shell am start -n "$PKG/com.glass.keyboard.SettingsActivity"
 pause 3
 adb shell input swipe 540 700 540 1800 400
 pause 1
