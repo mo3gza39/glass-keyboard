@@ -43,6 +43,17 @@ for i in 1 2 3; do
 done
 adb shell uiautomator dump /sdcard/ui-scroll.xml >/dev/null 2>&1
 adb pull /sdcard/ui-scroll.xml shots/ui-scroll.xml >/dev/null 2>&1 || true
+# Open About (bottom-right tile after scrolling) for update-flow shots
+adb shell input tap 795 1970
+pause 3
+shot 02-about
+adb shell uiautomator dump /sdcard/ui-about.xml >/dev/null 2>&1
+adb pull /sdcard/ui-about.xml shots/ui-about.xml >/dev/null 2>&1 || true
+adb shell input swipe 540 1800 540 700 400
+pause 1
+shot 02-about-scroll
+adb shell input keyevent 4
+pause 1
 
 echo "== open system Settings search to raise the keyboard =="
 # Pixel Launcher ANRs on the google_apis image and covers the screen; disable it
