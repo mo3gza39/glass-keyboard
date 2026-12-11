@@ -441,8 +441,8 @@
     <string name="update_ready_title">Glass Keyboard Build %1$s ist da</string>
     <string name="update_ready_text">Tippen zum Herunterladen (%1$s)</string>
     <string name="update_downloading_title">Glass Keyboard Build %1$s</string>
-    <string name="update_done_title">Update heruntergeladen</string>
-    <string name="update_done_text">Build %1$s liegt in Downloads: tippen zum Öffnen</string>
+    <string name="update_done_title">Update bereit zur Installation</string>
+    <string name="update_done_text">Build %1$s ist geladen: tippen zum Installieren</string>
     <string name="netlog_update_check">Update-Prüfung</string>
     <string name="netlog_update_download">Update-Download</string>
     <string name="about_stable">Stabil</string>
@@ -486,4 +486,19 @@
     <string name="key_weight_heavy_light">Heavy hat keine dünne Stärke, daher nutzt Dünn die System-Schrift.</string>
     <string name="haptic_strength">Vibrationsstärke</string>
     <string name="haptic_strength_length_only">Dieses Handy kann die Stärke nicht einstellen, daher macht der Regler jede Vibration länger oder kürzer.</string>
+    <string name="check_now">Jetzt prüfen</string>
+    <string name="update_last_check">Zuletzt geprüft: %1$s</string>
+    <string name="update_never_checked">Noch nicht geprüft</string>
+    <string name="update_skipped">Build %1$s übersprungen</string>
+    <string name="update_skip">Dieses Build überspringen</string>
+    <string name="update_skip_short">Überspringen</string>
+    <string name="update_later">Später</string>
+    <string name="update_download_now">Jetzt laden</string>
+    <string name="update_install">Jetzt installieren</string>
+    <string name="update_verifying">Datei wird geprüft…</string>
+    <string name="update_verified">✓ SHA-256 geprüft: Die Datei entspricht dem Release. Android fragt nach Bestätigung; Einstellungen und Wörter bleiben.</string>
+    <string name="update_ready_unchecked">Geladen. Dieses Release nennt keinen Fingerabdruck, die Datei konnte nicht geprüft werden. Android fragt nach Bestätigung.</string>
+    <string name="update_done_text_verified">Build %1$s · Datei geprüft · tippen zum Installieren</string>
+    <string name="update_bad_title">Update-Datei abgelehnt</string>
+    <string name="update_bad">Die Datei entspricht nicht dem Release, wurde gelöscht und nichts installiert. Versuche es erneut.</string>
 </resources>

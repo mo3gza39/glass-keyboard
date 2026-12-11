@@ -441,8 +441,8 @@
     <string name="update_ready_title">Glass Keyboard Build %1$s est disponible</string>
     <string name="update_ready_text">Touchez pour le télécharger (%1$s)</string>
     <string name="update_downloading_title">Glass Keyboard Build %1$s</string>
-    <string name="update_done_title">Mise à jour téléchargée</string>
-    <string name="update_done_text">Le Build %1$s est dans Téléchargements : touchez pour l\'ouvrir</string>
+    <string name="update_done_title">Mise à jour prête à installer</string>
+    <string name="update_done_text">Le Build %1$s est téléchargé : touchez pour l\'installer</string>
     <string name="netlog_update_check">Recherche de mise à jour</string>
     <string name="netlog_update_download">Téléchargement de la mise à jour</string>
     <string name="about_stable">Stable</string>
@@ -486,4 +486,19 @@
     <string name="key_weight_heavy_light">Heavy n\'a pas de graisse fine : Fine utilise la police System.</string>
     <string name="haptic_strength">Force de la vibration</string>
     <string name="haptic_strength_length_only">Ce téléphone ne règle pas la force de la vibration : le curseur rend chaque vibration plus longue ou plus courte.</string>
+    <string name="check_now">Vérifier maintenant</string>
+    <string name="update_last_check">Dernière vérification : %1$s</string>
+    <string name="update_never_checked">Pas encore vérifié</string>
+    <string name="update_skipped">Build %1$s ignoré</string>
+    <string name="update_skip">Ignorer ce Build</string>
+    <string name="update_skip_short">Ignorer</string>
+    <string name="update_later">Plus tard</string>
+    <string name="update_download_now">Télécharger</string>
+    <string name="update_install">Installer</string>
+    <string name="update_verifying">Vérification du fichier…</string>
+    <string name="update_verified">✓ SHA-256 vérifié : le fichier correspond à la version publiée. Android demandera confirmation ; vos réglages et mots restent.</string>
+    <string name="update_ready_unchecked">Téléchargé. Cette version n\'indique pas d\'empreinte, le fichier n\'a pas pu être vérifié. Android demandera confirmation.</string>
+    <string name="update_done_text_verified">Build %1$s · fichier vérifié · touchez pour installer</string>
+    <string name="update_bad_title">Fichier de mise à jour refusé</string>
+    <string name="update_bad">Le fichier ne correspond pas à la version publiée : il a été supprimé et rien n\'a été installé. Réessayez.</string>
 </resources>

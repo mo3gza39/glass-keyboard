@@ -49,6 +49,14 @@ internal fun SettingsActivity.aboutPage() {
             prefs.edit().putBoolean(Updates.NOTIFY, it).apply()
             if (it) askNotifications(force = true)
         }
+        val last = prefs.getLong(Updates.LAST, 0)
+        lateinit var checkRow: LinearLayout
+        checkRow = actionRow(getString(R.string.check_now),
+            if (last > 0) getString(R.string.update_last_check, DateUtils.getRelativeTimeSpanString(last, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS)) else getString(R.string.update_never_checked), null) {
+            checkNow(checkRow.findViewWithTag<TextView>("sub"))
+        }
+        val skipped = Updates.skipped(this@aboutPage)
+        if (skipped > Updates.current()) actionRow(getString(R.string.update_skipped, skipped.toString()), null, getString(R.string.undo)) { Updates.unskip(this@aboutPage); build() }
     }
     card {
         header(getString(R.string.credits))
@@ -111,7 +119,7 @@ private fun SettingsActivity.heroCard(ver: String): View {
 
     // the update line: a newer Build to fetch, or when it last looked
     val status = TextView(this).apply { textSize = 13f; setTextColor(muted); setPadding(0, dp(12), 0, 0) }
-    val newer = if (Updates.supported) Updates.found(this) else null
+    val newer = if (Updates.supported) Updates.found(this)?.takeIf { it.build > Updates.skipped(this) } else null
     if (newer != null) card.addView(LinearLayout(this).apply {
         orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
         background = GradientDrawable().apply { setColor((glassAcc and 0xFFFFFF) or 0x1F000000); cornerRadius = dp(12).toFloat() }
@@ -127,27 +135,23 @@ private fun SettingsActivity.heroCard(ver: String): View {
 
     val buttons = SegmentFlow(this, dp(8))
     buttons.addView(chipButton(R.drawable.ic_sparkle, getString(R.string.whats_new)) { showWhatsNew() })
-    if (Updates.supported) {
-        lateinit var check: LinearLayout
-        check = chipButton(R.drawable.ic_refresh, getString(R.string.check_updates)) {
-            val label = check.getChildAt(1) as TextView
-            if (label.text == getString(R.string.checking)) return@chipButton
-            label.text = getString(R.string.checking)
-            scope.launch {
-                val before = prefs.getLong(Updates.LAST, 0)
-                val r = withContext(Dispatchers.IO) { Updates.check(this@heroCard, announce = false) }
-                label.text = getString(R.string.check_updates)
-                when {
-                    r != null -> { build(); showUpdateSheet(r) }
-                    prefs.getLong(Updates.LAST, 0) != before -> { Toast.makeText(this@heroCard, getString(R.string.up_to_date), Toast.LENGTH_SHORT).show(); build() }
-                    else -> Toast.makeText(this@heroCard, getString(R.string.update_unreachable), Toast.LENGTH_LONG).show()
-                }
-            }
-        }
-        buttons.addView(check)
-    }
     card.addView(buttons, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(14) })
     return card
+}
+
+/** "Check now": looks for a newer Build, showing the answer under the row's title. */
+private fun SettingsActivity.checkNow(sub: TextView) {
+    if (sub.text == getString(R.string.checking)) return
+    sub.text = getString(R.string.checking)
+    scope.launch {
+        val before = prefs.getLong(Updates.LAST, 0)
+        val r = withContext(Dispatchers.IO) { Updates.check(this@checkNow, announce = false) }
+        when {
+            r != null -> { build(); showUpdateSheet(r) }
+            prefs.getLong(Updates.LAST, 0) != before -> { Toast.makeText(this@checkNow, getString(R.string.up_to_date), Toast.LENGTH_SHORT).show(); build() }
+            else -> { sub.text = getString(R.string.update_unreachable) }
+        }
+    }
 }
 
 /** A card with an icon, a title and a line (tapping it runs [main]), and a row of shortcuts under a divider. */
@@ -230,7 +234,7 @@ private fun SettingsActivity.sheetButtons() = LinearLayout(this).apply { orienta
 
 /** What's new in the installed build. */
 internal fun SettingsActivity.showWhatsNew() {
-    val md = runCatching { assets.open("whats_new.md").bufferedReader().use { it.readText() } }.getOrDefault("")
+    val md = Notes.forLang(runCatching { assets.open("whats_new.md").bufferedReader().use { it.readText() } }.getOrDefault(""), L.lang(this))
     val title = md.lineSequence().firstOrNull { it.startsWith("## ") }?.removePrefix("## ")?.removePrefix(getString(R.string.app_name))?.trim()
     lateinit var d: AlertDialog
     val btns = sheetButtons().apply { addView(chipButton(0, getString(R.string.close), accent = true) { d.dismiss() }) }
@@ -244,34 +248,59 @@ internal fun SettingsActivity.showUpdateSheet(r: Updates.Release) {
     val line = TextView(this).apply { textSize = 13f; setTextColor(muted); visibility = View.GONE; textDirection = View.TEXT_DIRECTION_LOCALE; setPadding(0, dp(8), 0, 0) }
     content.addView(bar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(10) })
     content.addView(line)
-    content.addView(notesView(r.notes.substringBefore("\n---")))
+    content.addView(notesView(Notes.forLang(r.notes, L.lang(this))))
     lateinit var d: AlertDialog
     val btns = sheetButtons()
-    btns.addView(chipButton(0, getString(R.string.close)) { d.dismiss() }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = dp(8) })
-    lateinit var go: LinearLayout
-    go = chipButton(R.drawable.ic_download, getString(R.string.update_download, Updates.size(this, r.size)), accent = true) {
-        go.isEnabled = false; go.alpha = 0.5f
-        val id = runCatching { Updates.download(this, r) }.getOrNull()
-        if (id == null) { Toast.makeText(this, getString(R.string.update_failed), Toast.LENGTH_LONG).show(); go.isEnabled = true; go.alpha = 1f; return@chipButton }
-        bar.visibility = View.VISIBLE; line.visibility = View.VISIBLE
-        scope.launch {
-            while (true) {
-                val p = withContext(Dispatchers.IO) { Updates.progress(this@showUpdateSheet, id) }
-                val total = p?.second?.takeIf { it > 0 } ?: r.size
-                if (p != null) { bar.progress = p.first / total.toFloat(); line.text = getString(R.string.update_downloading, Updates.size(this@showUpdateSheet, p.first), Updates.size(this@showUpdateSheet, total)) }
-                when (p?.third) {
-                    DownloadManager.STATUS_SUCCESSFUL -> { bar.progress = 1f; delay(350); d.dismiss(); runCatching { startActivity(Updates.downloadsIntent()) }; break }
-                    DownloadManager.STATUS_FAILED, null -> { line.text = getString(R.string.update_failed); go.isEnabled = true; go.alpha = 1f; break }
+    fun idle() {
+        btns.removeAllViews()
+        btns.addView(chipButton(0, getString(R.string.update_later)) { d.dismiss() }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = dp(8) })
+        btns.addView(chipButton(0, getString(R.string.update_skip_short)) { Updates.skip(this, r.build); d.dismiss(); build() }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = dp(8) })
+        lateinit var go: LinearLayout
+        go = chipButton(R.drawable.ic_download, getString(R.string.update_download, Updates.size(this, r.size)), accent = true) {
+            go.isEnabled = false; go.alpha = 0.5f
+            val id = runCatching { Updates.download(this, r) }.getOrNull()
+            if (id == null) { Toast.makeText(this, getString(R.string.update_failed), Toast.LENGTH_LONG).show(); go.isEnabled = true; go.alpha = 1f; return@chipButton }
+            bar.visibility = View.VISIBLE; line.visibility = View.VISIBLE
+            scope.launch {
+                while (true) {
+                    val p = withContext(Dispatchers.IO) { Updates.progress(this@showUpdateSheet, id) }
+                    val total = p?.second?.takeIf { it > 0 } ?: r.size
+                    if (p != null) { bar.progress = p.first / total.toFloat(); line.text = getString(R.string.update_downloading, Updates.size(this@showUpdateSheet, p.first), Updates.size(this@showUpdateSheet, total)) }
+                    when (p?.third) {
+                        DownloadManager.STATUS_SUCCESSFUL -> {
+                            bar.progress = 1f; line.text = getString(R.string.update_verifying)
+                            when (withContext(Dispatchers.IO) { Updates.verify(this@showUpdateSheet, id, r) }) {
+                                Updates.Verdict.BAD -> { Updates.discard(this@showUpdateSheet, id); bar.progress = 0f; line.text = getString(R.string.update_bad); go.isEnabled = true; go.alpha = 1f }
+                                else -> ready(id, r, line, btns) { d.dismiss() }
+                            }
+                            break
+                        }
+                        DownloadManager.STATUS_FAILED, null -> { line.text = getString(R.string.update_failed); go.isEnabled = true; go.alpha = 1f; break }
+                    }
+                    if (!d.isShowing) break   // closed: the download goes on, and its notification leads to the installer
+                    delay(300)
                 }
-                if (!d.isShowing) break   // closed: the download goes on, and its notification leads to the file
-                delay(300)
             }
         }
+        btns.addView(go)
     }
-    btns.addView(go)
+    idle()
     SettingsActivity.showingUpdate = true
     d = sheet(getString(R.string.update_sheet_title, r.build.toString()), getString(R.string.update_sheet_sub), content, btns)
     d.setOnDismissListener { SettingsActivity.showingUpdate = false }
+}
+
+/** The file is here and its SHA-256 matches the release: Install now opens the phone's installer (it asks to confirm), Later keeps the notification. */
+private fun SettingsActivity.ready(id: Long, r: Updates.Release, line: TextView, btns: LinearLayout, close: () -> Unit) {
+    line.text = getString(if (r.sha.isEmpty()) R.string.update_ready_unchecked else R.string.update_verified)
+    line.setTextColor(good)
+    btns.removeAllViews()
+    btns.addView(chipButton(0, getString(R.string.update_later)) { Updates.notifyDone(this, r.build, id, r.sha.isNotEmpty()); close() },
+        LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = dp(8) })
+    btns.addView(chipButton(R.drawable.ic_download, getString(R.string.update_install), accent = true) {
+        close()
+        runCatching { startActivity(Updates.installIntent(this, id) ?: Updates.downloadsIntent()) }.onFailure { runCatching { startActivity(Updates.downloadsIntent()) } }
+    })
 }
 
 /** Asks for notifications (Android 13+) once, or again when the switch is turned on. */

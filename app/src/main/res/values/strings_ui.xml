@@ -442,8 +442,8 @@
     <string name="update_ready_title">Glass Keyboard Build %1$s is out</string>
     <string name="update_ready_text">Tap to download it (%1$s)</string>
     <string name="update_downloading_title">Glass Keyboard Build %1$s</string>
-    <string name="update_done_title">Update downloaded</string>
-    <string name="update_done_text">Build %1$s is in Downloads: tap to open it</string>
+    <string name="update_done_title">Update ready to install</string>
+    <string name="update_done_text">Build %1$s is downloaded: tap to install it</string>
     <string name="netlog_update_check">Update check</string>
     <string name="netlog_update_download">Update download</string>
     <string name="about_stable">Stable</string>
@@ -487,4 +487,19 @@
     <string name="key_weight_heavy_light">Heavy has no light weight, so Light uses the System font.</string>
     <string name="haptic_strength">Vibration strength</string>
     <string name="haptic_strength_length_only">This phone can\'t set how hard it vibrates, so the slider makes each buzz longer or shorter instead.</string>
+    <string name="check_now">Check now</string>
+    <string name="update_last_check">Last check: %1$s</string>
+    <string name="update_never_checked">Not checked yet</string>
+    <string name="update_skipped">Skipped Build %1$s</string>
+    <string name="update_skip">Skip this Build</string>
+    <string name="update_skip_short">Skip</string>
+    <string name="update_later">Later</string>
+    <string name="update_download_now">Download now</string>
+    <string name="update_install">Install now</string>
+    <string name="update_verifying">Checking the file…</string>
+    <string name="update_verified">✓ SHA-256 checked: the file matches the release. Android will ask you to confirm; your settings and words stay.</string>
+    <string name="update_ready_unchecked">Downloaded. This release lists no fingerprint, so the file couldn\'t be checked. Android will ask you to confirm.</string>
+    <string name="update_done_text_verified">Build %1$s · file checked · tap to install</string>
+    <string name="update_bad_title">Update file rejected</string>
+    <string name="update_bad">The file doesn\'t match the release, so it was deleted and nothing was installed. Try again.</string>
 </resources>

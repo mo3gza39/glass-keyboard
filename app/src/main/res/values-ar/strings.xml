@@ -441,8 +441,8 @@
     <string name="update_ready_title">Glass Keyboard Build %1$s نزل</string>
     <string name="update_ready_text">دوس عشان تنزّله (%1$s)</string>
     <string name="update_downloading_title">Glass Keyboard Build %1$s</string>
-    <string name="update_done_title">التحديث اتنزّل</string>
-    <string name="update_done_text">Build %1$s في التنزيلات: دوس عشان تفتحها</string>
+    <string name="update_done_title">التحديث جاهز للتثبيت</string>
+    <string name="update_done_text">Build %1$s اتنزّل: دوس عشان تثبّته</string>
     <string name="netlog_update_check">التحقق من التحديثات</string>
     <string name="netlog_update_download">تنزيل التحديث</string>
     <string name="about_stable">مستقرة</string>
@@ -486,4 +486,19 @@
     <string name="key_weight_heavy_light">Heavy مفيهوش خفيف، فالخفيف بيرجع لخط System.</string>
     <string name="haptic_strength">قوة الاهتزاز</string>
     <string name="haptic_strength_length_only">الموبايل ده مبيتحكمش في قوة الاهتزاز، فالسلايدر بيطوّل الهزة أو يقصّرها بدل كده.</string>
+    <string name="check_now">دوّر على تحديث دلوقتي</string>
+    <string name="update_last_check">آخر فحص: %1$s</string>
+    <string name="update_never_checked">لسه ما اتفحصش</string>
+    <string name="update_skipped">اتخطّيت Build %1$s</string>
+    <string name="update_skip">اتخطّى النسخة دي</string>
+    <string name="update_skip_short">تخطّى</string>
+    <string name="update_later">بعدين</string>
+    <string name="update_download_now">نزّل دلوقتي</string>
+    <string name="update_install">ثبّت دلوقتي</string>
+    <string name="update_verifying">بتأكد من الملف…</string>
+    <string name="update_verified">✓ SHA-256 متطابق: الملف هو نفسه اللي في الـ release. أندرويد هيطلب منك تأكيد، وإعداداتك وكلماتك بتفضل.</string>
+    <string name="update_ready_unchecked">اتنزّل. الـ release مفيهاش بصمة، فمقدرتش أتأكد من الملف. أندرويد هيطلب منك تأكيد.</string>
+    <string name="update_done_text_verified">Build %1$s · الملف متأكَّد منه · دوس عشان تثبّته</string>
+    <string name="update_bad_title">ملف التحديث اترفض</string>
+    <string name="update_bad">الملف مش مطابق للـ release، فاتمسح ومفيش حاجة اتثبّتت. جرّب تاني.</string>
 </resources>

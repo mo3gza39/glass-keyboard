@@ -441,8 +441,8 @@
     <string name="update_ready_title">Ya está Glass Keyboard Build %1$s</string>
     <string name="update_ready_text">Toca para descargarlo (%1$s)</string>
     <string name="update_downloading_title">Glass Keyboard Build %1$s</string>
-    <string name="update_done_title">Actualización descargada</string>
-    <string name="update_done_text">Build %1$s está en Descargas: toca para abrirla</string>
+    <string name="update_done_title">Actualización lista para instalar</string>
+    <string name="update_done_text">El Build %1$s está descargado: toca para instalarlo</string>
     <string name="netlog_update_check">Buscar actualizaciones</string>
     <string name="netlog_update_download">Descarga de la actualización</string>
     <string name="about_stable">Estable</string>
@@ -486,4 +486,19 @@
     <string name="key_weight_heavy_light">Heavy no tiene grosor fino: Fina usa la fuente System.</string>
     <string name="haptic_strength">Intensidad de la vibración</string>
     <string name="haptic_strength_length_only">Este teléfono no puede ajustar la fuerza de la vibración: el control hace cada vibración más larga o más corta.</string>
+    <string name="check_now">Buscar ahora</string>
+    <string name="update_last_check">Última comprobación: %1$s</string>
+    <string name="update_never_checked">Aún sin comprobar</string>
+    <string name="update_skipped">Build %1$s omitido</string>
+    <string name="update_skip">Omitir este Build</string>
+    <string name="update_skip_short">Omitir</string>
+    <string name="update_later">Más tarde</string>
+    <string name="update_download_now">Descargar ahora</string>
+    <string name="update_install">Instalar ahora</string>
+    <string name="update_verifying">Comprobando el archivo…</string>
+    <string name="update_verified">✓ SHA-256 comprobado: el archivo coincide con la versión publicada. Android pedirá confirmación; tus ajustes y palabras se conservan.</string>
+    <string name="update_ready_unchecked">Descargado. Esta versión no indica huella, así que no se pudo comprobar el archivo. Android pedirá confirmación.</string>
+    <string name="update_done_text_verified">Build %1$s · archivo comprobado · toca para instalar</string>
+    <string name="update_bad_title">Archivo de actualización rechazado</string>
+    <string name="update_bad">El archivo no coincide con la versión publicada, así que se borró y no se instaló nada. Inténtalo de nuevo.</string>
 </resources>

@@ -33,3 +33,24 @@ class UpdatesTest {
         assertNull(Updates.parse("not json"))
     }
 }
+
+/** Skipping a Build, and the checks on a downloaded update. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class UpdateSkipTest {
+    private val ctx get() = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+
+    @Test fun aSkippedBuildIsRemembered() {
+        assertEquals(0, Updates.skipped(ctx))
+        Updates.skip(ctx, 11)
+        assertEquals(11, Updates.skipped(ctx))
+        Updates.unskip(ctx)
+        assertEquals(0, Updates.skipped(ctx))
+    }
+
+    @Test fun theReleaseCarriesItsFileHash() {
+        val r = Updates.Release(11, "n", "https://x/a.apk", 5, "notes\n- file: `" + "c".repeat(64) + "`")
+        assertEquals("c".repeat(64), r.sha)
+        assertEquals("", Updates.Release(11, "n", "https://x/a.apk", 5, "none").sha)
+    }
+}

@@ -43,6 +43,7 @@ object Updates {
     const val NOTIFIED = "update_notified"  // the Build already announced, so it is announced once
     const val DOWNLOAD = "update_download"  // the download manager's id of the APK being fetched
     const val NOTIF_ASKED = "notif_asked"   // the notification permission was asked once
+    const val SKIPPED = "update_skipped"    // the newest Build the user chose to skip (not announced again)
 
     /** Only the Build edition is published on GitHub. */
     val supported get() = BuildConfig.UPDATES
@@ -50,6 +51,8 @@ object Updates {
 
     /** A release: its Build number, the APK's address and size, and its notes. */
     data class Release(val build: Int, val name: String, val apk: String, val size: Long, val notes: String) {
+        /** The APK's SHA-256 as the release lists it (empty on a release that doesn't). */
+        val sha get() = Notes.fileSha(notes)
         fun json(): String = JSONObject().put("build", build).put("name", name).put("apk", apk).put("size", size).put("notes", notes).toString()
         val fileName get() = apk.substringAfterLast('/').ifEmpty { "Glass-Keyboard-Build-$build.apk" }
         companion object {
@@ -89,6 +92,9 @@ object Updates {
 
     fun auto(c: Context) = Prefs.of(c).getBoolean(AUTO, true)
     fun notifyOn(c: Context) = Prefs.of(c).getBoolean(NOTIFY, true)
+    fun skipped(c: Context) = Prefs.of(c).getInt(SKIPPED, 0)
+    fun skip(c: Context, build: Int) { Prefs.of(c).edit().putInt(SKIPPED, build).apply(); runCatching { c.getSystemService(NotificationManager::class.java).cancel(NOTIFY_ID) } }
+    fun unskip(c: Context) = Prefs.of(c).edit().remove(SKIPPED).apply()
     fun found(c: Context): Release? = Release.fromJson(Prefs.of(c).getString(FOUND, null))?.takeIf { it.build > current() }
 
     /** Checks now; saves what it found and announces a newer Build once. Returns the newer release, if any. */
@@ -98,7 +104,7 @@ object Updates {
         val p = Prefs.of(c)
         p.edit().putLong(LAST, System.currentTimeMillis()).putString(FOUND, r.json()).apply()
         if (r.build <= current()) return null
-        if (announce && notifyOn(c) && p.getInt(NOTIFIED, 0) < r.build) { notifyNew(c, r); p.edit().putInt(NOTIFIED, r.build).apply() }
+        if (announce && notifyOn(c) && p.getInt(NOTIFIED, 0) < r.build && skipped(c) < r.build) { notifyNew(c, r); p.edit().putInt(NOTIFIED, r.build).apply() }
         return r
     }
 
@@ -131,9 +137,13 @@ object Updates {
         val open = PendingIntent.getActivity(c, 1, Intent(c, SettingsActivity::class.java)
             .putExtra(SettingsActivity.EXTRA_PAGE, SettingsPage.ABOUT.name).putExtra(SettingsActivity.EXTRA_UPDATE, true)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        fun act(code: Int, what: String) = PendingIntent.getBroadcast(c, code, Intent(c, UpdateActionReceiver::class.java).setAction(what),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val n = builder(c).setSmallIcon(R.drawable.ic_keyboard)
             .setContentTitle(c.getString(R.string.update_ready_title, r.build.toString()))
             .setContentText(c.getString(R.string.update_ready_text, size(c, r.size)))
+            .addAction(android.app.Notification.Action.Builder(android.graphics.drawable.Icon.createWithResource(c, R.drawable.ic_download), c.getString(R.string.update_download_now), act(3, UpdateActionReceiver.DOWNLOAD)).build())
+            .addAction(android.app.Notification.Action.Builder(android.graphics.drawable.Icon.createWithResource(c, R.drawable.ic_keyboard), c.getString(R.string.update_skip_short), act(4, UpdateActionReceiver.SKIP)).build())
             .setContentIntent(open).setAutoCancel(true).build()
         runCatching { channel(c).notify(NOTIFY_ID, n) }
     }
@@ -169,12 +179,45 @@ object Updates {
     /** The phone's Downloads list, where the APK now is. */
     fun downloadsIntent() = Intent(DownloadManager.ACTION_VIEW_DOWNLOADS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
-    /** The download finished while the settings were closed: a notification that opens Downloads. */
-    fun notifyDone(c: Context, build: Int?) {
-        val open = PendingIntent.getActivity(c, 2, downloadsIntent(), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+    enum class Verdict { OK, BAD, UNKNOWN }
+
+    /** Compares the downloaded file's SHA-256 with the one in the release notes (blocking: call it off the main thread). */
+    fun verify(c: Context, id: Long, r: Release): Verdict {
+        val want = r.sha
+        if (want.isEmpty()) return Verdict.UNKNOWN
+        return runCatching {
+            val uri = c.getSystemService(DownloadManager::class.java).getUriForDownloadedFile(id) ?: return Verdict.BAD
+            val md = java.security.MessageDigest.getInstance("SHA-256")
+            c.contentResolver.openInputStream(uri)?.use { s -> val buf = ByteArray(64 * 1024); while (true) { val n = s.read(buf); if (n < 0) break; md.update(buf, 0, n) } } ?: return Verdict.BAD
+            if (md.digest().joinToString("") { "%02x".format(it) } == want) Verdict.OK else Verdict.BAD
+        }.getOrDefault(Verdict.BAD)
+    }
+
+    /** Deletes a download that failed the check, so a damaged file is never offered to the installer. */
+    fun discard(c: Context, id: Long) { runCatching { c.getSystemService(DownloadManager::class.java).remove(id) } }
+
+    /** Opens the phone's installer on the downloaded file (it asks the user to confirm); null when the file isn't there. */
+    fun installIntent(c: Context, id: Long): Intent? {
+        val uri = runCatching { c.getSystemService(DownloadManager::class.java).getUriForDownloadedFile(id) }.getOrNull() ?: return null
+        return Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive")
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    }
+
+    /** The download finished and checked out while the settings were closed: a notification that opens the installer. */
+    fun notifyDone(c: Context, build: Int?, id: Long, verified: Boolean) {
+        val go = installIntent(c, id) ?: downloadsIntent()
+        val open = PendingIntent.getActivity(c, 2, go, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val n = builder(c).setSmallIcon(R.drawable.ic_keyboard)
-            .setContentTitle(c.getString(R.string.update_done_title)).setContentText(c.getString(R.string.update_done_text, (build ?: 0).toString()))
+            .setContentTitle(c.getString(R.string.update_done_title))
+            .setContentText(c.getString(if (verified) R.string.update_done_text_verified else R.string.update_done_text, (build ?: 0).toString()))
             .setContentIntent(open).setAutoCancel(true).build()
+        runCatching { channel(c).notify(NOTIFY_ID, n) }
+    }
+
+    /** The downloaded file did not match the release: it was deleted, and the user is told. */
+    fun notifyBad(c: Context) {
+        val n = builder(c).setSmallIcon(R.drawable.ic_keyboard)
+            .setContentTitle(c.getString(R.string.update_bad_title)).setContentText(c.getString(R.string.update_bad)).setAutoCancel(true).build()
         runCatching { channel(c).notify(NOTIFY_ID, n) }
     }
 }
@@ -191,14 +234,37 @@ class UpdateJob : JobService() {
     override fun onStopJob(params: JobParameters) = true
 }
 
-/** The APK finished downloading: if the settings are not showing it, a notification leads to Downloads. */
+/** The APK finished downloading: it is checked against the release's SHA-256; if the settings are not showing it, a notification leads to the installer. */
 class UpdateDoneReceiver : BroadcastReceiver() {
     override fun onReceive(c: Context, i: Intent) {
         if (i.action != DownloadManager.ACTION_DOWNLOAD_COMPLETE) return
         val id = i.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1)
         val p = Prefs.of(c)
         if (id < 0 || id != p.getLong(Updates.DOWNLOAD, -2)) return
-        val st = Updates.progress(c, id)?.third
-        if (st == DownloadManager.STATUS_SUCCESSFUL && !SettingsActivity.showingUpdate) Updates.notifyDone(c, Updates.Release.fromJson(p.getString(Updates.FOUND, null))?.build)
+        if (Updates.progress(c, id)?.third != DownloadManager.STATUS_SUCCESSFUL || SettingsActivity.showingUpdate) return
+        val r = Updates.Release.fromJson(p.getString(Updates.FOUND, null)) ?: return
+        val pending = goAsync()
+        Background.run(kotlinx.coroutines.Dispatchers.IO) {
+            try {
+                when (Updates.verify(c, id, r)) {
+                    Updates.Verdict.BAD -> { Updates.discard(c, id); Updates.notifyBad(c) }
+                    Updates.Verdict.OK -> Updates.notifyDone(c, r.build, id, true)
+                    Updates.Verdict.UNKNOWN -> Updates.notifyDone(c, r.build, id, false)
+                }
+            } finally { pending.finish() }
+        }
     }
+}
+
+/** The buttons on the update notification: download straight away, or skip this Build. */
+class UpdateActionReceiver : BroadcastReceiver() {
+    override fun onReceive(c: Context, i: Intent) {
+        val r = Updates.Release.fromJson(Prefs.of(c).getString(Updates.FOUND, null)) ?: return
+        when (i.action) {
+            DOWNLOAD -> runCatching { Updates.download(c, r) }
+            SKIP -> Updates.skip(c, r.build)
+        }
+        runCatching { c.getSystemService(NotificationManager::class.java).cancel(Updates.NOTIFY_ID) }
+    }
+    companion object { const val DOWNLOAD = "com.glass.keyboard.UPDATE_DOWNLOAD"; const val SKIP = "com.glass.keyboard.UPDATE_SKIP" }
 }
