@@ -65,13 +65,10 @@ shot 03-app-home-again
 adb shell input tap 540 1165
 pause 3
 shot 04-keyboard-up
-# Switch to English: long-press spacebar
-adb shell input swipe 565 2200 565 2200 900
+# Switch to English: swipe the spacebar sideways
+adb shell input swipe 565 2200 765 2200 300
 pause 2
 shot 04b-lang-picker
-adb shell input tap 540 1900
-pause 2
-shot 04c-after-lang-tap
 
 echo "== corrector tests (Build 11 assets) =="
 # typo: teh -> suggestion/correction should offer "the"
