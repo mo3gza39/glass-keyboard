@@ -16,9 +16,12 @@ echo "== install =="
 APK=$(ls apk/*.apk | head -1)
 adb install -r "$APK" | tee shots/install.txt
 
-echo "== enable IME =="
-adb shell ime enable "$IME"
-adb shell ime set "$IME"
+echo "== enable IME (retry until package scan settles) =="
+for i in $(seq 1 15); do
+  adb shell ime enable "$IME" && adb shell ime set "$IME"
+  if adb shell ime list -s | grep -q GlassIME; then echo "IME enabled on try $i"; break; fi
+  sleep 2
+done
 adb shell ime list -s | tee shots/ime-list.txt
 adb shell settings get secure default_input_method | tee shots/default-ime.txt
 
