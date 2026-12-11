@@ -64,6 +64,8 @@ for i in 1 2 3 4; do adb shell input swipe 540 700 540 1900 300; pause 1; done
 shot 03-app-home-again
 adb shell input tap 540 1165
 pause 3
+adb shell input tap 540 1165
+pause 3
 shot 04-keyboard-up
 # Switch to English: swipe the spacebar sideways
 adb shell input swipe 565 2200 765 2200 300
