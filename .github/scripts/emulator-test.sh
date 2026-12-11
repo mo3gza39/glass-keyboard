@@ -63,6 +63,13 @@ shot 03-app-home-again
 adb shell input tap 540 1165
 pause 3
 shot 04-keyboard-up
+# Switch to English: long-press spacebar
+adb shell input swipe 565 2200 565 2200 900
+pause 2
+shot 04b-lang-picker
+adb shell input tap 540 1900
+pause 2
+shot 04c-after-lang-tap
 
 echo "== corrector tests (Build 11 assets) =="
 # typo: teh -> suggestion/correction should offer "the"
@@ -73,9 +80,7 @@ adb shell input keyevent 62
 pause 2
 shot 05b-teh-after-space
 # clear field
-adb shell input keyevent 113 29
-pause 1
-adb shell input keyevent 67
+for i in $(seq 1 12); do adb shell input keyevent 67; done
 pause 1
 # next-word prediction: i -> love, how -> are
 adb shell input text "i"
@@ -84,14 +89,14 @@ shot 05c-predict-i
 adb shell input keyevent 62
 pause 2
 shot 05d-predict-after-i-space
-adb shell input keyevent 113 29; pause 1; adb shell input keyevent 67; pause 1
+for i in $(seq 1 12); do adb shell input keyevent 67; done; pause 1
 adb shell input text "how"
 pause 2
 shot 05e-predict-how
 adb shell input keyevent 62
 pause 2
 shot 05f-predict-after-how-space
-adb shell input keyevent 113 29; pause 1; adb shell input keyevent 67; pause 1
+for i in $(seq 1 12); do adb shell input keyevent 67; done; pause 1
 adb shell input text "hello%20glass%20keyboard"
 pause 2
 shot 05-typed-english
