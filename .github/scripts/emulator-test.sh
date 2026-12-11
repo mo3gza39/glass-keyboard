@@ -1,0 +1,61 @@
+#!/usr/bin/env bash
+# Drives Glass Keyboard on a booted emulator and captures screenshots.
+set -u
+mkdir -p shots
+PKG=com.glass.keyboard.build
+IME="$PKG/.GlassIME"
+
+shot() { adb exec-out screencap -p > "shots/$1.png" && echo "shot $1"; }
+pause() { sleep "${1:-2}"; }
+
+echo "== device =="
+adb shell getprop ro.build.version.release
+adb shell wm size
+
+echo "== install =="
+APK=$(ls apk/*.apk | head -1)
+adb install -r "$APK" | tee shots/install.txt
+
+echo "== enable IME =="
+adb shell ime enable "$IME"
+adb shell ime set "$IME"
+adb shell ime list -s | tee shots/ime-list.txt
+adb shell settings get secure default_input_method | tee shots/default-ime.txt
+
+echo "== launch app =="
+adb shell am start -n "$PKG/.SettingsActivity"
+pause 4
+shot 01-app-launch
+
+# Tap through a possible welcome flow (bottom-area button), a few times.
+for i in 1 2 3; do
+  adb shell input tap 540 2100
+  pause 1
+  shot "02-welcome-$i"
+done
+
+echo "== open system Settings search to raise the keyboard =="
+adb shell am start -a android.settings.SETTINGS
+pause 3
+shot 03-settings
+adb shell input tap 540 350
+pause 3
+shot 04-keyboard-up
+
+echo "== type English =="
+adb shell input text "hello%20glass%20keyboard"
+pause 2
+shot 05-typed-english
+
+echo "== switch language / long-press space area =="
+adb shell input swipe 540 2250 540 2250 600
+pause 2
+shot 06-longpress-space
+adb shell input keyevent 4
+pause 1
+
+echo "== logcat (app + IME) =="
+adb logcat -d > shots/logcat.txt
+grep -iE "glass|AndroidRuntime|FATAL" shots/logcat.txt | tail -50 > shots/logcat-filtered.txt || true
+echo "done"
+ls -la shots
