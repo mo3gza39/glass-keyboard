@@ -30,12 +30,19 @@ adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1
 pause 4
 shot 01-app-launch
 
-# Tap through a possible welcome flow (bottom-area button), a few times.
+# Skip the welcome flow (Skip button, top right), then explore app settings.
+adb shell input tap 960 200
+pause 3
+shot 02-app-home
+adb shell uiautomator dump /sdcard/ui-home.xml >/dev/null 2>&1
+adb pull /sdcard/ui-home.xml shots/ui-home.xml >/dev/null 2>&1 || true
 for i in 1 2 3; do
-  adb shell input tap 540 2100
+  adb shell input swipe 540 1800 540 700 400
   pause 1
-  shot "02-welcome-$i"
+  shot "02-app-scroll-$i"
 done
+adb shell uiautomator dump /sdcard/ui-scroll.xml >/dev/null 2>&1
+adb pull /sdcard/ui-scroll.xml shots/ui-scroll.xml >/dev/null 2>&1 || true
 
 echo "== open system Settings search to raise the keyboard =="
 # Pixel Launcher ANRs on the google_apis image and covers the screen; disable it
@@ -53,7 +60,34 @@ pause 1
 pause 3
 shot 04-keyboard-up
 
-echo "== type English =="
+echo "== corrector tests (Build 11 assets) =="
+# typo: teh -> suggestion/correction should offer "the"
+adb shell input text "teh"
+pause 2
+shot 05-typo-teh
+adb shell input keyevent 62
+pause 2
+shot 05b-teh-after-space
+# clear field
+adb shell input keyevent 113 29
+pause 1
+adb shell input keyevent 67
+pause 1
+# next-word prediction: i -> love, how -> are
+adb shell input text "i"
+pause 2
+shot 05c-predict-i
+adb shell input keyevent 62
+pause 2
+shot 05d-predict-after-i-space
+adb shell input keyevent 113 29; pause 1; adb shell input keyevent 67; pause 1
+adb shell input text "how"
+pause 2
+shot 05e-predict-how
+adb shell input keyevent 62
+pause 2
+shot 05f-predict-after-how-space
+adb shell input keyevent 113 29; pause 1; adb shell input keyevent 67; pause 1
 adb shell input text "hello%20glass%20keyboard"
 pause 2
 shot 05-typed-english
