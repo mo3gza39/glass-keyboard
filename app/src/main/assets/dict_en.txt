@@ -31687,7 +31687,6 @@ mcphee	84
 devours	84
 commodus	84
 hitters	84
-hovv	84
 mists	84
 mangal	84
 caravans	84
@@ -32875,7 +32874,6 @@ appetizing	83
 mccallister	83
 baum	83
 odell	83
-realy	83
 zoltan	83
 circe	83
 contraire	83
@@ -39218,7 +39216,6 @@ mech	78
 samoa	78
 rinaldo	78
 carbine	78
-stil	78
 salih	78
 perri	78
 median	78
@@ -43678,7 +43675,6 @@ preconceived	75
 dutta	75
 cannonballs	75
 lightfoot	75
-corning	75
 algy	75
 apprehending	75
 imelda	75
@@ -44832,7 +44828,6 @@ xiaoyu	75
 lincolnshire	75
 autobahn	75
 tulley	75
-pease	75
 headpiece	75
 subjugated	75
 seiko	75
@@ -45926,7 +45921,6 @@ honza	74
 rearden	74
 refurbished	74
 gape	74
-shoud	74
 ravish	74
 madigan	74
 paypal	74
@@ -47153,7 +47147,6 @@ severin	73
 stringfellow	73
 slammin	73
 ziti	73
-weil	73
 hakone	73
 crusading	73
 tanis	73
@@ -51854,7 +51847,6 @@ overused	70
 megs	70
 recline	70
 itsuka	70
-vvant	70
 captivate	70
 sepulveda	70
 vasiliy	70
@@ -55767,7 +55759,6 @@ mura	68
 bursitis	68
 bronzer	68
 guestroom	68
-woud	68
 blanketed	68
 councilors	68
 alpacas	68
@@ -56608,7 +56599,6 @@ undercurrent	68
 solan	68
 nirrti	68
 seco	68
-coud	68
 dufour	68
 dogmatic	68
 objectified	68
@@ -57487,7 +57477,6 @@ likethat	67
 kurumi	67
 egotism	67
 rappelling	67
-aways	67
 bootstraps	67
 defensible	67
 caetano	67
@@ -57805,7 +57794,6 @@ suitability	67
 fuku	67
 yashoda	67
 herve	67
-ittle	67
 deconstructed	67
 antidotes	67
 maasai	67
@@ -59349,7 +59337,6 @@ pashtun	66
 civet	66
 macdougal	66
 rhee	66
-litte	66
 tanganyika	66
 hokum	66
 piku	66
@@ -60351,7 +60338,6 @@ reignite	66
 debunked	66
 brainard	66
 fortinbras	66
-vvill	66
 pedalling	66
 klee	66
 silvestri	66
@@ -61537,7 +61523,6 @@ lochley	65
 elaborately	65
 shawcross	65
 khitan	65
-knovv	65
 svenson	65
 kogure	65
 vettius	65
@@ -68324,7 +68309,6 @@ carrara	62
 leviathans	62
 amendola	62
 tensing	62
-peope	62
 haffley	62
 mortadella	62
 validates	62
@@ -69800,7 +69784,6 @@ birding	62
 positano	62
 poulton	62
 aswan	62
-novv	62
 antinari	62
 unfaithfulness	62
 hsbc	62
@@ -70143,7 +70126,6 @@ ysidro	61
 gilcrest	61
 showbox	61
 feathersmith	61
-vvhat	61
 dalva	61
 tunelessly	61
 kanuto	61
@@ -75217,7 +75199,6 @@ jale	59
 ntsf	59
 randbek	59
 oodlee	59
-vvhy	59
 perms	59
 castella	59
 ringgit	59
@@ -76159,7 +76140,6 @@ zay	59
 shakya	59
 floatation	59
 megane	59
-dovvn	59
 sille	59
 terranova	59
 alexandrov	59
@@ -77766,7 +77746,6 @@ fenix	58
 gadding	58
 crosse	58
 ecu	58
-vvho	58
 cno	58
 bustard	58
 acquits	58
@@ -80818,7 +80797,6 @@ maneater	57
 cypresses	57
 wre	57
 bsa	57
-vvith	57
 principia	57
 adze	57
 khadi	57
@@ -84462,7 +84440,6 @@ mildness	56
 nijmegen	56
 heid	56
 windsong	56
-aone	56
 bongu	56
 liguori	56
 sulawesi	56
@@ -85784,7 +85761,6 @@ farron	56
 bumm	56
 deine	56
 litttle	56
-vvas	56
 shand	56
 excusez	56
 kleinberg	56
@@ -86231,7 +86207,6 @@ tahereh	56
 allemande	56
 kuh	56
 hyp	56
-beieve	56
 deeps	56
 andong	56
 wilmslow	56
@@ -91397,7 +91372,6 @@ witwicky	54
 mithril	54
 pommeroys	54
 parva	54
-ooking	54
 fta	54
 ferrin	54
 wallabies	54
@@ -93644,7 +93618,6 @@ gyeonggi	53
 antithetical	53
 olio	53
 jodorowsky	53
-vvork	53
 thougt	53
 womanish	53
 twyman	53
@@ -94433,7 +94406,6 @@ adenoma	53
 shamira	53
 scurries	53
 joinville	53
-vvere	53
 greying	53
 declassify	53
 antioquia	53
@@ -105867,7 +105839,6 @@ cohabitate	50
 uan	50
 banjara	50
 covalent	50
-whie	50
 kedr	50
 tigella	50
 boysen	50
@@ -105917,7 +105888,6 @@ multifocal	50
 hyppolit	50
 trabe	50
 jinpei	50
-vvell	50
 taione	50
 hooping	50
 reoccur	50
@@ -107396,7 +107366,6 @@ creutz	49
 indecorous	49
 razzak	49
 includin	49
-vvhere	49
 inexcusably	49
 sarum	49
 starkweather	49
@@ -107795,7 +107764,6 @@ smoulder	49
 tingting	49
 meghann	49
 tufty	49
-ovvn	49
 wittier	49
 estrela	49
 ambur	49
