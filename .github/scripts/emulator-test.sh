@@ -55,13 +55,16 @@ shot 02-about-scroll
 adb shell input keyevent 4
 pause 1
 
-echo "== open system Settings search to raise the keyboard =="
-# Pixel Launcher ANRs on the google_apis image and covers the screen; disable it
+echo "== raise keyboard in the app's own Try-typing field =="
 adb shell pm disable-user --user 0 com.google.android.apps.nexuslauncher || true
-adb shell am start -a android.settings.SETTINGS
-pause 5
-shot 03-settings
-adb shell input tap 540 660
+adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1
+pause 3
+adb shell input swipe 540 700 540 1800 400
+pause 1
+adb shell input swipe 540 700 540 1800 400
+pause 1
+shot 03-app-home-again
+adb shell input tap 540 1165
 pause 3
 shot 04-keyboard-up
 
