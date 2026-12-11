@@ -53,8 +53,10 @@ adb pull /sdcard/ui-about.xml shots/ui-about.xml >/dev/null 2>&1 || true
 adb shell input swipe 540 1800 540 700 400
 pause 1
 shot 02-about-scroll
-adb shell input keyevent 4
+adb shell input swipe 540 700 540 1900 300
 pause 1
+adb shell input tap 100 230
+pause 2
 
 echo "== raise keyboard in the app's own Try-typing field =="
 adb shell pm disable-user --user 0 com.google.android.apps.nexuslauncher || true
