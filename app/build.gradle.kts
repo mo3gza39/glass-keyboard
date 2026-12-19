@@ -146,7 +146,7 @@ androidComponents {
 }
 dependencies {
     lexgen(project(path = ":lexgen", configuration = "runtimeElements"))
-    implementation("androidx.core:core-ktx:1.13.1")
+    implementation("androidx.core:core-ktx:1.20.0")
     implementation("androidx.recyclerview:recyclerview:1.3.2")
     implementation("com.google.mlkit:translate:17.0.3")
     // styles for the autofill service's inline suggestions (passwords, cards, addresses) shown in the keyboard
