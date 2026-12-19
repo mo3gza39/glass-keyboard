@@ -342,7 +342,7 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
                 ShotRow.Hooks(Shots.enabled(prefs) && !privateMode(), Shots.allowed(this), { if (shotsShown()) Shots.recent(this, Shots.PANEL_MAX, Shots.PANEL_AGE) else emptyList() },
                     { sendShot(it) }, { editShot(it) }, { askShotsPermission() })), lp)
             Mode.QUICK_SETTINGS -> content.addView(QuickSettingsPanel(this, theme, {
-                applyTheme(); rebuildLayout(); showMode(Mode.QUICK_SETTINGS); sounds.play('k')
+                applyTheme(); rebuildLayout(); showMode(Mode.QUICK_SETTINGS); sounds.play('m')
             }, { openSettings() }), lp)
             Mode.GIF -> content.addView(GifPanel(this, theme, GifKey.get(this), layoutLang, if (!privateMode()) currentWord().ifEmpty { previousWord() } else null,
                 { sendGif(it) }, { showMode(Mode.KEYS) }), lp)

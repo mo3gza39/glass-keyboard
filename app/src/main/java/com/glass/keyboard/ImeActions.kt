@@ -16,7 +16,7 @@ import android.widget.Toast
 
 /** Runs a toolbar / ⋯ panel action. */
 internal fun GlassIME.runTool(id: String, fromPanel: Boolean) {
-    sounds.play('k')
+    if (id != "voice") sounds.play('m')   // voice typing has its own start sound
     val ic = currentInputConnection
     fun key(code: Int, meta: Int = 0) {
         val t = SystemClock.uptimeMillis()
@@ -140,7 +140,7 @@ internal fun GlassIME.applyOneHand() {
             setImageDrawable(getDrawable(icon)!!.mutate().apply { setTint(theme.fg) })
             contentDescription = getString(label)
             val pad = (w * 0.025f).toInt(); setPadding(pad, pad, pad, pad)
-            setOnClickListener { sounds.play('k'); click() }
+            setOnClickListener { sounds.play('m'); click() }
         }, LinearLayout.LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT, (w * 0.14f).toInt()))
         button(R.drawable.ic_swap_side, R.string.one_hand_other_side) { setOneHand(if (side == "left") "right" else "left") }
         button(R.drawable.ic_expand, R.string.one_hand_full_width) { setOneHand("off") }

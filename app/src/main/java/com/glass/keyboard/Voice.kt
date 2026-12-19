@@ -59,7 +59,12 @@ internal class VoiceInput(private val ime: GlassIME) {
         ime.showMode(Mode.VOICE)
     }
 
-    fun attach(p: VoicePanel) { panel = p; stopping = false; wrote = false; silences = 0; onDeviceFailed = false; start() }
+    fun attach(p: VoicePanel) {
+        panel = p; stopping = false; wrote = false; silences = 0; onDeviceFailed = false
+        ime.sounds.play('v')
+        // the start sound is over before the microphone opens, so it is not heard as speech
+        main.postDelayed({ if (panel === p) start() }, 260)
+    }
 
     /**
      * Incognito on Android 12+: the recogniser that runs on the phone itself, when it has one, so nothing said can leave
@@ -193,6 +198,7 @@ internal class VoiceInput(private val ime: GlassIME) {
     /** Done: whatever is shown in the field is kept, and the letters come back. */
     private fun close() {
         main.removeCallbacksAndMessages(null)
+        ime.sounds.play('e')
         if (live) { ime.currentInputConnection?.finishComposingText(); live = false }
         destroy()
         ime.showMode(Mode.KEYS)

@@ -28,17 +28,19 @@ class Sounds(private val ctx: Context) {
     ).build()
     private val ids = mapOf(
         "modern_k" to pool.load(ctx, R.raw.tone_modern_k, 1), "modern_d" to pool.load(ctx, R.raw.tone_modern_d, 1), "modern_s" to pool.load(ctx, R.raw.tone_modern_s, 1),
+        "modern_m" to pool.load(ctx, R.raw.tone_modern_m, 1), "modern_v" to pool.load(ctx, R.raw.tone_modern_v, 1), "modern_e" to pool.load(ctx, R.raw.tone_modern_e, 1),
         "classic_k" to pool.load(ctx, R.raw.tone_classic_k, 1), "classic_d" to pool.load(ctx, R.raw.tone_classic_d, 1), "classic_s" to pool.load(ctx, R.raw.tone_classic_s, 1)
     )
     private val am = ctx.getSystemService(AudioManager::class.java)
 
-    /** kind: 'k' key, 'd' delete, 's' space */
+    /** kind: 'k' key, 'd' delete, 's' space, 'm' toolbar and ⋯ panel, 'v' / 'e' voice typing starts / ends. A set without its own sound for a kind plays its key sound ('v' and 'e': nothing). */
     fun play(kind: Char) {
         val p = Prefs.of(ctx)
         val set = p.getString(Prefs.SOUND, "modern") ?: "modern"
         if (set == "off" || am?.ringerMode != AudioManager.RINGER_MODE_NORMAL) return
         val v = p.getInt(Prefs.VOLUME, 60) / 100f
-        ids["${set}_$kind"]?.let { pool.play(it, v, v, 1, 0, 1f) }
+        val id = ids["${set}_$kind"] ?: if (kind == 'v' || kind == 'e') return else ids["${set}_k"]
+        id?.let { pool.play(it, v, v, 1, 0, 1f) }
     }
 
     fun release() = pool.release()

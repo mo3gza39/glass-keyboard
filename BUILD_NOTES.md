@@ -29,6 +29,7 @@ The Builds start again from 1. Installs as an update over the old Builds (up to 
 
 ### Sound
 - The default key sound plays at once (it started with a short silence)
+- Modern sounds: the space bar, the toolbar and ⋯ panel, and the start and end of voice typing each have their own sound; letters sound as before
 
 <!--lang:ar-->
 ## Glass Keyboard Build 1
@@ -61,6 +62,7 @@ The Builds start again from 1. Installs as an update over the old Builds (up to 
 
 ### الصوت
 - صوت الزراير الأساسي بقى بيطلع على طول (كان فيه سكوت قصير في أوله)
+- أصوات Modern: المسافة وشريط الأدوات ولوحة ⋯ وبداية ونهاية الكتابة بالصوت بقى ليهم أصوات خاصة بيهم، والحروف زي ما هي
 
 <!--lang:fr-->
 ## Glass Keyboard Build 1
@@ -93,6 +95,7 @@ Les Builds repartent de 1. S'installe comme une mise à jour des anciennes Build
 
 ### Son
 - Le son des touches par défaut part tout de suite (il commençait par un court silence)
+- Sons Modern : la barre d'espace, la barre d'outils et le panneau ⋯, le début et la fin de la dictée ont chacun leur son ; les lettres sonnent comme avant
 
 <!--lang:es-->
 ## Glass Keyboard Build 1
@@ -125,6 +128,7 @@ Las Builds empiezan de nuevo desde 1. Se instala como actualización sobre las B
 
 ### Sonido
 - El sonido de teclas por defecto suena al instante (empezaba con un breve silencio)
+- Sonidos Modern: la barra espaciadora, la barra de herramientas y el panel ⋯, y el inicio y fin del dictado tienen su propio sonido; las letras suenan igual
 
 <!--lang:de-->
 ## Glass Keyboard Build 1
@@ -157,3 +161,4 @@ Die Builds beginnen wieder bei 1. Wird als Update über die alten Builds (bis Bu
 
 ### Ton
 - Der Standard-Tastenton spielt sofort (er begann mit einer kurzen Stille)
+- Modern-Töne: Leertaste, Werkzeugleiste und ⋯-Feld sowie Start und Ende der Spracheingabe haben eigene Töne; Buchstaben klingen wie bisher
