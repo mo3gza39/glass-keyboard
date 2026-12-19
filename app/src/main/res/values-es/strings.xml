@@ -502,4 +502,6 @@
     <string name="update_done_text_verified">Build %1$s · archivo comprobado · toca para instalar</string>
     <string name="update_bad_title">Archivo de actualización rechazado</string>
     <string name="update_bad">El archivo no coincide con la versión publicada, así que se borró y no se instaló nada. Inténtalo de nuevo.</string>
+    <string name="lower_keyboard">Bajar el teclado</string>
+    <string name="lower_keyboard_note">Baja las teclas a la franja vacía que el sistema deja bajo el teclado. La flecha atrás y la barra de gestos del sistema siguen en esa franja: si una tecla de la fila de abajo deja de responder, bájalo menos.</string>
 </resources>

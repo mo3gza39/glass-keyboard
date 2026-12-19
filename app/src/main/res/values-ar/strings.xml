@@ -502,4 +502,6 @@
     <string name="update_done_text_verified">Build %1$s · الملف متأكَّد منه · دوس عشان تثبّته</string>
     <string name="update_bad_title">ملف التحديث اترفض</string>
     <string name="update_bad">الملف مش مطابق للـ release، فاتمسح ومفيش حاجة اتثبّتت. جرّب تاني.</string>
+    <string name="lower_keyboard">نزّل الكيبورد لتحت</string>
+    <string name="lower_keyboard_note">بينزّل الزراير في المسافة الفاضية اللي النظام سايبها تحت الكيبورد. سهم الرجوع وشَرطة الإيماءات بتوع النظام بيفضلوا في المسافة دي: لو زرار في الصف اللي تحت بطّل يستجيب هناك، قلّل النزول.</string>
 </resources>

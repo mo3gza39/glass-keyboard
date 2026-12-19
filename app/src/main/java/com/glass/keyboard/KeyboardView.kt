@@ -317,7 +317,7 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
     var mirrorBrackets = false; set(v) { if (v != field) { field = v; keysDirty = true; invalidate() } }
     private fun face(s: String) = if (mirrorBrackets && s.length == 1) BRACKETS[s[0]]?.toString() ?: s else s
 
-    private fun drawFit(c: Canvas, k: Key, s0: String, x: Float, y: Float) {
+    private fun drawFit(c: Canvas, k: Key, s0: String, x: Float, y: Float, top: Float = k.y + k.height * 0.05f) {
         // letters of one row are measured against the tallest and deepest letters of their script, so they all move
         // together and keep one baseline; anything else (digits, labels) against itself
         val ref = when {
@@ -325,7 +325,7 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
             k.type == KT.CHAR && !k.fn && !k.num && s0.length == 1 && s0[0].isLetter() -> LAT_REF
             else -> null
         }
-        drawInside(c, face(s0), x, y, k.width * 0.88f, k.y + k.height * 0.05f, k.y + k.height * 0.95f, ref)
+        drawInside(c, face(s0), x, y, k.width * 0.88f, top, k.y + k.height * 0.95f, ref)
     }
 
     private val ink = android.graphics.Rect()
@@ -337,8 +337,18 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
      */
     private fun drawInside(c: Canvas, s: String, x: Float, y: Float, maxW: Float, top: Float, bottom: Float, ref: String? = null) {
         if (s.isEmpty()) return
-        val w = text.measureText(s)
-        if (w > maxW) text.textSize *= maxW / w
+        var w = text.measureText(s)
+        if (w > maxW) { text.textSize *= maxW / w; w = maxW }
+        // the ink can reach past the letter's advance (ض and ش lean out on the left in heavy fonts): it is fitted too
+        text.getTextBounds(s, 0, s.length, ink)
+        if (ink.width() > maxW && ink.width() > 0) {
+            val f = maxW / ink.width(); text.textSize *= f; w *= f
+            ink.set((ink.left * f).toInt(), (ink.top * f).toInt(), (ink.right * f).toInt(), (ink.bottom * f).toInt())
+        }
+        var bx = x
+        val left = x - w / 2 + ink.left; val right = x - w / 2 + ink.right
+        if (left < x - maxW / 2) bx += (x - maxW / 2) - left
+        else if (right > x + maxW / 2) bx -= right - (x + maxW / 2)
         val m = ref ?: s
         text.getTextBounds(m, 0, m.length, ink)
         val room = bottom - top
@@ -350,7 +360,7 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
         var by = y
         if (by + ink.bottom > bottom) by = bottom - ink.bottom
         if (by + ink.top < top) by = top - ink.top
-        c.drawText(s, x, by, text)
+        c.drawText(s, bx, by, text)
     }
 
     private fun drawKeyFace(c: Canvas, k: Key, u: Float) {
@@ -403,13 +413,15 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
                 }
                 if (k.num) { text.textSize = 43f * u; drawFit(c, k, k.label, k.cx, k.y + k.height / 2 + 15f * u); return }
                 val label = k.label
-                if (k.hint != null && showHints) {
+                val hinted = k.hint != null && showHints
+                if (hinted) {
                     text.textSize = 26f * u; text.color = theme.hint
-                    drawFit(c, k, k.hint, k.cx, k.y + 29f * u)
+                    drawFit(c, k, k.hint!!, k.cx, k.y + 29f * u)
                     text.color = theme.fg
                 }
                 if (k.fn && k.label == ".") { text.textSize = 52f * u; drawFit(c, k, ".", k.cx, k.y + k.height - 18f * u); return }
-                if (k.big) { text.textSize = 54f * u; drawFit(c, k, label, k.cx, k.y + k.height * 0.87f) }
+                // an Arabic letter's dots and hamza stay under the small symbol (with heavy fonts they ran into it)
+                if (k.big) { text.textSize = 54f * u; drawFit(c, k, label, k.cx, k.y + k.height * 0.87f, if (hinted) k.y + 34f * u else k.y + k.height * 0.05f) }
                 else if (k.fn && label.length > 1) { text.textSize = 34f * u; drawFit(c, k, label, k.cx, k.y + k.height / 2 + 12f * u) }
                 else if (k.fn) { text.textSize = 52f * u; drawFit(c, k, label, k.cx, k.y + k.height / 2 + 18f * u) }
                 else { text.textSize = 56f * u; drawFit(c, k, label, k.cx, k.y + k.height - 12f * u) }

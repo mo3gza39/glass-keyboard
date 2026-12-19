@@ -169,7 +169,7 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
         bgImage = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
         column = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; clipChildren = false; clipToPadding = false }
         // the navigation bar's size measured last time: the keys are drawn above it from the first frame, before Android says
-        column.setPadding(0, 0, 0, knownNavInset())
+        column.setPadding(0, 0, 0, lowered(knownNavInset()))
         bar = BarView(this, this)
         trHolder = FrameLayout(this)
         emojiRow = EmojiRowView(this) { e -> onRowEmoji(e) }.apply { visibility = View.GONE }
@@ -208,9 +208,13 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
         val b = if (Build.VERSION.SDK_INT >= 30) maxOf(insets.getInsets(WindowInsets.Type.navigationBars()).bottom,
             insets.getInsetsIgnoringVisibility(WindowInsets.Type.navigationBars()).bottom)
         else @Suppress("DEPRECATION") insets.systemWindowInsetBottom
-        if (::column.isInitialized && column.paddingBottom != b) column.setPadding(0, 0, 0, b)
+        val pad = lowered(b)
+        if (::column.isInitialized && column.paddingBottom != pad) column.setPadding(0, 0, 0, pad)
         if (b != knownNavInset()) prefs.edit().putInt(navKey(), b).apply()
     }
+
+    /** The room left under the keys: the bar's [height], less the part the user lowered the keyboard into (Settings). */
+    private fun lowered(height: Int): Int = height * (100 - prefs.getInt(Prefs.LOWER, 0).coerceIn(0, 100)) / 100
 
     private fun navKey() = "nav_inset_" + resources.configuration.orientation
     /**

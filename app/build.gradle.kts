@@ -116,6 +116,7 @@ android {
             localProps.getProperty("robolectric.repo")?.let { t.systemProperty("robolectric.dependency.repo.url", it) }
             // README pictures: ./gradlew testPublicReleaseUnitTest --tests '*ScreenshotsTest*' -Pscreenshots
             if (project.hasProperty("screenshots")) t.systemProperty("screenshots", rootProject.file("docs").path)
+            if (project.hasProperty("review")) t.systemProperty("review", project.property("review").toString())
             // speed and memory of the dictionary: ./gradlew testPublicReleaseUnitTest --tests '*BenchmarkTest*' -Pbench
             if (project.hasProperty("bench")) { t.systemProperty("bench", "1"); t.testLogging.showStandardStreams = true }
         }

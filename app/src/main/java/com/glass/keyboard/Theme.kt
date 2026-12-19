@@ -29,6 +29,7 @@ object Prefs {
     const val HINTS = "key_hints"      // small symbols on the keys
     const val REAL_BLUR = "real_blur"  // Liquid: blur what is behind the keyboard (Android 12+, when the phone allows it)
     const val HEIGHT = "height_scale"  // keyboard height, 70..140 (percent)
+    const val LOWER = "lower_keyboard"  // how far the keys go down into the navigation bar's strip, 0..100 (percent of it); 0 = above it
     const val DIGITS = "digits_style"  // ar | en: the digits on the number row and the number pad (default Arabic ١٢٣; long press gives the other)
     const val EMOJI_ROW = "emoji_row"  // a row with your 8 most used emoji above the letters (off by default)
     const val TR_ONLINE = "tr_online"  // translate online with MyMemory (falls back to the on-device model)

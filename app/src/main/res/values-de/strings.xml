@@ -502,4 +502,6 @@
     <string name="update_done_text_verified">Build %1$s · Datei geprüft · tippen zum Installieren</string>
     <string name="update_bad_title">Update-Datei abgelehnt</string>
     <string name="update_bad">Die Datei entspricht nicht dem Release, wurde gelöscht und nichts installiert. Versuche es erneut.</string>
+    <string name="lower_keyboard">Tastatur absenken</string>
+    <string name="lower_keyboard_note">Senkt die Tasten in den leeren Streifen, den das System unter der Tastatur lässt. Der Zurück-Pfeil und die Gestenleiste des Systems bleiben in diesem Streifen: Reagiert eine Taste der unteren Reihe dort nicht mehr, weniger absenken.</string>
 </resources>

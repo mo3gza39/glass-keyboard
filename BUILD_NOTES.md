@@ -20,6 +20,8 @@ The Builds start again from 1. Installs as an update over the old Builds (up to 
 
 ### Display
 - On the first show the keys no longer sit under the navigation bar
+- Arabic letters no longer run past the edge of their key or into the small symbol above them (heavy fonts)
+- New in Appearance: Lower the keyboard, to move the keys down into the empty strip the system leaves under them (off at first)
 
 <!--lang:ar-->
 ## Glass Keyboard Build 1
@@ -43,6 +45,8 @@ The Builds start again from 1. Installs as an update over the old Builds (up to 
 
 ### الشكل
 - أول ما الكيبورد يفتح، الزراير مبقتش بتنزل تحت شريط التنقل
+- الحروف العربي مبقتش بتخرج برا الزرار ولا بتدخل في الرمز الصغير اللي فوقها (مع الخطوط التقيلة)
+- جديد في المظهر: نزّل الكيبورد لتحت، علشان تنزّل الزراير في المسافة الفاضية اللي النظام سايبها تحتها (مقفول من الأول)
 
 <!--lang:fr-->
 ## Glass Keyboard Build 1
@@ -66,6 +70,8 @@ Les Builds repartent de 1. S'installe comme une mise à jour des anciennes Build
 
 ### Affichage
 - À la première ouverture, les touches ne passent plus sous la barre de navigation
+- Les lettres arabes ne dépassent plus le bord de leur touche ni le petit symbole au-dessus (polices épaisses)
+- Nouveau dans Apparence : Descendre le clavier, pour descendre les touches dans la bande vide que le système laisse dessous (désactivé au départ)
 
 <!--lang:es-->
 ## Glass Keyboard Build 1
@@ -89,6 +95,8 @@ Las Builds empiezan de nuevo desde 1. Se instala como actualización sobre las B
 
 ### Pantalla
 - Al abrirse por primera vez, las teclas ya no quedan debajo de la barra de navegación
+- Las letras árabes ya no se salen del borde de su tecla ni tocan el símbolo pequeño de arriba (fuentes gruesas)
+- Nuevo en Aspecto: Bajar el teclado, para bajar las teclas a la franja vacía que el sistema deja debajo (apagado al principio)
 
 <!--lang:de-->
 ## Glass Keyboard Build 1
@@ -112,3 +120,5 @@ Die Builds beginnen wieder bei 1. Wird als Update über die alten Builds (bis Bu
 
 ### Anzeige
 - Beim ersten Öffnen liegen die Tasten nicht mehr unter der Navigationsleiste
+- Arabische Buchstaben ragen nicht mehr über den Tastenrand oder in das kleine Zeichen darüber (fette Schriften)
+- Neu unter Aussehen: Tastatur absenken, um die Tasten in den leeren Streifen zu senken, den das System darunter lässt (anfangs aus)

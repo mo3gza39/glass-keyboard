@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name" translatable="false">Glass Keyboard</string>
+    <string name="lower_keyboard">Lower the keyboard</string>
+    <string name="lower_keyboard_note">Moves the keys down into the empty strip the system leaves under the keyboard. The system\'s back arrow and gesture line stay in that strip: if a key of the bottom row stops answering there, lower it less.</string>
 </resources>

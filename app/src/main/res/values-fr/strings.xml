@@ -502,4 +502,6 @@
     <string name="update_done_text_verified">Build %1$s · fichier vérifié · touchez pour installer</string>
     <string name="update_bad_title">Fichier de mise à jour refusé</string>
     <string name="update_bad">Le fichier ne correspond pas à la version publiée : il a été supprimé et rien n\'a été installé. Réessayez.</string>
+    <string name="lower_keyboard">Descendre le clavier</string>
+    <string name="lower_keyboard_note">Descend les touches dans la bande vide que le système laisse sous le clavier. La flèche retour et la barre de gestes du système restent dans cette bande : si une touche de la rangée du bas ne répond plus, descendez-le moins.</string>
 </resources>

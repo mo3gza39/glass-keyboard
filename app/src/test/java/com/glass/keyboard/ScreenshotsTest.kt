@@ -30,14 +30,14 @@ import java.io.File
 class ScreenshotsTest {
     private val out = System.getProperty("screenshots")
 
-    private fun shot(name: String, theme: String, lang: String, night: Boolean) {
+    private fun shot(name: String, theme: String, lang: String, night: Boolean, font: String = "system", weight: Int = 2, page: Int = 0) {
         val ctx0: Context = ApplicationProvider.getApplicationContext()
         val cfg = Configuration(ctx0.resources.configuration).apply {
             uiMode = (uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or (if (night) Configuration.UI_MODE_NIGHT_YES else Configuration.UI_MODE_NIGHT_NO)
         }
         ctx0.resources.updateConfiguration(cfg, ctx0.resources.displayMetrics)
         Prefs.of(ctx0).edit().clear().putString(Prefs.THEME, theme).putString(Prefs.LANG, lang).putString(Prefs.SOUND, "off")
-            .putString(Prefs.DIGITS, "en").putBoolean(Prefs.REAL_BLUR, false).commit()
+            .putString(Prefs.DIGITS, if (lang == "ar") "ar" else "en").putBoolean(Prefs.REAL_BLUR, false).putString(Prefs.KEY_FONT, font).putInt(Prefs.KEY_WEIGHT, weight).commit()
         val ime = Robolectric.buildService(GlassIME::class.java).create().get()
         val root = ime.onCreateInputView()
         val field = EditText(ctx0).apply { inputType = InputType.TYPE_CLASS_TEXT }
@@ -47,6 +47,7 @@ class ScreenshotsTest {
         }
         ime.onStartInputView(info, false)
         shadowOf(Looper.getMainLooper()).idle()
+        if (page != 0) { ime.page = page; ime.rebuildLayout(); shadowOf(Looper.getMainLooper()).idle() }
         ime.bar.suggestions = if (lang == "ar") listOf("😂", "أنا", "يا") else listOf("you", "I", "😂")
         val w = 1080
         root.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
@@ -56,8 +57,20 @@ class ScreenshotsTest {
         val c = Canvas(bmp)
         c.drawColor(if (night) 0xFF0B0D12.toInt() else 0xFFE9ECF2.toInt())
         root.draw(c)
-        File(out, "$name.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        File(reviewOut ?: out, "$name.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
+
+    @Test fun reviewAll() {
+        val dir = System.getProperty("review") ?: return
+        val keep = out
+        try {
+            reviewOut = dir; File(dir).mkdirs()
+            for (l in listOf("ar", "en", "fr", "es", "de")) for ((f, w) in listOf("system" to 2, "heavy" to 2, "heavy" to 3, "system" to 3))
+                shot("$l-$f$w", "dark", l, true, f, w)
+            for (pg in 1..3) { shot("ar-page$pg", "dark", "ar", true, page = pg); shot("en-page$pg", "dark", "en", true, page = pg) }
+        } finally { reviewOut = null }
+    }
+    private var reviewOut: String? = null
 
     @Test fun pictures() {
         assumeTrue(out != null)

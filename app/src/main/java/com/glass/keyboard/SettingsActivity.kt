@@ -277,6 +277,8 @@ class SettingsActivity : Activity() {
             if (hasBg) actionRow(this@SettingsActivity.getString(R.string.back_to_the_default_background), null, null) { Glass.bgFile(this@SettingsActivity).delete(); build() }
             keyFontRows()
             rangeRow(this@SettingsActivity.getString(R.string.keyboard_size), Prefs.HEIGHT, 100, 70, 140, "%", resetTo = 105)
+            rangeRow(this@SettingsActivity.getString(R.string.lower_keyboard), Prefs.LOWER, 0, 0, 100, "%", resetTo = 0)
+            note(this@SettingsActivity.getString(R.string.lower_keyboard_note))
             switchRow(this@SettingsActivity.getString(R.string.small_symbols_on_the_letters), this@SettingsActivity.getString(R.string.like_1_above_each_letter_they), Prefs.HINTS, true)
             switchRow(this@SettingsActivity.getString(R.string.real_blur_behind_the_keyboard), this@SettingsActivity.getString(R.string.for_the_liquid_theme_on_android), Prefs.REAL_BLUR, true)
             switchRow(this@SettingsActivity.getString(R.string.key_preview_above_the_key), null, Prefs.POPUP, true)
