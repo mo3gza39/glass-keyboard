@@ -29,7 +29,11 @@ class Dictionary(
         { try { ctx.assets.open("seed_$lang.tsv") } catch (e: java.io.IOException) { null } }, LexSource { LexFiles.open(ctx, lang) })
 
     @Volatile private var lexOrNull: LexReader? = null
-    private val lex: LexReader get() = lexOrNull!!
+    /**
+     * The word list; an empty one until [load] has mapped the real one. (The keyboard asks for words as soon as a language
+     * is switched to, before its list has loaded: with no list at all that crashed the keyboard.)
+     */
+    private val lex: LexReader get() = lexOrNull ?: EMPTY_LEX
     /** Index of the most common word that is [w] up to case, or null. */
     private fun exactIdx(w: String): Int? = lex.exact(lowKey(w)).takeIf { it >= 0 }
     private fun lowKey(w: String) = String(CharArray(w.length) { Character.toLowerCase(w[it]) })
@@ -185,6 +189,8 @@ class Dictionary(
     private fun sync() { if (ready && seenEpoch != epoch) { seenEpoch = epoch; loadUser() } }
 
     companion object {
+        /** A list with no words, used until the real one is loaded. */
+        private val EMPTY_LEX by lazy { LexReader(java.nio.ByteBuffer.wrap(com.glass.keyboard.lex.LexBuilder("en").build())) }
         /** Bumped when the learned files change behind a running keyboard (import, clear), so it reloads them. */
         @Volatile private var epoch = 0
         /** Everything that touches the learned files holds this, so a save that was already running can't write after a clear or an import. */
