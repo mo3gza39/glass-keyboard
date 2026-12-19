@@ -18,6 +18,9 @@ The Builds start again from 1. Installs as an update over the old Builds (up to 
 ### Privacy
 - Online translation is off until you turn it on
 
+### Display
+- On the first show the keys no longer sit under the navigation bar
+
 <!--lang:ar-->
 ## Glass Keyboard Build 1
 
@@ -37,6 +40,9 @@ The Builds start again from 1. Installs as an update over the old Builds (up to 
 
 ### الخصوصية
 - الترجمة أونلاين بقت مقفولة لحد ما تشغّلها بنفسك
+
+### الشكل
+- أول ما الكيبورد يفتح، الزراير مبقتش بتنزل تحت شريط التنقل
 
 <!--lang:fr-->
 ## Glass Keyboard Build 1
@@ -58,6 +64,9 @@ Les Builds repartent de 1. S'installe comme une mise à jour des anciennes Build
 ### Confidentialité
 - La traduction en ligne est désactivée tant que vous ne l'activez pas
 
+### Affichage
+- À la première ouverture, les touches ne passent plus sous la barre de navigation
+
 <!--lang:es-->
 ## Glass Keyboard Build 1
 
@@ -78,6 +87,9 @@ Las Builds empiezan de nuevo desde 1. Se instala como actualización sobre las B
 ### Privacidad
 - La traducción en línea está apagada hasta que la actives
 
+### Pantalla
+- Al abrirse por primera vez, las teclas ya no quedan debajo de la barra de navegación
+
 <!--lang:de-->
 ## Glass Keyboard Build 1
 
@@ -97,3 +109,6 @@ Die Builds beginnen wieder bei 1. Wird als Update über die alten Builds (bis Bu
 
 ### Datenschutz
 - Die Online-Übersetzung ist aus, bis du sie einschaltest
+
+### Anzeige
+- Beim ersten Öffnen liegen die Tasten nicht mehr unter der Navigationsleiste

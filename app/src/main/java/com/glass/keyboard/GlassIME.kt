@@ -197,9 +197,14 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
         return r
     }
 
-    /** Keeps the keys above the navigation bar / gesture line. */
+    /**
+     * Keeps the keys above the navigation bar / gesture line. On the first show the keyboard's window is told the bar is
+     * not visible yet (it comes in with the keyboard), so the keys were laid under it until the next show: the bar's
+     * size is taken whether or not it is visible yet. Under a keyboard the system always shows it (its back arrow).
+     */
     internal fun applyNavInset(insets: WindowInsets) {
-        val b = if (Build.VERSION.SDK_INT >= 30) insets.getInsets(WindowInsets.Type.navigationBars()).bottom
+        val b = if (Build.VERSION.SDK_INT >= 30) maxOf(insets.getInsets(WindowInsets.Type.navigationBars()).bottom,
+            insets.getInsetsIgnoringVisibility(WindowInsets.Type.navigationBars()).bottom)
         else @Suppress("DEPRECATION") insets.systemWindowInsetBottom
         if (::column.isInitialized && column.paddingBottom != b) column.setPadding(0, 0, 0, b)
     }
