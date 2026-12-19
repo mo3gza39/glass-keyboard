@@ -25,8 +25,8 @@
 ```bash
 python3 fetch.py RAW                     # قايمة الترجمات الكاملة + FineWeb-2 arz_Arab (1.1GB)
 python3 count_web.py words RAW           # عدد كل كلمة في نصوص الويب المصري
-git show <commit>:app/src/main/assets/dict_ar.txt > RAW/dict_ar_160k.txt   # القايمة القديمة (160 ألف) زي ما كانت
-python3 vocab_ar.py RAW RAW/dict_ar_160k.txt data/dict_ar.tsv.gz 350000
+git show e0502b5:app/src/main/assets/dict_ar.txt > RAW/dict_ar_build11.txt   # قايمة Build 11 (164 ألف) زي ما كانت
+python3 vocab_ar.py RAW RAW/dict_ar_build11.txt data/dict_ar.tsv.gz 350000
 python3 count_web.py ngrams RAW data/dict_ar.tsv.gz
 python3 split_corpus.py
 python3 ngrams_ar.py RAW

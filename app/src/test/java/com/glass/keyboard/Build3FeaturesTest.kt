@@ -113,14 +113,14 @@ class ResponsivenessTest {
 /** The three fixes from the keyboard-complaints report: right words stay, no offensive offers, removing a suggestion. */
 class SuggestionsTrustTest {
     private fun dict(lang: String, dir: File = java.nio.file.Files.createTempDirectory("kb").toFile()) =
-        Dictionary(lang, dir) { File("src/main/assets/dict_$lang.txt").inputStream() }.also { it.load() }
+        TestDicts.dict(lang, dir)
 
     @Test fun aWordInTheListIsNeverChangedByAutoCorrect() {
         // these used to become can't, more, help, house, out, over, doing, play
         val d = dict("en")
         for (w in listOf("rant", "lore", "yelp", "rouse", "pout", "mover", "doings", "flay")) assertNull("$w was changed", d.correction(w, null))
         // the most common 30,000 words, each typed as it is: none is changed (only case, like i → I)
-        val changed = File("src/main/assets/dict_en.txt").readLines().take(30000).map { it.substringBefore('\t') }
+        val changed = File("../tools/lexicon/data/dict_en.txt").readLines().take(30000).map { it.substringBefore('\t') }
             .filter { w -> w.all { it.isLetter() } }.filter { w -> d.correction(w, null)?.let { it.lowercase() != w.lowercase() } == true }
         assertTrue("changed: ${changed.take(20)}", changed.isEmpty())
         // real typos are still fixed
@@ -160,7 +160,7 @@ class SuggestionsTrustTest {
 /** Scanning errors from the subtitles ("couid", "wouid") are not in the English list, so they are corrected like any typo. */
 class EnglishListTest {
     @Test fun scanningErrorsAreCorrected() {
-        val d = Dictionary("en", java.nio.file.Files.createTempDirectory("kb").toFile()) { File("src/main/assets/dict_en.txt").inputStream() }.also { it.load() }
+        val d = TestDicts.dict("en")
         assertEquals("could", d.correction("couid", null))
         assertEquals("would", d.correction("wouid", null))
         assertEquals("please", d.correction("piease", null))
