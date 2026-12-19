@@ -82,7 +82,7 @@ jobs:
             echo "- بصمة شهادة التوقيع SHA-256: \`$cert\`"
             echo "- SHA-256 للملف: \`$(sha256sum "$apk" | cut -d' ' -f1)\`"; } > "$RUNNER_TEMP/notes.md"
       - name: Keep the mapping file (to read crash reports; not part of the release)
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: mapping-build-${{ steps.v.outputs.name }}
           path: app/build/outputs/mapping/publicRelease/mapping.txt
