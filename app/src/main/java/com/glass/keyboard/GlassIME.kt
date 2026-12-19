@@ -168,6 +168,8 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
         }.apply { clipChildren = false; clipToPadding = false }
         bgImage = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
         column = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; clipChildren = false; clipToPadding = false }
+        // the navigation bar's size measured last time: the keys are drawn above it from the first frame, before Android says
+        column.setPadding(0, 0, 0, knownNavInset())
         bar = BarView(this, this)
         trHolder = FrameLayout(this)
         emojiRow = EmojiRowView(this) { e -> onRowEmoji(e) }.apply { visibility = View.GONE }
@@ -207,6 +209,18 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
             insets.getInsetsIgnoringVisibility(WindowInsets.Type.navigationBars()).bottom)
         else @Suppress("DEPRECATION") insets.systemWindowInsetBottom
         if (::column.isInitialized && column.paddingBottom != b) column.setPadding(0, 0, 0, b)
+        if (b != knownNavInset()) prefs.edit().putInt(navKey(), b).apply()
+    }
+
+    private fun navKey() = "nav_inset_" + resources.configuration.orientation
+    /**
+     * The navigation bar's height under the keyboard, as measured before on this phone in this orientation; the first
+     * time, the system's own size for the bar (0 if it has none). Only a starting value: the measured one replaces it.
+     */
+    private fun knownNavInset(): Int = prefs.getInt(navKey(), -1).takeIf { it >= 0 } ?: run {
+        @android.annotation.SuppressLint("DiscouragedApi", "InternalInsetResource")
+        val id = resources.getIdentifier("navigation_bar_height", "dimen", "android")
+        if (id > 0) resources.getDimensionPixelSize(id) else 0
     }
 
     internal fun applyTheme() {
