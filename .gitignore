@@ -11,6 +11,7 @@ dist/
 
 # Personal edition (V): its SwiftKey word lists stay on the owner's machine, never in git
 app/src/v2/assets/
+app/src/v2/lexicon/
 # Signing keys and their passwords never go in git
 *.jks
 *.keystore
