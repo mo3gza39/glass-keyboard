@@ -67,7 +67,7 @@ android {
     // Two editions of the same keyboard; they install side by side.
     flavorDimensions += "edition"
     productFlavors {
-        // V: the owner's own edition. Its SwiftKey word lists live in app/src/v2/assets, which is git-ignored; it is never published.
+        // V: the owner's own edition. Its own words live in app/src/v2/lexicon, which is git-ignored; it is never published.
         create("v2") {
             dimension = "edition"
             versionCode = versions.getProperty("v2Code").toInt()
@@ -75,6 +75,7 @@ android {
             // the GIF key can be typed into the app once (kept encrypted on the phone)
             buildConfigField("boolean", "USER_GIPHY_KEY", "true")
             buildConfigField("boolean", "UPDATES", "false")   // never published: no update check
+            buildConfigField("int", "BUILD", "0")
             // your own words (from SwiftKey) are kept as they are: swear words are offered unless you turn blocking on
             buildConfigField("boolean", "BLOCK_OFFENSIVE", "false")
         }
@@ -82,8 +83,11 @@ android {
         create("public") {
             dimension = "edition"
             applicationIdSuffix = ".build"
-            versionCode = versions.getProperty("buildNumber").toInt()
+            // The Builds were renumbered from 1 after Build 13: Android only installs a higher versionCode over an older one,
+            // so the versionCode stays ahead of the old Builds (1-13) while the name and the release tag start again at 1.
+            versionCode = 100 + versions.getProperty("buildNumber").toInt()
             versionName = "Build " + versions.getProperty("buildNumber")
+            buildConfigField("int", "BUILD", versions.getProperty("buildNumber"))
             buildConfigField("boolean", "USER_GIPHY_KEY", "false")
             buildConfigField("boolean", "UPDATES", "true")    // updates from the GitHub releases
             buildConfigField("boolean", "BLOCK_OFFENSIVE", "true")

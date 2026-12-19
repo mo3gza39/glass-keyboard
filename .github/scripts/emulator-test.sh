@@ -65,7 +65,7 @@ adb shell input touchscreen tap 540 1162
 pause 3
 shot 04c-keyboard-english
 
-echo "== corrector tests (Build 11 assets) =="
+echo "== corrector tests (release assets) =="
 # typo: teh -> suggestion/correction should offer "the"
 adb shell input text "teh"
 pause 2

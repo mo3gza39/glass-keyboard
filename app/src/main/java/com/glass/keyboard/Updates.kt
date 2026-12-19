@@ -47,7 +47,8 @@ object Updates {
 
     /** Only the Build edition is published on GitHub. */
     val supported get() = BuildConfig.UPDATES
-    fun current(): Int = BuildConfig.VERSION_CODE
+    /** This app's Build number, as in the release tag build-<n> (not the versionCode, which runs 100 ahead). */
+    fun current(): Int = BuildConfig.BUILD
 
     /** A release: its Build number, the APK's address and size, and its notes. */
     data class Release(val build: Int, val name: String, val apk: String, val size: Long, val notes: String) {

@@ -3,7 +3,7 @@
 [![release](https://img.shields.io/github/v/release/mo3gza39/glass-keyboard?label=release&style=for-the-badge&color=blue)](https://github.com/mo3gza39/glass-keyboard/releases/latest)
 ![platform](https://img.shields.io/badge/platform-Android-3DDC84?style=for-the-badge)
 ![ABI](https://img.shields.io/badge/ABI-arm64%20·%20armv7-grey?style=for-the-badge)
-[![CI](https://github.com/mo3gza39/glass-keyboard/actions/workflows/ci.yml/badge.svg?branch=claude/new-session-lh3utt)](https://github.com/mo3gza39/glass-keyboard/actions/workflows/ci.yml)
+[![CI](https://github.com/mo3gza39/glass-keyboard/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/mo3gza39/glass-keyboard/actions/workflows/ci.yml)
 ![tracking](https://img.shields.io/badge/tracking-none-brightgreen?style=for-the-badge)
 [![license](https://img.shields.io/badge/license-proprietary-red?style=for-the-badge)](NOTICE)
 
