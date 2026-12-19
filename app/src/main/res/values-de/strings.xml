@@ -344,6 +344,7 @@
     <string name="voice_busy">Der Sprachdienst ist beschäftigt. Versuche es gleich noch einmal</string>
     <string name="voice_not_working">Die Spracheingabe funktioniert gerade nicht</string>
     <string name="voice_no_service">Dieses Telefon hat keinen Spracherkennungsdienst</string>
+    <string name="voice_service_no_mic">Der Sprachdienst des Telefons (%1$s) darf das Mikrofon nicht nutzen. Erlaube es in seinen Einstellungen und versuche es erneut</string>
     <string name="voice_note">Nutzt den Sprachdienst des Telefons (meist Google): Gesprochenes kann über das Internet dorthin gehen</string>
     <string name="voice_note_private">Inkognito: bittet den Sprachdienst, auf dem Telefon zu bleiben (wenn die Sprache heruntergeladen ist)</string>
     <string name="voice_write">✓  Schreiben</string>

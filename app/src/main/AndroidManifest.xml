@@ -28,6 +28,10 @@
         <intent>
             <action android:name="android.speech.RecognitionService" />
         </intent>
+        <!-- ...and its own listening screen, used when it won't listen for a keyboard directly -->
+        <intent>
+            <action android:name="android.speech.action.RECOGNIZE_SPEECH" />
+        </intent>
     </queries>
     <application
         android:label="@string/app_name"
@@ -93,6 +97,12 @@
         <activity
             android:name=".WelcomeActivity"
             android:theme="@android:style/Theme.DeviceDefault.NoActionBar"
+            android:excludeFromRecents="true"
+            android:exported="false" />
+        <!-- Opens the speech service's own listening screen for voice typing, then closes -->
+        <activity
+            android:name=".VoiceActivity"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar"
             android:excludeFromRecents="true"
             android:exported="false" />
         <!-- Only asks for the microphone for voice typing (a keyboard can't ask by itself), then closes -->

@@ -417,6 +417,7 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
         updateShiftAuto(); rebuildLayout(); updateSuggestions()
         shotTyped = false
         refreshShot()
+        voice.deliverPending(info)   // what the speech service's own screen heard, back in this field
         main.postDelayed({ syncSubtype() }, 300)   // system calls: not on the way of the first key
         // with the one-time adb grant the keyboard picks its own spell checker, once: a later choice of yours is left alone
         if (!prefs.getBoolean("checker_auto_done", false) && SpellSetup.canWrite(this)) {

@@ -63,6 +63,9 @@ internal class VoiceInput(private val ime: GlassIME) {
             override fun onError(error: Int) {
                 // with words already heard, a late error (timeout at the end) still writes them
                 if (partial.isNotBlank()) { finish(partial); return }
+                // "not allowed" while the keyboard has the microphone: the speech service itself is refused (it has no
+                // microphone permission, or won't record for a keyboard in the background). Its own screen still works.
+                if (error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS && hasMic()) { destroy(); viaScreen(); return }
                 panel?.status(ime.getString(message(error)), true)
                 panel?.level(0f)
                 destroy()
@@ -85,6 +88,27 @@ internal class VoiceInput(private val ime: GlassIME) {
             .putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, ime.packageName)
         if (ime.privateMode()) i.putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
         runCatching { r.startListening(i) }.onFailure { panel?.status(ime.getString(R.string.voice_not_working), true); destroy() }
+    }
+
+    /**
+     * The other way: the speech service's own listening screen (an app in front may record where a keyboard may not, and
+     * that screen asks for its own microphone permission). What it hears is written when the field comes back.
+     */
+    private fun viaScreen() {
+        ime.showMode(Mode.KEYS)
+        pendingFor = ime.currentInputEditorInfo?.packageName
+        runCatching {
+            ime.startActivity(Intent(ime, VoiceActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                .putExtra(VoiceActivity.LANG, locale(ime.lang)).putExtra(VoiceActivity.OFFLINE, ime.privateMode()))
+        }.onFailure { serviceRefused(ime) }
+    }
+
+    /** Writes what the listening screen heard, once the field it was meant for has the keyboard again. */
+    fun deliverPending(info: android.view.inputmethod.EditorInfo) {
+        val p = pending ?: return
+        pending = null
+        if (System.currentTimeMillis() - p.second > 120_000 || info.packageName != pendingFor) return
+        ime.commitSpoken(p.first)
     }
 
     /** ✓: stop listening; what was heard is written when the recogniser hands in its last result. */
@@ -110,6 +134,27 @@ internal class VoiceInput(private val ime: GlassIME) {
     }
 
     companion object {
+        /** Heard by [VoiceActivity], with when: written by [deliverPending]. */
+        @Volatile internal var pending: Pair<String, Long>? = null
+        /** The app whose field the listening screen was opened for. */
+        @Volatile private var pendingFor: String? = null
+
+        /** The package of the phone's speech service (Settings → voice input), or null. */
+        fun servicePackage(c: Context): String? =
+            runCatching { android.provider.Settings.Secure.getString(c.contentResolver, "voice_recognition_service") }.getOrNull()
+                ?.let { android.content.ComponentName.unflattenFromString(it)?.packageName }
+
+        /** The speech service can't use the microphone: says which app it is and opens its settings to allow it. */
+        fun serviceRefused(c: Context) {
+            val pkg = servicePackage(c)
+            val name = pkg?.let { p -> runCatching { c.packageManager.getApplicationLabel(c.packageManager.getApplicationInfo(p, 0)).toString() }.getOrNull() ?: p }
+            Toast.makeText(c, c.getString(R.string.voice_service_no_mic, name ?: "Google"), Toast.LENGTH_LONG).show()
+            if (pkg != null) runCatching {
+                c.startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.fromParts("package", pkg, null))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            }
+        }
+
         /** The language the recogniser listens for: Egyptian Arabic, and the usual country for the others. */
         fun locale(lang: String) = when (lang) {
             "ar" -> "ar-EG"; "en" -> "en-US"; "fr" -> "fr-FR"; "es" -> "es-ES"; "de" -> "de-DE"; else -> lang
@@ -206,5 +251,36 @@ class MicPermissionActivity : Activity() {
         val ok = grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED
         Toast.makeText(this, if (ok) R.string.voice_mic_allowed else R.string.voice_allow_mic, Toast.LENGTH_LONG).show()
         finish()
+    }
+}
+
+/**
+ * The speech service's own listening screen, opened when it won't listen for the keyboard directly ([VoiceInput]).
+ * See-through: only the service's screen shows. What it hears waits in [VoiceInput.pending] for the field.
+ */
+class VoiceActivity : Activity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        if (savedInstanceState != null) return   // turned: the request is already open
+        val i = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+            .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            .putExtra(RecognizerIntent.EXTRA_LANGUAGE, intent.getStringExtra(LANG))
+            .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+        if (intent.getBooleanExtra(OFFLINE, false)) i.putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+        try { @Suppress("DEPRECATION") startActivityForResult(i, 1) }
+        catch (e: android.content.ActivityNotFoundException) { VoiceInput.serviceRefused(this); finish() }
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        @Suppress("DEPRECATION") super.onActivityResult(requestCode, resultCode, data)
+        val heard = data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.trim().orEmpty()
+        if (resultCode == RESULT_OK && heard.isNotEmpty()) VoiceInput.pending = heard to System.currentTimeMillis()
+        finish()
+    }
+
+    companion object {
+        const val LANG = "lang"
+        const val OFFLINE = "offline"
     }
 }

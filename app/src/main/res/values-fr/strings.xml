@@ -344,6 +344,7 @@
     <string name="voice_busy">Le service vocal est occupé. Réessayez dans un instant</string>
     <string name="voice_not_working">La saisie vocale ne fonctionne pas pour le moment</string>
     <string name="voice_no_service">Ce téléphone n\'a pas de service de reconnaissance vocale</string>
+    <string name="voice_service_no_mic">Le service vocal du téléphone (%1$s) n\'a pas accès au micro. Autorisez-le dans ses paramètres, puis réessayez</string>
     <string name="voice_note">Utilise le service vocal du téléphone (souvent Google) : ce que vous dites peut lui être envoyé par Internet</string>
     <string name="voice_note_private">Navigation privée : demande au service vocal de rester sur le téléphone (si la langue est téléchargée)</string>
     <string name="voice_write">✓  Écrire</string>

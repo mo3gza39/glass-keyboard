@@ -344,6 +344,7 @@
     <string name="voice_busy">El servicio de voz está ocupado. Inténtalo en un momento</string>
     <string name="voice_not_working">La escritura por voz no funciona ahora mismo</string>
     <string name="voice_no_service">Este teléfono no tiene servicio de reconocimiento de voz</string>
+    <string name="voice_service_no_mic">El servicio de voz del teléfono (%1$s) no tiene permiso para el micrófono. Permítelo en sus ajustes y vuelve a intentarlo</string>
     <string name="voice_note">Usa el servicio de voz del teléfono (normalmente Google): lo que dices puede enviarse por internet</string>
     <string name="voice_note_private">Incógnito: pide al servicio de voz que no salga del teléfono (si el idioma está descargado)</string>
     <string name="voice_write">✓  Escribir</string>
