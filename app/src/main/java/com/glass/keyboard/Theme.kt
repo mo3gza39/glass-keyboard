@@ -32,6 +32,8 @@ object Prefs {
     const val DIGITS = "digits_style"  // ar | en: the digits on the number row and the number pad (default Arabic ١٢٣; long press gives the other)
     const val EMOJI_ROW = "emoji_row"  // a row with your 8 most used emoji above the letters (off by default)
     const val TR_ONLINE = "tr_online"  // translate online with MyMemory (falls back to the on-device model)
+    /** Off until you turn it on: what you type is sent to MyMemory only when you chose that. */
+    const val TR_ONLINE_DEFAULT = false
     const val MM_EMAIL = "mymemory_email"  // optional: sent to MyMemory so it allows ~50,000 characters a day instead of ~5,000
     const val SECOND = "second_lang"   // "" | es | de | fr: the keyboard is Arabic, and switching gives English merged with this language
     const val LEARN = "learn"          // learn new words, numbers and emoji habits while typing (on by default)

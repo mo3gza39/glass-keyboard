@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag to test (e.g. build-11)"
+        description: "Release tag to test (e.g. build-12)"
         required: true
-        default: "build-11"
+        default: "build-12"
       api-level:
         description: "Android API level"
         required: true

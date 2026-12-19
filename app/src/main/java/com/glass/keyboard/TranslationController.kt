@@ -82,7 +82,7 @@ internal class TranslationController(private val ime: GlassIME) : TypingBox {
         ime.main.postDelayed({
             if (my != seq) return@postDelayed
             // online only when learning is allowed: incognito never sends what you type anywhere
-            val online = ime.prefs.getBoolean(Prefs.TR_ONLINE, true) && !ime.privateMode()
+            val online = ime.prefs.getBoolean(Prefs.TR_ONLINE, Prefs.TR_ONLINE_DEFAULT) && !ime.privateMode()
             Translate.translate(ime, ime.lang, to, text, online) { res, needsModel ->
                 if (my != seq) return@translate
                 lastOut = res ?: ""

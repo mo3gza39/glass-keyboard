@@ -57,11 +57,21 @@ object Backup {
             // next to the file, then renamed over it: an import cut in the middle never leaves half a file
             val tmp = File(dir, "$name.tmp")
             tmp.writeText(merged.entries.joinToString("\n") { "${it.key}\t${it.value}" })
-            if (!tmp.renameTo(f)) { f.delete(); tmp.renameTo(f) }
+            moveOver(tmp, f)
         }
         } }
         // keyboards that are already running pick the merged files up
         Dictionary.reloadAll(); TokenStore.reloadAll()
         return count
     }
+}
+
+/**
+ * Puts [tmp] in place of [f]. A rename replaces the file in one step; if it fails, the text is copied over [f] instead.
+ * (It used to delete [f] first: a failure in between lost the file.)
+ */
+internal fun moveOver(tmp: java.io.File, f: java.io.File) {
+    if (tmp.renameTo(f)) return
+    tmp.copyTo(f, overwrite = true)
+    tmp.delete()
 }

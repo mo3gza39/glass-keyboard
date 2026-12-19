@@ -772,7 +772,7 @@ class Dictionary(
     private fun writeAtomic(f: File, text: String) {
         val tmp = File(f.parentFile, f.name + ".tmp")
         tmp.writeText(text)
-        if (!tmp.renameTo(f)) { f.delete(); tmp.renameTo(f) }
+        moveOver(tmp, f)
     }
 
     fun clearLearned() {

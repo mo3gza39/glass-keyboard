@@ -130,7 +130,7 @@ class TokenStore(private val dir: File) {
                     val kept = f.readLines().filter { l -> learnable(l.substringBefore('\t')) }
                     val tmp = File(dir, "$FILE.tmp")
                     tmp.writeText(kept.joinToString("\n"))
-                    if (!tmp.renameTo(f)) { f.delete(); tmp.renameTo(f) }
+                    moveOver(tmp, f)
                 }
             }
             epoch++

@@ -40,6 +40,14 @@ jobs:
       - name: Version
         id: v
         run: echo "name=$(sed -n 's/^buildNumber=//p' versions.properties)" >> "$GITHUB_OUTPUT"
+      - name: Stop if this Build is already released
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="build-${{ steps.v.outputs.name }}"
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "::error::$tag is already released: raise buildNumber in versions.properties first"; exit 1
+          fi
       - name: Release key
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
@@ -73,6 +81,12 @@ jobs:
             echo "**التحقق** (شوف docs/SIGNING.md)"; echo
             echo "- بصمة شهادة التوقيع SHA-256: \`$cert\`"
             echo "- SHA-256 للملف: \`$(sha256sum "$apk" | cut -d' ' -f1)\`"; } > "$RUNNER_TEMP/notes.md"
+      - name: Keep the mapping file (to read crash reports; not part of the release)
+        uses: actions/upload-artifact@v4
+        with:
+          name: mapping-build-${{ steps.v.outputs.name }}
+          path: app/build/outputs/mapping/publicRelease/mapping.txt
+          retention-days: 90
       - name: Publish release
         uses: softprops/action-gh-release@v2
         with:
