@@ -57,12 +57,12 @@ class SpatialTest {
 
     @Test fun arabicNeighbourKeys() {
         val d = dict("ar")
-        val centred = listOf(certain("أ"), certain("ف"), listOf("ط" to -0.13f, "ك" to -2.1f), certain("ر"))
-        val edge = listOf(certain("أ"), certain("ف"), listOf("ط" to -0.62f, "ك" to -0.78f), certain("ر"))
-        println("أفطر centred tap -> " + d.spatialCorrection("أفطر", centred, null))
-        println("أفطر edge tap -> " + d.spatialCorrection("أفطر", edge, null))
-        assertEquals("أفكر", d.spatialCorrection("أفطر", edge, null))
-        assertNull(d.spatialCorrection("أفطر", centred, null))
+        // شطرا is a word, but a rare one: a tap on the edge between ط and ك is شكرا, one in the middle of ط stays
+        // (أفطر/أفكر was the example before the Egyptian web counts made أفطر common too)
+        val centred = listOf(certain("ش"), listOf("ط" to -0.13f, "ك" to -2.1f), certain("ر"), certain("ا"))
+        val edge = listOf(certain("ش"), listOf("ط" to -0.62f, "ك" to -0.78f), certain("ر"), certain("ا"))
+        assertEquals("شكرا", d.spatialCorrection("شطرا", edge, null))
+        assertNull(d.spatialCorrection("شطرا", centred, null))
     }
 
     @Test fun englishNeighbourKeys() {

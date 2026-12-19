@@ -53,7 +53,15 @@ for est, w in cand:
     seen.add(n); new.append((est, w))
 new = new[:max(0, TOTAL - len(cur))]
 
-rows = [(int(f), i, w) for i, (w, f) in enumerate(cur)] + [(strength(est), len(cur) + k, w) for k, (est, w) in enumerate(new)]
+def est_of(w):
+    s = sub.get(w, 0); z = web.get(w, 0)
+    e = s + z * SUBT / WEBT
+    return e * 2 if s and z else e
+# a listed word keeps its strength unless the web text shows it is more common (Egyptian words the subtitles rarely
+# have: النهاردة was 62 from 40 subtitle uses, with 28,708 in the web text)
+# (not for 2-letter words and ال + 1-2 letters: web text cut mid-word makes those, الج and رة)
+def fragment(w): return len(w) <= 2 or (w.startswith('ال') and len(w) <= 4 and w != 'الله')
+rows = [(int(f) if fragment(w) else max(int(f), strength(est_of(w))), i, w) for i, (w, f) in enumerate(cur)] + [(strength(est), len(cur) + k, w) for k, (est, w) in enumerate(new)]
 rows.sort(key=lambda r: (-r[0], r[1]))            # by strength; ties: current words first, in their order
 with gzip.open(OUT, 'wt', encoding='utf-8', compresslevel=9) as f:
     for k, (fr, _, w) in enumerate(rows):

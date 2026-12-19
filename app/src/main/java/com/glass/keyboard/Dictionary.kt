@@ -436,7 +436,7 @@ class Dictionary(
         if (lang == "ar" && (known(p) || arabicParts(p))) return null
         learned.keys.firstOrNull { (learned[it] ?: 0) >= 2 && ln(it) == p }?.let { return it }
         if (p.length < 3) return null
-        var bestW: String? = null; var bestS = if (lang == "ar") 165 else 95
+        var bestW: String? = null; var bestS = if (lang == "ar") 140 else 95
         for (e in edits1(p, true)) group(e)?.forEach { idx ->
             if (!core(idx)) return@forEach
             val s = score(word(idx), idx, prev)
@@ -478,17 +478,38 @@ class Dictionary(
         return best.entries.filter { shows(it.key) }.sortedByDescending { it.value }.take(n).map { matchCase(word, it.key) }
     }
 
-    private val arPrefixes = listOf("", "و", "ف", "ب", "ل", "ال", "وال", "بال", "فال", "لل", "ولل", "وب", "ح", "ه", "بي", "هي", "حي", "مي", "ما")
-    private val arSuffixes = listOf("", "ك", "ه", "ها", "هم", "كم", "كو", "ني", "نا", "ي", "ين", "ون", "ات", "وا", "ت", "تي", "يه", "ش", "لك", "له", "لي", "لها", "لهم")
+    /** Before a word: "and"/"so", then one of the particles, tense markers and the article (وهيتصلح = و + هي + تصلح). */
+    private val arConj = listOf("", "و", "ف")
+    private val arPrefixes = listOf("", "ب", "ل", "ال", "بال", "لل", "ح", "ه", "بي", "هي", "حي", "مي", "ما", "بت", "هت", "حت", "بن", "هن", "ات", "بيت", "هيت")
+    /** Egyptian negation م...ش around a verb (متزعلش, مبيردش); only with the ش at the end. */
+    private val arNeg = listOf("م", "ما", "مت", "مب", "مبي", "مبت", "ماب", "ماتت")
+    /** After a word: attached pronouns, "to me/you/him" and their pairs (هبعتهولك = هبعت + هولك), then an optional negating ش. */
+    private val arSuffixes = listOf("", "ك", "ه", "ها", "هم", "كم", "كو", "ني", "نا", "ي", "ين", "ون", "ات", "وا", "ت", "تي", "يه",
+        "لك", "له", "لي", "لها", "لهم", "لنا", "لكم", "لكو", "وه", "وها", "وهم", "وني", "ولي", "ولك", "وله", "ولها", "ولهم", "ولنا",
+        "تك", "ته", "تها", "تهم", "تني", "تكم", "هولك", "هولي", "هوله", "هالك", "هالي", "هملك")
+    /** [arabicParts] answers, kept (they depend only on the word list): every key press of a word asks again. */
+    private val partsMemo = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
 
     /** True when the word is a known word plus common Arabic/Egyptian prefixes and suffixes (كيفك = كيف + ك). */
-    private fun arabicParts(p: String): Boolean {
-        for (pre in arPrefixes) {
-            if (!p.startsWith(pre)) continue
-            for (suf in arSuffixes) {
-                if (pre.isEmpty() && suf.isEmpty()) continue
-                if (!p.endsWith(suf) || p.length - pre.length - suf.length < 2) continue
-                if (known(p.substring(pre.length, p.length - suf.length))) return true
+    private fun arabicParts(p: String): Boolean = partsMemo[p] ?: findParts(p).also { if (partsMemo.size > 4000) partsMemo.clear(); partsMemo[p] = it }
+
+    private fun findParts(p: String): Boolean {
+        val negEnd = p.endsWith("ش")
+        for (c in arConj) {
+            if (!p.startsWith(c)) continue
+            for (pre in (if (negEnd) arPrefixes + arNeg else arPrefixes)) {
+                if (!p.startsWith(pre, c.length)) continue
+                val head = c.length + pre.length
+                for (sh in (if (negEnd) listOf("ش", "") else listOf(""))) for (suf in arSuffixes) {
+                    val tail = suf.length + sh.length
+                    if (head == 0 && tail == 0) continue
+                    if (sh.isEmpty() && pre in arNeg) continue                     // م... without its ش is not a negation
+                    val at = p.length - tail
+                    if (at < head || !p.regionMatches(at, suf, 0, suf.length)) continue
+                    val parts = (if (c.isEmpty()) 0 else 1) + (if (pre.isEmpty()) 0 else 1) + (if (suf.isEmpty()) 0 else 1) + (if (sh.isEmpty()) 0 else 1)
+                    if (p.length - head - tail < (if (parts >= 3) 3 else 2)) continue
+                    if (known(p.substring(head, p.length - tail))) return true
+                }
             }
         }
         return false
@@ -563,8 +584,16 @@ class Dictionary(
     fun spaceSplit(typed: String): SpaceSplit? {
         sync()
         if (!ready || typed.length !in 4..30 || !typed.all { it.isLetter() }) return null
+        // asked for while the word is shown and again on space: the answer is kept until anything is learned
+        val key = "$pairsGen\u0001$typed"
+        splitMemo[key]?.let { return it.orElse(null) }
+        return findSplit(typed).also { if (splitMemo.size > 64) splitMemo.clear(); splitMemo[key] = java.util.Optional.ofNullable(it) }
+    }
+    private val splitMemo = java.util.concurrent.ConcurrentHashMap<String, java.util.Optional<SpaceSplit>>()
+
+    private fun findSplit(typed: String): SpaceSplit? {
         val t = norm(typed); val n = t.length
-        if (n < 4 || (learned[typed] ?: 0) >= 2) return null
+        if (n < 4 || (learned[typed] ?: 0) >= 2 || (lang == "ar" && (learned[typed] ?: 0) >= 1)) return null
         val wholeRank = normRank(t)
         if (wholeRank != null && wholeRank <= 3000) return null            // a common word: leave it
         var whole = if (wholeRank != null) -Math.log(wholeRank + 1.0) else -20.0
@@ -621,7 +650,11 @@ class Dictionary(
         if (gain <= 0) return null
         val minLen = pieces.minOf { it.length }
         val affinity = aff[bestK][n]
-        val auto = if (wholeRank == null || junkWhole) gain >= 1.0 && (affinity > 0 || minLen >= 3)
+        // Arabic glues prefixes and suffixes to words: a common word, or a known word with them (وهيتصلح = و+هي+تصلح,
+        // يتمملك), is only offered split, unless the pieces are a pair people really type (انتفين: انت فين)
+        val glued = lang == "ar" && !junkWhole && ((wholeRank != null && core(lex.groupFirst(lex.find(t)))) || arabicParts(t))
+        val auto = if (glued) affinity >= 2.0 && gain >= 1.0
+                   else if (wholeRank == null || junkWhole) gain >= 1.0 && (affinity > 0 || minLen >= 3)
                    else affinity >= 2.0 && gain >= 2.0
         // the pieces as they were typed when that is possible, else as the word list spells them
         val shown: List<String> = if (t.length == typed.length) {
