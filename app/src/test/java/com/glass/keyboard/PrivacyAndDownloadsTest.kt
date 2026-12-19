@@ -63,7 +63,7 @@ class BackupCountTest {
 
 class LearnedCapTest {
     @Test fun learnedWordsStayUnderTheCap() {
-        val d = Dictionary("en", Files.createTempDirectory("kb").toFile()) { File("src/main/assets/dict_en.txt").inputStream() }.also { it.load() }
+        val d = TestDicts.dict("en")
         d.learn("keepme", null, 50)
         for (i in 0 until Dictionary.MAX_LEARNED + 2_100) d.learn("w" + Integer.toString(i, 26).map { 'a' + Character.digit(it, 26) }.joinToString(""), null)
         val f = Dictionary::class.java.getDeclaredField("learned").apply { isAccessible = true }

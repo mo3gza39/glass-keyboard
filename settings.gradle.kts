@@ -4,4 +4,4 @@ dependencyResolutionManagement {
     repositories { google(); mavenCentral() }
 }
 rootProject.name = "GlassKeyboard"
-include(":app")
+include(":app", ":lexgen")

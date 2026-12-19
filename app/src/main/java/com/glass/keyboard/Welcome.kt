@@ -391,11 +391,9 @@ class WelcomeActivity : Activity() {
     private fun pill(c: Int) = GradientDrawable().apply { cornerRadius = dp(100f); setColor(c) }
 }
 
-/** How many words a dictionary of this build holds (its lines). */
+/** How many words a dictionary of this build holds. */
 object Words {
-    fun count(c: Context, lang: String): Int = runCatching {
-        c.assets.open("dict_$lang.txt").bufferedReader().useLines { s -> s.count { it.isNotBlank() } }
-    }.getOrDefault(0)
+    fun count(c: Context, lang: String): Int = LexFiles.wordCount(c, lang) ?: 0
 }
 
 /** The night sky behind the welcome screens: deep blue, with soft coloured lights drifting slowly. */

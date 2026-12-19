@@ -9,8 +9,7 @@ import java.nio.file.Files
 
 class DictionaryTest {
     private fun dict(lang: String): Dictionary {
-        val dir = Files.createTempDirectory("kb").toFile()
-        return Dictionary(lang, dir) { File("src/main/assets/dict_$lang.txt").inputStream() }.also { it.load() }
+        return TestDicts.dict(lang)
     }
 
     @Test fun english() {
@@ -52,9 +51,7 @@ class DictionaryTest {
 }
 
 class SpatialTest {
-    private fun dict(lang: String) = Dictionary(lang, java.nio.file.Files.createTempDirectory("kb").toFile()) {
-        java.io.File("src/main/assets/dict_$lang.txt").inputStream()
-    }.also { it.load() }
+    private fun dict(lang: String) = TestDicts.dict(lang)
 
     private fun certain(c: String) = listOf(c to -0.05f)
 

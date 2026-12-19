@@ -1,4 +1,6 @@
 import java.util.Properties
+import javax.inject.Inject
+import org.gradle.process.ExecOperations
 
 val versions = Properties().apply { rootProject.file("versions.properties").inputStream().use { load(it) } }
 /** local.properties is git-ignored: it holds the SDK path, the GIPHY key and the release-key settings of this machine. */
@@ -13,6 +15,27 @@ plugins {
 val notesDir = layout.buildDirectory.dir("generated/notes").get().asFile.also { d ->
     d.mkdirs(); rootProject.file("BUILD_NOTES.md").copyTo(File(d, "whats_new.md"), overwrite = true)
 }
+
+/**
+ * Builds lex_<lang>.bin (the word lists the keyboard maps into memory) from tools/lexicon/data, with the :lexgen tool.
+ * An edition can replace a list file by file in app/src/<edition>/lexicon.
+ */
+abstract class GenLex : DefaultTask() {
+    @get:InputFiles @get:PathSensitive(PathSensitivity.RELATIVE) abstract val sources: ConfigurableFileCollection
+    @get:Classpath abstract val tool: ConfigurableFileCollection
+    @get:OutputDirectory abstract val out: DirectoryProperty
+    @get:Inject abstract val exec: ExecOperations
+    @TaskAction fun run() {
+        out.get().asFile.listFiles()?.forEach { it.delete() }
+        exec.javaexec {
+            classpath = tool
+            mainClass.set("LexGenKt")
+            maxHeapSize = "2g"
+            args(listOf(out.get().asFile.path) + sources.files.map { it.path })
+        }
+    }
+}
+val lexgen: Configuration by configurations.creating
 android {
     sourceSets["main"].assets.srcDir(notesDir)
     namespace = "com.glass.keyboard"
@@ -89,6 +112,8 @@ android {
             localProps.getProperty("robolectric.repo")?.let { t.systemProperty("robolectric.dependency.repo.url", it) }
             // README pictures: ./gradlew testPublicReleaseUnitTest --tests '*ScreenshotsTest*' -Pscreenshots
             if (project.hasProperty("screenshots")) t.systemProperty("screenshots", rootProject.file("docs").path)
+            // speed and memory of the dictionary: ./gradlew testPublicReleaseUnitTest --tests '*BenchmarkTest*' -Pbench
+            if (project.hasProperty("bench")) { t.systemProperty("bench", "1"); t.testLogging.showStandardStreams = true }
         }
     }
     lint {
@@ -98,7 +123,24 @@ android {
         checkReleaseBuilds = false
     }
 }
+androidComponents {
+    onVariants { v ->
+        val name = "genLex" + v.flavorName.orEmpty().replaceFirstChar { it.uppercase() }
+        if (name !in tasks.names) tasks.register<GenLex>(name) {
+            sources.from(rootProject.file("tools/lexicon/data"), file("src/${v.flavorName}/lexicon"))
+            tool.from(lexgen)
+        }
+        val gen = tasks.named<GenLex>(name)
+        v.sources.assets?.addGeneratedSourceDirectory(gen, GenLex::out)
+        // the plain JVM tests map the same files (TestDicts)
+        tasks.withType<Test>().matching { it.name == "test${v.name.replaceFirstChar { c -> c.uppercase() }}UnitTest" }.configureEach {
+            dependsOn(gen)
+            jvmArgumentProviders.add(CommandLineArgumentProvider { listOf("-DlexDir=" + gen.get().out.get().asFile.path) })
+        }
+    }
+}
 dependencies {
+    lexgen(project(path = ":lexgen", configuration = "runtimeElements"))
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.recyclerview:recyclerview:1.3.2")
     implementation("com.google.mlkit:translate:17.0.3")

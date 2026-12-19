@@ -616,8 +616,7 @@ class SettingsActivity : Activity() {
     private fun fillDictSize(l: String, row: LinearLayout) {
         if (dictSize.containsKey(l)) return
         scope.launch(Dispatchers.IO) {
-            val n = runCatching { assets.open("dict_$l.txt").bufferedReader().useLines { it.count { x -> x.isNotBlank() } } }.getOrNull()
-                ?: return@launch
+            val n = LexFiles.wordCount(this@SettingsActivity, l) ?: return@launch
             dictSize[l] = n
             withContext(Dispatchers.Main) { row.findViewWithTag<TextView>("sub")?.apply { text = langInfo(l); visibility = View.VISIBLE } }
         }

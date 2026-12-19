@@ -14,7 +14,6 @@ object Lexicon {
             Background.run(loader) {
                 runCatching { d.load() }
                 onReady?.invoke()
-                runCatching { d.warmUp() }      // the short-prefix caches, so the first key doesn't pay for them
             }
         }
     }

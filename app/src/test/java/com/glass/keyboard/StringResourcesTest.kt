@@ -42,7 +42,7 @@ class StringResourcesTest {
 
     @Test fun noOldStyleTextLookupIsLeft() {
         // texts used to be looked up by their Arabic sentence; every screen now uses string resources
-        val left = File("src/main/java/com/glass/keyboard").listFiles()!!.filter { Regex("""\bL\.[tf]\(""").containsMatchIn(it.readText()) }.map { it.name }
+        val left = File("src/main/java/com/glass/keyboard").walk().filter { it.isFile }.filter { Regex("""\bL\.[tf]\(""").containsMatchIn(it.readText()) }.map { it.name }.toList()
         assertEquals(emptyList<String>(), left)
     }
 }

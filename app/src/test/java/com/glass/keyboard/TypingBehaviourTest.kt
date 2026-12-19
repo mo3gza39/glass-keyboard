@@ -9,7 +9,6 @@ import java.io.File
 import java.nio.file.Files
 
 class LearnedFilesTest {
-    private fun open(lang: String) = File("src/main/assets/dict_$lang.txt").inputStream()
 
     /** A shipped pair list far bigger than what the old "top 5000 contexts" save could hold next to the user's own. */
     private fun bigSeed(): java.io.InputStream {
@@ -22,12 +21,12 @@ class LearnedFilesTest {
 
     @Test fun ownPairsSurviveARestartEvenWithAHugeSeed() {
         val dir = Files.createTempDirectory("kb").toFile()
-        val d = Dictionary("en", dir, { bigSeed() }) { open("en") }.also { it.load() }
+        val d = Dictionary("en", dir, { bigSeed() }, TestDicts.lex("en")).also { it.load() }
         d.learn("zebrafish", "ctx7")          // a rare word after a context the seed also fills
         d.learn("zebrafish", "ctx7")
         d.save()
         waitFor { File(dir, "bigram_en.tsv").exists() && File(dir, "bigram_en.tsv").length() > 0 }
-        val again = Dictionary("en", dir) { open("en") }.also { it.load() }   // no seed this time: only the files
+        val again = TestDicts.dict("en", dir, loaded = false).also { it.load() }   // no seed this time: only the files
         assertTrue(again.predictions("ctx7").contains("zebrafish"))
         // and the file holds only what the user made, not the shipped pairs
         assertTrue(File(dir, "bigram_en.tsv").readLines().size < 20)
@@ -35,7 +34,7 @@ class LearnedFilesTest {
 
     @Test fun aSaveStartedBeforeClearingNeverBringsTheDataBack() {
         val dir = Files.createTempDirectory("kb").toFile()
-        val d = Dictionary("en", dir) { open("en") }.also { it.load() }
+        val d = TestDicts.dict("en", dir, loaded = false).also { it.load() }
         repeat(30) { d.learn("word$it".replace(Regex("[0-9]"), "x"), "good") }
         d.save()
         d.clearLearned()
@@ -45,7 +44,7 @@ class LearnedFilesTest {
     }
 
     @Test fun forgetRemovesThePairsToo() {
-        val d = Dictionary("en", Files.createTempDirectory("kb").toFile()) { open("en") }.also { it.load() }
+        val d = TestDicts.dict("en", loaded = false).also { it.load() }
         d.learn("flurb", "good"); d.learn("flurb", "good")
         assertTrue(d.predictions("good").contains("flurb"))
         d.forget("flurb")
@@ -53,7 +52,7 @@ class LearnedFilesTest {
     }
 
     @Test fun undoStyleLearningKeepsTheContext() {
-        val d = Dictionary("en", Files.createTempDirectory("kb").toFile()) { open("en") }.also { it.load() }
+        val d = TestDicts.dict("en", loaded = false).also { it.load() }
         d.learn("flurb", "good", 2, "very")
         assertTrue(d.predictions("good").contains("flurb"))
         assertFalse(d.predictions(null).contains("flurb"))   // not taught as the first word of a sentence
@@ -61,7 +60,7 @@ class LearnedFilesTest {
 }
 
 class NormTest {
-    private fun dict(lang: String) = Dictionary(lang, Files.createTempDirectory("kb").toFile()) { File("src/main/assets/dict_$lang.txt").inputStream() }
+    private fun dict(lang: String) = TestDicts.dict(lang, loaded = false)
 
     @Test fun asciiFastPathMatchesTheFullNormalization() {
         val d = dict("en")
@@ -80,7 +79,7 @@ class NormTest {
 }
 
 class IncrementalBeamTest {
-    private fun dict() = Dictionary("en", Files.createTempDirectory("kb").toFile()) { File("src/main/assets/dict_en.txt").inputStream() }.also { it.load() }
+    private fun dict() = TestDicts.dict("en")
 
     @Test fun typingLetterByLetterGivesTheSameAsDecodingAtOnce() {
         val taps = listOf(
@@ -174,7 +173,7 @@ class BottomRowOrderTest {
 }
 
 class SecondReviewTest {
-    private fun dict() = Dictionary("en", Files.createTempDirectory("kb").toFile()) { File("src/main/assets/dict_en.txt").inputStream() }.also { it.load() }
+    private fun dict() = TestDicts.dict("en")
 
     @Test fun noTwoSuggestionsReadTheSame() {
         val d = dict()
@@ -297,7 +296,7 @@ class OnlineAndSymbolsTest {
 }
 
 class SpellCheckTest {
-    private fun dict(lang: String) = Dictionary(lang, Files.createTempDirectory("kb").toFile()) { File("src/main/assets/dict_$lang.txt").inputStream() }.also { it.load() }
+    private fun dict(lang: String) = TestDicts.dict(lang)
 
     @Test fun egyptianArabicLooksRight() {
         val d = dict("ar")
@@ -318,7 +317,7 @@ class SpellCheckTest {
 }
 
 class MergedLanguagesTest {
-    private fun dict(lang: String) = Dictionary(lang, Files.createTempDirectory("kb").toFile()) { File("src/main/assets/dict_$lang.txt").inputStream() }.also { it.load() }
+    private fun dict(lang: String) = TestDicts.dict(lang)
 
     @Test fun aWordOfAnotherLanguageIsKnownThere() {
         val en = dict("en"); val fr = dict("fr")
