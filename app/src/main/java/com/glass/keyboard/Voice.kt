@@ -28,8 +28,21 @@ import android.widget.Toast
 internal class VoiceInput(private val ime: GlassIME) {
     private var rec: SpeechRecognizer? = null
     private var panel: VoicePanel? = null
-    /** What was heard so far in this session (shown while you speak). */
+    /** What was heard so far in this stretch of speech (shown while you speak). */
     private var partial = ""
+    /** ✓ was tapped: the next result is the last one. */
+    private var stopping = false
+    /** Something was written in this session (a silence then only means a pause, not "heard nothing"). */
+    private var wrote = false
+    /** Silences in a row: three and the keyboard stops listening by itself. */
+    private var silences = 0
+    /** Text before the cursor when this stretch began (the words being spoken sit after it, not yet written). */
+    private var before: String? = null
+    /** The words being spoken are shown in the field itself, marked as not written yet. */
+    private var live = false
+    /** Incognito: the on-device recogniser had no model for this language, so the usual one is asked to stay offline. */
+    private var onDeviceFailed = false
+    private val main = android.os.Handler(android.os.Looper.getMainLooper())
 
     fun available() = SpeechRecognizer.isRecognitionAvailable(ime)
 
@@ -46,13 +59,25 @@ internal class VoiceInput(private val ime: GlassIME) {
         ime.showMode(Mode.VOICE)
     }
 
-    fun attach(p: VoicePanel) { panel = p; start() }
+    fun attach(p: VoicePanel) { panel = p; stopping = false; wrote = false; silences = 0; onDeviceFailed = false; start() }
 
+    /**
+     * Incognito on Android 12+: the recogniser that runs on the phone itself, when it has one, so nothing said can leave
+     * the phone. Otherwise the usual one (asked to prefer the phone in incognito).
+     */
+    private fun onDevice() = ime.privateMode() && !onDeviceFailed && android.os.Build.VERSION.SDK_INT >= 31 &&
+        runCatching { SpeechRecognizer.isOnDeviceRecognitionAvailable(ime) }.getOrDefault(false)
+
+    /** Listens for one stretch of speech; [segment] then writes it and listens again, until ✓. */
     private fun start() {
-        cancel()
-        partial = ""
-        val r = runCatching { SpeechRecognizer.createSpeechRecognizer(ime) }.getOrNull()
-            ?: run { panel?.status(ime.getString(R.string.voice_no_service), true); return }
+        main.removeCallbacksAndMessages(null)
+        destroy()
+        partial = ""; before = null
+        val r = runCatching {
+            if (onDevice() && android.os.Build.VERSION.SDK_INT >= 31) SpeechRecognizer.createOnDeviceSpeechRecognizer(ime)
+            else SpeechRecognizer.createSpeechRecognizer(ime)
+        }.getOrNull() ?: run { panel?.status(ime.getString(R.string.voice_no_service), true); return }
+        val device = onDevice()
         rec = r
         r.setRecognitionListener(object : RecognitionListener {
             override fun onReadyForSpeech(params: Bundle?) { panel?.status(ime.getString(R.string.voice_listening)) }
@@ -61,22 +86,33 @@ internal class VoiceInput(private val ime: GlassIME) {
             override fun onBufferReceived(buffer: ByteArray?) {}
             override fun onEndOfSpeech() { panel?.level(0f) }
             override fun onError(error: Int) {
+                if (rec !== r) return
                 // with words already heard, a late error (timeout at the end) still writes them
-                if (partial.isNotBlank()) { finish(partial); return }
+                if (partial.isNotBlank()) { segment(partial); return }
+                // the phone's own recogniser has no model for this language: the usual one, asked to stay offline
+                if (device && (error == 12 || error == 13)) { onDeviceFailed = true; start(); return }
                 // "not allowed" while the keyboard has the microphone: the speech service itself is refused (it has no
                 // microphone permission, or won't record for a keyboard in the background). Its own screen still works.
-                if (error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS && hasMic()) { destroy(); viaScreen(); return }
+                if (error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS && hasMic()) { clearLive(); destroy(); viaScreen(); return }
+                val silence = error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT
+                // a pause between sentences: keep listening (three silences in a row and it stops)
+                if (silence && stopping) { close(); return }
+                if (silence && wrote && ++silences < 3) { listenAgain(); return }
+                if (silence && wrote) { close(); return }
+                clearLive()
                 panel?.status(ime.getString(message(error)), true)
                 panel?.level(0f)
                 destroy()
             }
             override fun onResults(results: Bundle?) {
+                if (rec !== r) return
                 val best = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
-                finish(best.ifBlank { partial })
+                segment(best.ifBlank { partial })
             }
             override fun onPartialResults(partialResults: Bundle?) {
+                if (rec !== r) return
                 val p = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull() ?: return
-                if (p.isNotBlank()) { partial = p; panel?.heard(p) }
+                if (p.isNotBlank()) { partial = p; panel?.heard(p); showLive(p) }
             }
             override fun onEvent(eventType: Int, params: Bundle?) {}
         })
@@ -89,6 +125,85 @@ internal class VoiceInput(private val ime: GlassIME) {
         if (ime.privateMode()) i.putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
         runCatching { r.startListening(i) }.onFailure { panel?.status(ime.getString(R.string.voice_not_working), true); destroy() }
     }
+
+    private fun listenAgain() {
+        destroy()
+        main.postDelayed({ if (panel != null && !stopping) start() else if (stopping) close() }, 120)
+    }
+
+    /** One stretch of speech is over: it is written (spoken commands done), then the keyboard listens again unless ✓. */
+    private fun segment(text: String) {
+        destroy()
+        write(text)
+        if (stopping) close() else { silences = 0; listenAgain() }
+    }
+
+    /** Capital at a sentence start (Latin letters): after nothing, or after . ? ! */
+    private fun capital(b: String) = ime.isLatin && (ime.shift == 1 || b.isBlank() || b.trimEnd().lastOrNull()?.let { it in ".?!" } == true)
+
+    /** Shows the words being spoken in the field, marked as not written yet (the field's own underline). */
+    private fun showLive(p: String) {
+        if (ime.boxOn) return
+        val ic = ime.currentInputConnection ?: return
+        val b = before ?: ime.textBefore(2).also { before = it }
+        ic.setComposingText(spaced(p, b, capital(b)), 1)
+        live = true
+    }
+
+    /** Takes the unwritten words out of the field again (✕, or an error). */
+    private fun clearLive() {
+        if (!live) return
+        live = false
+        ime.currentInputConnection?.let { it.setComposingText("", 1); it.finishComposingText() }
+    }
+
+    private fun write(text: String) {
+        val t = text.trim()
+        if (t.isEmpty()) { clearLive(); return }
+        if (isDeleteCommand(ime.lang, t)) {
+            clearLive()
+            val tb = ime.textBefore(96)
+            val n = ime.tailWords(tb, 1)
+            if (n > 0) ime.replaceBefore(n, "")
+            before = null
+            ime.updateShiftAuto(); ime.updateSuggestions()
+            return
+        }
+        val said = applyCommands(ime.lang, t)
+        if (said.isEmpty()) { clearLive(); return }
+        val b = before ?: ime.textBefore(2)
+        val out = spaced(said, b, capital(b))
+        val ic = ime.currentInputConnection
+        if (live && ic != null) { ic.setComposingText(out, 1); ic.finishComposingText(); live = false } else ime.commit(out)
+        before = null
+        wrote = true
+        if (ime.learning()) Stats.word()
+        ime.updateShiftAuto(); ime.updateSuggestions()
+    }
+
+    /** ✓: stop listening; what was heard is written when the recogniser hands in its last result. */
+    fun stop() {
+        stopping = true
+        val r = rec
+        if (r == null) { close(); return }
+        panel?.status(ime.getString(R.string.voice_finishing))
+        runCatching { r.stopListening() }
+    }
+
+    /** Done: whatever is shown in the field is kept, and the letters come back. */
+    private fun close() {
+        main.removeCallbacksAndMessages(null)
+        if (live) { ime.currentInputConnection?.finishComposingText(); live = false }
+        destroy()
+        ime.showMode(Mode.KEYS)
+    }
+
+    /** Leaves without writing what is still being heard (✕, another panel, the keyboard closed). */
+    fun cancel() { main.removeCallbacksAndMessages(null); runCatching { rec?.cancel() }; clearLive(); destroy() }
+
+    private fun destroy() { runCatching { rec?.destroy() }; rec = null }
+
+    fun detached(p: VoicePanel) { if (panel === p) { panel = null; cancel() } }
 
     /**
      * The other way: the speech service's own listening screen (an app in front may record where a keyboard may not, and
@@ -109,28 +224,6 @@ internal class VoiceInput(private val ime: GlassIME) {
         pending = null
         if (System.currentTimeMillis() - p.second > 120_000 || info.packageName != pendingFor) return
         ime.commitSpoken(p.first)
-    }
-
-    /** ✓: stop listening; what was heard is written when the recogniser hands in its last result. */
-    fun stop() {
-        val r = rec
-        if (r == null) { ime.showMode(Mode.KEYS); return }
-        panel?.status(ime.getString(R.string.voice_finishing))
-        runCatching { r.stopListening() }
-    }
-
-    /** Leaves without writing anything (✕, another panel, the keyboard closed). */
-    fun cancel() { runCatching { rec?.cancel() }; destroy() }
-
-    private fun destroy() { runCatching { rec?.destroy() }; rec = null }
-
-    fun detached(p: VoicePanel) { if (panel === p) { panel = null; cancel() } }
-
-    private fun finish(text: String) {
-        destroy()
-        val t = text.trim()
-        if (t.isNotEmpty()) ime.commitSpoken(t)
-        ime.showMode(Mode.KEYS)
     }
 
     companion object {
@@ -160,6 +253,42 @@ internal class VoiceInput(private val ime: GlassIME) {
             "ar" -> "ar-EG"; "en" -> "en-US"; "fr" -> "fr-FR"; "es" -> "es-ES"; "de" -> "de-DE"; else -> lang
         }
 
+        private const val PUNCT = ".,،?؟!:;\n"
+
+        /** Spoken commands that type a mark anywhere in what was said (a phrase, so it is rarely meant as words). */
+        private val MARKS = mapOf(
+            "ar" to listOf("علامة استفهام" to "؟", "علامه استفهام" to "؟", "علامة تعجب" to "!", "علامه تعجب" to "!",
+                "سطر جديد" to "\n", "فاصلة" to "،", "فاصله" to "،", "نقطتين" to ":"),
+            "en" to listOf("question mark" to "?", "exclamation mark" to "!", "exclamation point" to "!", "new line" to "\n", "comma" to ",", "colon" to ":"),
+            "fr" to listOf("point d'interrogation" to "?", "point d'exclamation" to "!", "nouvelle ligne" to "\n", "à la ligne" to "\n", "virgule" to ",", "deux points" to ":"),
+            "es" to listOf("signo de interrogación" to "?", "signo de exclamación" to "!", "nueva línea" to "\n", "coma" to ",", "dos puntos" to ":"),
+            "de" to listOf("Fragezeichen" to "?", "Ausrufezeichen" to "!", "neue Zeile" to "\n", "Komma" to ",", "Doppelpunkt" to ":")
+        )
+        /** "Full stop" only as the last word said: in the middle of a sentence it is usually just the word (نقطة مهمة). */
+        private val STOP = mapOf("ar" to listOf("نقطة", "نقطه", "نقطه آخر السطر"), "en" to listOf("period", "full stop"),
+            "fr" to listOf("point"), "es" to listOf("punto"), "de" to listOf("Punkt"))
+        private val DELETE = mapOf("ar" to listOf("امسح", "امسح آخر كلمة", "امسح اخر كلمه", "امسح آخر كلمه", "امسح اخر كلمة", "مسح"),
+            "en" to listOf("delete", "delete that", "delete last word", "backspace"), "fr" to listOf("efface", "supprime", "efface le dernier mot"),
+            "es" to listOf("borra", "borrar", "borra la última palabra"), "de" to listOf("lösch das", "löschen", "letztes Wort löschen"))
+
+        /** What was said is only a delete command ("امسح"): the last word goes instead of being written. */
+        fun isDeleteCommand(lang: String, said: String): Boolean = DELETE[lang].orEmpty().any { it.equals(said.trim().trimEnd('.', '!'), ignoreCase = true) }
+
+        /** The spoken marks typed as marks: "تمام علامة استفهام" → "تمام؟", "see you new line" → "see you\n". */
+        fun applyCommands(lang: String, said: String): String {
+            var s = " " + said.trim() + " "
+            for ((w, m) in MARKS[lang].orEmpty()) s = Regex("(?i)(?<=\\s)" + Regex.escape(w) + "(?=\\s)").replace(s, Regex.escapeReplacement(m))
+            for (w in STOP[lang].orEmpty().sortedByDescending { it.length }) {
+                val r = Regex("(?i)\\s" + Regex.escape(w) + "\\s*$")
+                if (r.containsMatchIn(s)) { s = r.replace(s, "."); break }
+            }
+            // no space before a mark, one after it (none after a new line)
+            s = Regex(" +([.,،?؟!:;])").replace(s, "$1")
+            s = Regex(" *\n *").replace(s, "\n")
+            s = Regex("([.,،?؟!:;])(?=[^\\s.,،?؟!:;\n])").replace(s, "$1 ")
+            return s.trim(' ')
+        }
+
         fun message(error: Int) = when (error) {
             SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> R.string.voice_heard_nothing
             SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT, SpeechRecognizer.ERROR_SERVER -> R.string.voice_needs_network
@@ -173,7 +302,8 @@ internal class VoiceInput(private val ime: GlassIME) {
         fun spaced(spoken: String, before: String, capital: Boolean): String {
             var s = spoken.trim()
             if (capital && s.isNotEmpty() && s[0].isLowerCase()) s = s[0].uppercaseChar() + s.substring(1)
-            val needSpace = before.isNotEmpty() && !before.last().isWhitespace() && before.last() !in "([{«\"'"
+            val needSpace = before.isNotEmpty() && !before.last().isWhitespace() && before.last() !in "([{«\"'" &&
+                s.firstOrNull()?.let { it in PUNCT } != true
             return (if (needSpace) " " else "") + s
         }
     }

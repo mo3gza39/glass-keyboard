@@ -12,9 +12,6 @@ The Builds start again from 1. Installs as an update over the old Builds (up to 
 - A typo next to the right key is fixed more often, and a correct word is still never changed
 - The word lists open in a moment and take almost no memory: they are read from a ready file instead of being loaded
 
-### Voice typing
-- When the phone's speech service will not listen for a keyboard, voice typing now opens the speech screen instead of showing an error
-
 ### Privacy
 - Online translation is off until you turn it on
 
@@ -22,6 +19,16 @@ The Builds start again from 1. Installs as an update over the old Builds (up to 
 - On the first show the keys no longer sit under the navigation bar
 - Arabic letters no longer run past the edge of their key or into the small symbol above them (heavy fonts)
 - New in Appearance: Lower the keyboard, to move the keys down into the empty strip the system leaves under them (off at first)
+
+### Voice typing
+- When the phone's speech service will not listen for a keyboard, voice typing now opens the speech screen instead of showing an error
+- Keeps listening until you tap ✓: speak several sentences with pauses
+- What you say shows in the field as you speak
+- Say "comma", "question mark", "new line", or "period" at the end; "delete that" removes the last word
+- Incognito uses the phone's own recogniser when it has one, so nothing said leaves the phone
+
+### Sound
+- The default key sound plays at once (it started with a short silence)
 
 <!--lang:ar-->
 ## Glass Keyboard Build 1
@@ -37,9 +44,6 @@ The Builds start again from 1. Installs as an update over the old Builds (up to 
 - الغلطة في زرار جنب الصح بتتصلح أكتر، والكلمة الصح لسه عمرها ما بتتغيّر
 - القواميس بتفتح في لحظة ومبتاخدش ذاكرة تقريبًا: بتتقري من ملف جاهز بدل ما تتحمّل
 
-### الكتابة بالصوت
-- لو خدمة الكلام في الموبايل رفضت تسمع للكيبورد، الكتابة بالصوت بتفتح شاشة الكلام بدل ما تطلّع رسالة خطأ
-
 ### الخصوصية
 - الترجمة أونلاين بقت مقفولة لحد ما تشغّلها بنفسك
 
@@ -47,6 +51,16 @@ The Builds start again from 1. Installs as an update over the old Builds (up to 
 - أول ما الكيبورد يفتح، الزراير مبقتش بتنزل تحت شريط التنقل
 - الحروف العربي مبقتش بتخرج برا الزرار ولا بتدخل في الرمز الصغير اللي فوقها (مع الخطوط التقيلة)
 - جديد في المظهر: نزّل الكيبورد لتحت، علشان تنزّل الزراير في المسافة الفاضية اللي النظام سايبها تحتها (مقفول من الأول)
+
+### الكتابة بالصوت
+- لو خدمة الكلام في الموبايل رفضت تسمع للكيبورد، الكتابة بالصوت بتفتح شاشة الكلام بدل ما تطلّع رسالة خطأ
+- بيفضل يسمع لحد ما تدوس ✓: اتكلم كذا جملة ووقّف بينهم عادي
+- الكلام بيظهر في الخانة وإنت بتتكلم
+- قول "فاصلة" أو "علامة استفهام" أو "سطر جديد"، أو "نقطة" في الآخر، و"امسح" بتشيل آخر كلمة
+- في وضع التخفي بيستخدم التعرّف على الكلام اللي على الموبايل نفسه لو موجود، فالكلام مبيخرجش برا الموبايل
+
+### الصوت
+- صوت الزراير الأساسي بقى بيطلع على طول (كان فيه سكوت قصير في أوله)
 
 <!--lang:fr-->
 ## Glass Keyboard Build 1
@@ -62,9 +76,6 @@ Les Builds repartent de 1. S'installe comme une mise à jour des anciennes Build
 - Une faute sur une touche voisine est corrigée plus souvent, et un mot correct n'est toujours jamais changé
 - Les listes de mots s'ouvrent en un instant et n'utilisent presque pas de mémoire
 
-### Dictée vocale
-- Quand le service vocal du téléphone refuse d'écouter pour un clavier, la dictée ouvre l'écran vocal au lieu d'afficher une erreur
-
 ### Confidentialité
 - La traduction en ligne est désactivée tant que vous ne l'activez pas
 
@@ -72,6 +83,16 @@ Les Builds repartent de 1. S'installe comme une mise à jour des anciennes Build
 - À la première ouverture, les touches ne passent plus sous la barre de navigation
 - Les lettres arabes ne dépassent plus le bord de leur touche ni le petit symbole au-dessus (polices épaisses)
 - Nouveau dans Apparence : Descendre le clavier, pour descendre les touches dans la bande vide que le système laisse dessous (désactivé au départ)
+
+### Dictée vocale
+- Quand le service vocal du téléphone refuse d'écouter pour un clavier, la dictée ouvre l'écran vocal au lieu d'afficher une erreur
+- Écoute jusqu'à ce que vous touchiez ✓ : dites plusieurs phrases avec des pauses
+- Ce que vous dites s'affiche dans le champ pendant que vous parlez
+- Dites « virgule », « point d'interrogation », « nouvelle ligne », ou « point » à la fin ; « efface » supprime le dernier mot
+- En navigation privée, la reconnaissance du téléphone lui-même est utilisée quand il en a une
+
+### Son
+- Le son des touches par défaut part tout de suite (il commençait par un court silence)
 
 <!--lang:es-->
 ## Glass Keyboard Build 1
@@ -87,9 +108,6 @@ Las Builds empiezan de nuevo desde 1. Se instala como actualización sobre las B
 - Un error en una tecla vecina se corrige más a menudo, y una palabra correcta sigue sin cambiarse nunca
 - Las listas de palabras se abren al instante y casi no usan memoria
 
-### Dictado por voz
-- Cuando el servicio de voz del teléfono no escucha para un teclado, el dictado abre la pantalla de voz en lugar de mostrar un error
-
 ### Privacidad
 - La traducción en línea está apagada hasta que la actives
 
@@ -97,6 +115,16 @@ Las Builds empiezan de nuevo desde 1. Se instala como actualización sobre las B
 - Al abrirse por primera vez, las teclas ya no quedan debajo de la barra de navegación
 - Las letras árabes ya no se salen del borde de su tecla ni tocan el símbolo pequeño de arriba (fuentes gruesas)
 - Nuevo en Aspecto: Bajar el teclado, para bajar las teclas a la franja vacía que el sistema deja debajo (apagado al principio)
+
+### Dictado por voz
+- Cuando el servicio de voz del teléfono no escucha para un teclado, el dictado abre la pantalla de voz en lugar de mostrar un error
+- Sigue escuchando hasta que tocas ✓: di varias frases con pausas
+- Lo que dices aparece en el campo mientras hablas
+- Di «coma», «signo de interrogación», «nueva línea», o «punto» al final; «borra» quita la última palabra
+- En incógnito usa el reconocimiento del propio teléfono cuando lo tiene
+
+### Sonido
+- El sonido de teclas por defecto suena al instante (empezaba con un breve silencio)
 
 <!--lang:de-->
 ## Glass Keyboard Build 1
@@ -112,9 +140,6 @@ Die Builds beginnen wieder bei 1. Wird als Update über die alten Builds (bis Bu
 - Ein Tippfehler auf einer Nachbartaste wird öfter korrigiert, ein richtiges Wort wird weiterhin nie geändert
 - Die Wortlisten öffnen sich sofort und brauchen fast keinen Speicher
 
-### Spracheingabe
-- Wenn der Sprachdienst des Telefons für eine Tastatur nicht zuhört, öffnet die Spracheingabe jetzt den Sprachbildschirm statt einer Fehlermeldung
-
 ### Datenschutz
 - Die Online-Übersetzung ist aus, bis du sie einschaltest
 
@@ -122,3 +147,13 @@ Die Builds beginnen wieder bei 1. Wird als Update über die alten Builds (bis Bu
 - Beim ersten Öffnen liegen die Tasten nicht mehr unter der Navigationsleiste
 - Arabische Buchstaben ragen nicht mehr über den Tastenrand oder in das kleine Zeichen darüber (fette Schriften)
 - Neu unter Aussehen: Tastatur absenken, um die Tasten in den leeren Streifen zu senken, den das System darunter lässt (anfangs aus)
+
+### Spracheingabe
+- Wenn der Sprachdienst des Telefons für eine Tastatur nicht zuhört, öffnet die Spracheingabe jetzt den Sprachbildschirm statt einer Fehlermeldung
+- Hört zu, bis du ✓ tippst: sprich mehrere Sätze mit Pausen
+- Was du sagst, erscheint schon beim Sprechen im Feld
+- Sag „Komma“, „Fragezeichen“, „neue Zeile“ oder am Ende „Punkt“; „löschen“ entfernt das letzte Wort
+- Im Inkognito-Modus wird die Erkennung auf dem Telefon selbst genutzt, wenn es eine hat
+
+### Ton
+- Der Standard-Tastenton spielt sofort (er begann mit einer kurzen Stille)
