@@ -28,18 +28,23 @@ fun main(args: Array<String>) {
     }
 }
 
-/** [list] with the [own] words merged in by count; a listed word that was only known (tier B) is made suggestible. */
+/**
+ * [list] with the [own] words merged in by count; a listed word that was only known (tier B) is made suggestible.
+ * A word that is listed with other capitals (own cairo, listed Cairo) is the same word and keeps the list's spelling.
+ */
 fun withOwn(list: List<String>, own: List<String>): List<String> {
     val add = LinkedHashMap<String, Int>()
     for (l in own) { val p = l.split('\t'); if (p[0].isNotBlank()) add.putIfAbsent(p[0].trim(), p.getOrNull(1)?.trim()?.toIntOrNull() ?: 150) }
-    val known = list.mapTo(HashSet()) { it.substringBefore('\t') }
+    val low = add.entries.groupBy({ it.key.lowercase() }, { it.value }).mapValues { it.value.max() }
+    val known = list.mapTo(HashSet()) { it.substringBefore('\t').lowercase() }
     val out = ArrayList<String>(list.size + add.size)
-    val pending = add.entries.filter { it.key !in known }.sortedByDescending { it.value }.toMutableList()
+    val pending = add.entries.filter { it.key.lowercase() !in known }.sortedByDescending { it.value }.toMutableList()
     for (l in list) {
         val p = l.split('\t')
         val f = p.getOrNull(1)?.trim()?.toIntOrNull() ?: 1
         while (pending.isNotEmpty() && pending[0].value > f) { val e = pending.removeAt(0); out += "${e.key}\t${e.value}\tA" }
-        out += if (p[0] in add) "${p[0]}\t${maxOf(f, add.getValue(p[0]))}\tA" else l
+        val mine = low[p[0].lowercase()]
+        out += if (mine != null) "${p[0]}\t${maxOf(f, mine)}\tA" else l
     }
     pending.forEach { out += "${it.key}\t${it.value}\tA" }
     return out

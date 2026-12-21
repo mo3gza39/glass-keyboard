@@ -182,7 +182,7 @@ internal class VoiceInput(private val ime: GlassIME) {
         if (live && ic != null) { ic.setComposingText(out, 1); ic.finishComposingText(); live = false } else ime.commit(out)
         before = null
         wrote = true
-        if (ime.learning()) Stats.word()
+        if (ime.learning()) Stats.spoken(said)
         ime.updateShiftAuto(); ime.updateSuggestions()
     }
 
@@ -273,12 +273,17 @@ internal class VoiceInput(private val ime: GlassIME) {
         /** "Full stop" only as the last word said: in the middle of a sentence it is usually just the word (نقطة مهمة). */
         private val STOP = mapOf("ar" to listOf("نقطة", "نقطه", "نقطه آخر السطر"), "en" to listOf("period", "full stop"),
             "fr" to listOf("point"), "es" to listOf("punto"), "de" to listOf("Punkt"))
-        private val DELETE = mapOf("ar" to listOf("امسح", "امسح آخر كلمة", "امسح اخر كلمه", "امسح آخر كلمه", "امسح اخر كلمة", "مسح"),
+        private val DELETE = mapOf("ar" to listOf("امسح", "مسح", "امسح دي", "امسح ده", "امسح دا", "امسحها", "امسحه", "امسح الكلمه دي", "امسح اخر كلمه", "امسح الكلمه"),
             "en" to listOf("delete", "delete that", "delete last word", "backspace"), "fr" to listOf("efface", "supprime", "efface le dernier mot"),
             "es" to listOf("borra", "borrar", "borra la última palabra"), "de" to listOf("lösch das", "löschen", "letztes Wort löschen"))
 
         /** What was said is only a delete command ("امسح"): the last word goes instead of being written. */
-        fun isDeleteCommand(lang: String, said: String): Boolean = DELETE[lang].orEmpty().any { it.equals(said.trim().trimEnd('.', '!'), ignoreCase = true) }
+        fun isDeleteCommand(lang: String, said: String): Boolean {
+            // recognisers spell the same words differently (اخر/آخر, كلمه/كلمة, دى/دي)
+            fun plain(s: String) = if (lang == "ar") com.glass.keyboard.lex.Norm.of("ar", s) else s
+            val w = plain(said.trim().trimEnd('.', '!', '،', ',').trim())
+            return DELETE[lang].orEmpty().any { plain(it).equals(w, ignoreCase = true) }
+        }
 
         /** The spoken marks typed as marks: "تمام علامة استفهام" → "تمام؟", "see you new line" → "see you\n". */
         fun applyCommands(lang: String, said: String): String {
@@ -319,7 +324,7 @@ internal class VoiceInput(private val ime: GlassIME) {
 internal fun GlassIME.commitSpoken(text: String) {
     val before = textBefore(2)
     commit(VoiceInput.spaced(text, before, capital = isLatin && shift == 1))
-    if (learning()) Stats.word()
+    if (learning()) Stats.spoken(text)
     updateShiftAuto(); updateSuggestions()
 }
 

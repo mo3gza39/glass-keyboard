@@ -16,6 +16,7 @@ internal fun GlassIME.computeSuggestionsNow() {
     val corr = lastCorrection
     val corrShown = lastDeleted == null && corr != null && textBefore(corr.second.length + 1) == corr.second + " "
     bar.undoWord = if (lastDeleted != null) this.getString(R.string.undo) else if (corrShown) corr!!.first else null
+    bar.undoRight = lastDeleted != null
     // after a correction: what you typed (↶) in the first slot, and the two words closest to it beside it
     bar.undoAlts = if (corrShown && corr!!.second.none { it == ' ' }) d.candidates(corr.first, null, 5)
         .filter { !it.equals(corr.first, true) && !it.equals(corr.second, true) }.take(2) else emptyList()
@@ -84,6 +85,8 @@ internal fun GlassIME.computeSuggestionsNow() {
         val emoji = prev?.let { kw.find(it).firstOrNull() }
         // best in the middle, second where the language starts reading (right for Arabic), third (or the emoji) on the other side
         val third = emoji ?: p.getOrElse(2) { "" }
+        // something was just deleted: ↶ takes the first slot only, and the two best guesses stay beside it
+        if (lastDeleted != null) bar.undoAlts = p.filter { it.isNotBlank() }.take(2)
         list = if (layoutLang == "ar") listOf(third, p.getOrElse(0) { "" }, p.getOrElse(1) { "" })
         else listOf(p.getOrElse(1) { "" }, p.getOrElse(0) { "" }, third)
     } else {
@@ -294,14 +297,28 @@ internal fun GlassIME.correctionFor(w: String, prev: String?): String? {
 
 internal fun GlassIME.autocorrectCurrent() = withTextContext { autocorrectNow() }
 
-internal fun GlassIME.autocorrectNow() {
+/**
+ * Enter finishes the last word like space does: it is corrected (in ordinary text) and learned. In a search or address field,
+ * and inside a word, nothing is changed: what is there is exactly what is searched for. The keyboard's own boxes are left alone.
+ */
+internal fun GlassIME.finishLastWord() {
+    if (boxOn) return
+    val info = currentInputEditorInfo ?: return
+    if (currentInputConnection?.getTextAfterCursor(1, 0)?.firstOrNull()?.let { isWordChar(it) } == true) { taps.clear(); return }
+    val action = info.imeOptions and android.view.inputmethod.EditorInfo.IME_MASK_ACTION
+    val lookup = action == android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH || action == android.view.inputmethod.EditorInfo.IME_ACTION_GO
+    withTextContext { autocorrectNow(change = field == FieldKind.TEXT && !lookup) }
+}
+
+/** [change] false: the word is only counted and learned as typed. */
+internal fun GlassIME.autocorrectNow(change: Boolean = true) {
     val w = currentWord()
     if (w.isEmpty()) return
     val d = dict(lang); val prev = previousWord(); val prev2 = previousWord2()
     // the strip already worked out what space does to this word: the same answer is used (see SpacePreview)
     val pv = spacePreview?.takeIf { it.word == w && it.taps == taps.size }
     spacePreview = null
-    val c = if (pv != null) pv.out?.takeIf { pv.split == null } else correctionFor(w, prev)
+    val c = if (!change) null else if (pv != null) pv.out?.takeIf { pv.split == null } else correctionFor(w, prev)
     taps.clear()
     if (learning()) Stats.word()
     if (c != null && c != w) {
@@ -312,7 +329,7 @@ internal fun GlassIME.autocorrectNow() {
         recentCorrections[c] = w
         if (learning()) d.learn(c, prev, 1, prev2)
     } else {
-        val sp = if (pv != null) pv.split else splitFor(w)?.takeIf { it.auto }
+        val sp = if (!change) null else if (pv != null) pv.split else splitFor(w)?.takeIf { it.auto }
         if (sp != null) {
             if (learning()) Stats.correction()
             // "howare" + space -> "how are ": the missing space is put in; the delete key brings the original back

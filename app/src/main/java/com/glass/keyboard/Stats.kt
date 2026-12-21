@@ -76,14 +76,17 @@ object Stats {
         add("letters")
     }
 
-    /** A word was finished (space, punctuation, or a suggestion). */
-    @Synchronized fun word(now: Long = System.currentTimeMillis()) {
-        if (!enabled) return
+    /** The words of a stretch of speech ([text] is only counted, never kept). */
+    fun spoken(text: String) = word(n = text.split(Regex("\\s+")).count { w -> w.any { it.isLetterOrDigit() } })
+
+    /** A word was finished (space, punctuation, Enter, or a suggestion); [n] of them at once when they were spoken. */
+    @Synchronized fun word(now: Long = System.currentTimeMillis(), n: Int = 1) {
+        if (!enabled || n <= 0) return
         val d = day(now)
-        days[d] = (days[d] ?: 0) + 1
+        days[d] = (days[d] ?: 0) + n
         // only the last weeks are kept per day
         if (days.size > DAYS + 7) days.keys.sorted().take(days.size - DAYS - 7).forEach { days.remove(it) }
-        add("words")
+        add("words", n.toLong())
     }
 
     @Synchronized fun correction() = add("corrections")

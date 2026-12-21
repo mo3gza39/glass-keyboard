@@ -74,6 +74,8 @@ class Dictionary(
     private val START = "^"
     /** Words of the hand-picked pairs in normalized form; they count as common even if the word list ranks them low. */
     private val seedWords = HashSet<String>()
+    /** The hand-picked sentence starts and their counts, to tell them from how often the user really started with a word. */
+    private val seedStarts = HashMap<String, Int>()
     /** Hand-picked and learned pairs with both sides normalized: "how" -> {"are": 7}. */
     private val bigramN = HashMap<String, HashMap<String, Int>>()
     /** Words (normal form) the user asked to forget: the shipped pairs leave them out until the keyboard restarts. */
@@ -140,7 +142,7 @@ class Dictionary(
     /** The part that changes while the keyboard runs: shipped word pairs, then what the user learned. */
     private fun loadUser() {
         userReady = false
-        learned.clear(); lnorm.clear(); bigram.clear(); trigram.clear(); seedWords.clear(); bigramN.clear(); ubi.clear(); uti.clear(); dirty = 0
+        learned.clear(); lnorm.clear(); bigram.clear(); trigram.clear(); seedWords.clear(); seedStarts.clear(); bigramN.clear(); ubi.clear(); uti.clear(); dirty = 0
         hidden.clear()
         runCatching { if (hiddenFile.exists()) hiddenFile.forEachLine { l -> l.trim().takeIf { it.isNotEmpty() }?.let { hidden += it } } }
         forgotten.clear(); pairsGen++
@@ -152,7 +154,7 @@ class Dictionary(
                     bigram.getOrPut(nk(p[0])) { HashMap() }.merge(p[1], c) { a, b -> maxOf(a, b) }
                     val a0 = norm(p[0]); val b0 = norm(p[1])
                     bigramN.getOrPut(a0) { HashMap() }.merge(b0, c) { a, b -> maxOf(a, b) }
-                    if (a0 != "^") seedWords += a0
+                    if (a0 != "^") seedWords += a0 else seedStarts[p[1]] = c
                     seedWords += b0
                 }
                 else if (p.size == 4) trigram.getOrPut(k3(p[0], p[1])) { HashMap() }.merge(p[2], p[3].toIntOrNull() ?: 1) { a, b -> maxOf(a, b) }
@@ -203,8 +205,17 @@ class Dictionary(
         const val MAX_LEARNED = 20_000
         /** One writer for every language: saves are written in the order they were made, an older one never lands last. */
         private val io = Background.serial()
+        /** A real word this short is never changed by where the taps landed. */
+        private const val REAL_SHORT = 3
+        /** ... when it is at least this common: "thw" is in the list too, near its end. */
+        private const val SHORT_FREQ = 100
+        /** How far from the edge between two keys (in log-likelihood) a tap may be and still change a real word. */
+        private const val EDGE = 0.6
         /** Added to a hand-picked or learned pair, so it ranks above the shipped ones (whose strength is 1..12). */
         private const val OWN = 12
+        /** How common the word inside an affixed word must be (1..250), and its fewest letters, for [arabicParts]. */
+        private const val PARTS_FREQ = 130
+        private const val PARTS_LEN = 3
         fun reloadAll() { synchronized(fileLock) { fileGen++ }; epoch++ }
 
         /** For writing the learned files from outside (import): saves prepared before it are dropped, none can land in the middle. */
@@ -277,6 +288,12 @@ class Dictionary(
         return s
     }
 
+    /**
+     * Typed only once and not one of the common listed words: it may be a slip, so it isn't offered yet. The second time it
+     * is (a word picked from the strip as typed, or put back after a correction, counts as two).
+     */
+    private fun once(w: String) = learned[w] == 1 && w !in seedWords && norm(w) !in seedWords && exactIdx(w).let { it == null || !core(it) }
+
     private fun prefixExists(p: String): Boolean { val u = lex.lowerBound(p); return u < lex.normCount && lex.startsWith(u, p) }
 
     private fun lm(word: String, idx: Int, prev: String?) = score(word, idx, prev) / 30.0
@@ -338,7 +355,7 @@ class Dictionary(
 
     /** Spatial auto-correction: a different word only when it explains the taps clearly better than what was typed. */
     fun spatialCorrection(typed: String, taps: List<List<Pair<String, Float>>>, prev: String?): String? {
-        if ((learned[typed] ?: 0) >= 2 || taps.size != typed.length) return null
+        if ((learned[typed] ?: 0) >= 2 || typed.length < 2 || taps.size != typed.length) return null
         val res = spatial(taps, prev)
         if (res.isEmpty()) return null
         val idx = exactIdx(typed)
@@ -346,9 +363,33 @@ class Dictionary(
         for (i in typed.indices) own += taps[i].firstOrNull { norm(it.first) == norm(typed[i].toString()) }?.second?.toDouble() ?: -4.5
         own += if (idx != null) maxOf(lm(typed, idx, prev), lm(word(idx), idx, prev)) else if (lang == "ar" && arabicParts(norm(typed))) 2.6 else 1.2
         val (best, bs) = res[0]
-        if (norm(best) == norm(typed)) return null
-        val margin = if (idx != null || (lang == "ar" && arabicParts(norm(typed)))) 3.0 else 0.4
-        return if (bs - own > margin) matchCase(typed, best) else null
+        if (norm(best) == norm(typed) || !onTheKeys(typed, best, taps)) return null
+        val real = idx != null || (lang == "ar" && arabicParts(norm(typed)))
+        // a real word is only changed when the finger was on the edge between two keys, never when it was clearly on its
+        // own key, and a very short common one not at all: most of its neighbours are words too
+        val short = typed.length <= REAL_SHORT && (idx == null || lex.freq(idx) >= SHORT_FREQ)
+        if (real && (short || touchGap(typed, best, taps) > EDGE)) return null
+        return if (bs - own > (if (real) 3.0 else 0.4)) matchCase(typed, best) else null
+    }
+
+    /** True when every letter of [w] that differs from [typed] is itself a key near the tap (ة near ى doesn't make it ه: دى is not ده). */
+    private fun onTheKeys(typed: String, w: String, taps: List<List<Pair<String, Float>>>): Boolean {
+        if (w.length != typed.length) return true
+        for (i in w.indices) {
+            val c = Character.toLowerCase(w[i]); val n = norm(c.toString())
+            if (n == norm(typed[i].toString())) continue
+            // accents (Latin) and the alef forms are typed with the plain key; ه/ة and ي/ى are different keys far apart
+            val plain = lang != "ar" || c in "اأإآ"
+            if (taps[i].none { if (plain) norm(it.first) == n else it.first == c.toString() }) return false
+        }
+        return true
+    }
+
+    /** How much likelier the tapped keys are than the keys of [w], at the letter where they differ most (0 = right on the edge). */
+    private fun touchGap(typed: String, w: String, taps: List<List<Pair<String, Float>>>): Double {
+        if (w.length != typed.length) return 99.0
+        fun at(i: Int, c: Char): Float { val n = norm(c.toString()); return taps[i].filter { norm(it.first) == n }.maxOfOrNull { it.second } ?: -9f }
+        return w.indices.maxOf { (at(it, typed[it]) - at(it, w[it])).toDouble() }
     }
 
     private val normAlphabet by lazy { alphabet.map { norm(it.toString()) }.filter { it.length == 1 }.toSet() }
@@ -371,7 +412,21 @@ class Dictionary(
     }
 
     private fun matchCase(typed: String, w: String): String =
-        if (lang != "ar" && typed.isNotEmpty() && typed[0].isUpperCase()) w.replaceFirstChar { it.uppercase() } else w
+        // (a word that starts small and goes on with a capital keeps that: Iph → iPhone, not IPhone)
+        if (lang != "ar" && typed.isNotEmpty() && typed[0].isUpperCase() && w.getOrNull(1)?.isUpperCase() != true) w.replaceFirstChar { it.uppercase() } else w
+
+    /** French words that lose their vowel before another word: l'homme, qu'il, jusqu'à. */
+    private val elisions = setOf("l", "d", "j", "m", "t", "s", "n", "c", "qu", "jusqu", "lorsqu", "puisqu", "quoiqu")
+
+    /** The parts of a French word typed after an elision (l' + homme), or before a possessive 's (Cairo + 's), or null. */
+    private fun apart(typed: String): Triple<String, String, String>? {
+        val i = typed.indexOfFirst { it == '\'' || it == '’' }
+        if (i <= 0 || i == typed.length - 1) return null
+        if (lang == "fr" && lowKey(typed.substring(0, i)) in elisions && norm(typed[i + 1].toString()).let { it.isNotEmpty() && it[0] in "aeiouyh" })
+            return Triple(typed.substring(0, i + 1), typed.substring(i + 1), "")
+        if (i == typed.length - 2 && typed[i + 1] == 's') return Triple("", typed.substring(0, i), typed.substring(i))
+        return null
+    }
 
     /** The most common words that start with [p] (norms [lo], [hi]): from the file for short prefixes, else found once and kept. */
     private fun topOf(p: String, lo: Int, hi: Int): IntArray = lex.prefixTop(p) ?: prefixTop.getOrPut(p) {
@@ -384,6 +439,15 @@ class Dictionary(
 
     /** Up to [n] best candidates for the partially typed word, best first. */
     fun candidates(typed: String, prev: String?, n: Int = 3, prev2: String? = null): List<String> {
+        val own = wordCandidates(typed, prev, n, prev2)
+        if (lang != "fr") return own
+        val (head, rest, _) = apart(typed) ?: return own
+        // l'ho: the listed words (l'homme), then any word that goes after the elision
+        val listed = own.filter { norm(it).startsWith(norm(typed)) }
+        return (listed + wordCandidates(rest, null, n * 2).filter { norm(it).take(1) in "aeiouyh" }.map { head + it } + own).distinct().take(n)
+    }
+
+    private fun wordCandidates(typed: String, prev: String?, n: Int, prev2: String? = null): List<String> {
         sync()
         if (!ready || typed.isEmpty()) return emptyList()
         val p = norm(typed)
@@ -401,13 +465,13 @@ class Dictionary(
         // every match for a long prefix; for a short one (thousands of matches) the 80 most frequent
         if (lex.wordsIn(lo, hi) <= LexReader.BIG_PREFIX) { for (u in lo until hi) { val len = lex.normLength(u); for (idx in lex.group(u)) consider(idx, len) } }
         else for (idx in topOf(p, lo, hi)) consider(idx, lex.normLength(lex.normOf(idx)))
-        for ((w, c) in learned) if (c > 0 && ln(w).startsWith(p)) put(w, score(w, exactIdx(w) ?: -1, prev, prev2) + if (ln(w) == p) 60 else 0)
+        for ((w, c) in learned) if (c > 0 && ln(w).startsWith(p) && !once(w)) put(w, score(w, exactIdx(w) ?: -1, prev, prev2) + if (ln(w) == p) 60 else 0)
         // words that tend to follow the previous one count even when rare ("شاء" after "ان")
         if (prev != null) {
             val ctx = HashSet<String>()
             bigram[nk(prev)]?.keys?.let { ctx += it }
             if (prev2 != null) trigram[k3(prev2, prev)]?.keys?.let { ctx += it }
-            for (w in ctx) if (norm(w).startsWith(p)) put(w, score(w, exactIdx(w) ?: -1, prev, prev2) + if (norm(w) == p) 60 else 0)
+            for (w in ctx) if (norm(w).startsWith(p) && !once(w)) put(w, score(w, exactIdx(w) ?: -1, prev, prev2) + if (norm(w) == p) 60 else 0)
             val f = follow(prev); val f3 = if (prev2 != null) follow(prev2, prev) else noFollow
             for (u in f.byU.keys + f3.byU.keys) if (lex.startsWith(u, p)) {
                 val idx = lex.groupFirst(u)
@@ -434,17 +498,29 @@ class Dictionary(
         // A word that is in the list is left as typed: "rant", "lore", "yelp" are words, and changing a right word is the
         // most hated thing a keyboard does. (It used to become the common word one letter away: rant → can't, lore → more,
         // 326 of the 30,000 most common English words.) The common word still shows as a suggestion, to pick by hand.
-        if (own != null) return null
-        // Same word up to normalisation. In Arabic only the alef/hamza forms are fixed; ه/ة and ي/ى are left as typed.
-        fun alef(x: String) = x.map { if (it in "أإآٱ") 'ا' else it }.joinToString("")
-        group(p)?.filter { lang != "ar" || alef(word(it)) == alef(typed) }
+        // Only its capitals are put in, when the list knows no small form of it: cairo → Cairo, iphone → iPhone, haus → Haus.
+        if (own != null) {
+            val w = word(own)
+            if (lang == "ar" || w == typed || w.none { it.isUpperCase() }) return null
+            return if (group(p)?.any { word(it) == lowKey(typed) } == true) null else matchCase(typed, w).takeIf { it != typed }
+        }
+        // Same word up to normalisation. In Arabic nothing is put in (hamza, ه/ة, ي/ى): the other spelling is only offered.
+        // an apostrophe the user typed is meant: Goldberg's is not Goldbergs, d'Or is not dor
+        val marked = lang != "ar" && typed.any { it == '\'' || it == '’' }
+        fun keepsMark(w: String) = !marked || w.any { it == '\'' }
+        if (marked && lang != "fr" && apart(typed)?.let { known(norm(it.second)) } == true) return apart(typed)!!.let { (h, w, t) -> correctionAny(w, prev)?.takeIf { it.equals(w, true) }?.let { h + it + t } }
+        if (lang != "ar") group(p)?.filter { keepsMark(word(it)) }
             ?.maxByOrNull { score(word(it), it, prev) }?.let { return matchCase(typed, word(it)) }
         if (lang == "ar" && (known(p) || arabicParts(p))) return null
         learned.keys.firstOrNull { (learned[it] ?: 0) >= 2 && ln(it) == p }?.let { return it }
+        // l'homme, Cairo's: right when the word itself is; else the word is corrected and the rest kept
+        apart(typed)?.let { (head, word, tail) -> return correctionAny(word, null)?.takeIf { w -> w.none { it == '\'' } }?.let { head + it + tail } }
         if (p.length < 3) return null
+        // a capital in the middle of a sentence was put in on purpose: it is a name, and only becomes another listed name
+        val name = lang != "ar" && lang != "de" && prev != null && typed[0].isUpperCase()
         var bestW: String? = null; var bestS = if (lang == "ar") 140 else 95
         for (e in edits1(p, true)) group(e)?.forEach { idx ->
-            if (!core(idx)) return@forEach
+            if (!core(idx) || !keepsMark(word(idx)) || (name && word(idx).none { it.isUpperCase() })) return@forEach
             val s = score(word(idx), idx, prev)
             if (s > bestS) { bestS = s; bestW = word(idx) }
         }
@@ -459,6 +535,7 @@ class Dictionary(
     fun knows(word: String): Boolean {
         if (!ready || word.isEmpty()) return false
         if (exactIdx(word) != null || known(norm(word))) return true
+        apart(word)?.let { (_, w, _) -> if (exactIdx(w) != null || known(norm(w))) return true }
         return (learned[word] ?: 0) >= 2
     }
 
@@ -469,6 +546,7 @@ class Dictionary(
         // real words one letter away from common ones put lines under real words, which is worse than missing a typo.)
         if (exactIdx(word) != null) return true
         if (p.length < 2 || known(p)) return true          // spelling variants (ة/ه, ى/ي, hamza) count as right
+        apart(word)?.let { (_, w, _) -> if (known(norm(w))) return true }  // l'homme, Cairo's
         if (lang == "ar" && arabicParts(p)) return true                  // known word + prefixes/suffixes: هيجيب, كتيرة
         if (word.length > 1 && word.all { !it.isLetter() || it.isUpperCase() }) return true   // NASA
         return (learned[word] ?: 0) > 0
@@ -514,7 +592,9 @@ class Dictionary(
                     if (at < head || !p.regionMatches(at, suf, 0, suf.length)) continue
                     val parts = (if (c.isEmpty()) 0 else 1) + (if (pre.isEmpty()) 0 else 1) + (if (suf.isEmpty()) 0 else 1) + (if (sh.isEmpty()) 0 else 1)
                     if (p.length - head - tail < (if (parts >= 3) 3 else 2)) continue
-                    if (known(p.substring(head, p.length - tail))) return true
+                    val u = lex.find(p.substring(head, p.length - tail))
+                    // a rare word in the middle proves nothing: most slips (مغلش, بشرعة) hold one
+                    if (u >= 0) { val i = lex.groupFirst(u); if (core(i) && lex.freq(i) >= PARTS_FREQ && at - head >= PARTS_LEN) return true }
                 }
             }
         }
@@ -529,6 +609,26 @@ class Dictionary(
         var i = 0
         while (out.size < n && i < lex.size) { val w = word(i++); if (w !in exclude && w !in out && w.length > 1 && shows(w)) out += w }
         return out
+    }
+
+    /**
+     * The words the user starts with, best first: often counts, and so does lately. By the plain count alone the same three
+     * words stayed first forever (and in English the hand-picked starts, with counts in the thousands, were never passed).
+     * [ubi] is kept oldest first, also in the file, so it says which starts are recent. Used once is not a habit yet.
+     */
+    private fun ownStarts(): List<String> {
+        val m = bigram[START] ?: return emptyList()
+        val head = START + SEP
+        var age = 0
+        val out = ArrayList<Pair<String, Double>>()
+        for (e in ubi.toList().asReversed()) {
+            if (!e.startsWith(head)) continue
+            val w = e.substring(head.length)
+            val c = (m[w] ?: continue) - (seedStarts[w] ?: 0)
+            val a = age++
+            if (c >= 2) out += w to Math.log(1.0 + c) / Math.log(2.0) + 6 * Math.exp(-a / 2.0)
+        }
+        return out.sortedByDescending { it.second }.map { it.first }
     }
 
     /** Likely next words. With two words of context ([prev2] then [prev]) the three-word habits outrank the two-word ones. */
@@ -555,8 +655,9 @@ class Dictionary(
             t.forEach { (w, c) -> score[w] = (score[w] ?: 0) + c * 4 }
         }
         // "The" and "the" are one word here; on a tie the order is fixed (alphabetical) instead of the map's
-        return score.entries.sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key })
-            .distinctBy { nk(it.key) }.filter { shows(it.key) }.take(n).map { it.key }
+        val ranked = score.entries.sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key }).map { it.key }
+        return (if (prev == null) ownStarts() + ranked else ranked)
+            .filter { !once(it) }.distinctBy { nk(it) }.filter { shows(it) }.take(n)
     }
 
     /** [words] is how the typed text reads with spaces put in. [auto]: sure enough to apply when the user presses space. */
@@ -649,8 +750,9 @@ class Dictionary(
         val pieces = ArrayList<String>(); var start = 0
         for (c in cuts) { pieces += t.substring(start, c); start = c }
         // two common words glued together as a rare "word" (word lists contain these, "howare") is not a real word
-        // (the Arabic list is longer, so the same share of it reaches further: الحمدلله is word 21,620 and real, انشاءالله 40,305)
-        val junkWhole = wholeRank != null && wholeRank > (if (lang == "ar") 30000 else 20000) && pieces.all { pieceRank(it) in 0..4999 }
+        // (the other lists mark their rare words, tier B; in the Arabic list: الحمدلله is word 21,620 and real, انشاءالله 40,305)
+        val rare = wholeRank != null && !core(lex.groupFirst(lex.find(t)))
+        val junkWhole = wholeRank != null && (if (lang == "ar") wholeRank > 30000 else rare) && pieces.all { pieceRank(it) in 0..4999 }
         if (junkWhole) whole -= 4.0
         val gain = best - whole
         if (gain <= 0) return null
@@ -660,8 +762,8 @@ class Dictionary(
         // يتمملك), is only offered split, unless the pieces are a pair people really type (انتفين: انت فين)
         val glued = lang == "ar" && !junkWhole && ((wholeRank != null && core(lex.groupFirst(lex.find(t)))) || arabicParts(t))
         val auto = if (glued) affinity >= 2.0 && gain >= 1.0
-                   else if (wholeRank == null || junkWhole) gain >= 1.0 && (affinity > 0 || minLen >= 3)
-                   else affinity >= 2.0 && gain >= 2.0
+                   else if (wholeRank == null || junkWhole) gain >= 1.0 && (affinity > 0 || (minLen >= 3 && lang != "de"))      // Tanzgruppe is one word
+                   else (lang == "ar" || rare) && affinity >= 2.0 && gain >= 2.0      // onion is not "on I on", nor bean "be an"
         // the pieces as they were typed when that is possible, else as the word list spells them
         val shown: List<String> = if (t.length == typed.length) {
             var p0 = 0

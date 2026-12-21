@@ -51,6 +51,8 @@ class BarView(ctx: Context, private val cb: Callback) : View(ctx) {
         }
     /** After an auto-correction: the words closest to what you typed, offered beside it (empty: only the ↶ pill). */
     var undoAlts: List<String> = emptyList(); set(v) { if (v != field) { field = v; invalidate() } }
+    /** The undo of a deleted text: always in the right slot, in every language. */
+    var undoRight = false; set(v) { if (v != field) { field = v; invalidate() } }
     /** A one-time explanation that takes the strip for a moment (then the suggestions come back). */
     var tip: String? = null; set(v) { if (v != field) { if (v != null) popIn(); field = v; invalidate() } }
     /** The tool the tip is about: a glowing ring pulses around it while the tip shows. */
@@ -351,9 +353,9 @@ class BarView(ctx: Context, private val cb: Callback) : View(ctx) {
 
     /** The slot of what you typed after a correction: the first one you read (right in right-to-left, else left). */
     private val corrRtl get() = layoutDirection == LAYOUT_DIRECTION_RTL || rtlText
-    private val undoSlot get() = if (corrRtl) 2 else 0
+    private val undoSlot get() = if (corrRtl || undoRight) 2 else 0
     /** The slots of the two words offered beside it, the closer one next to it. */
-    private val altSlots get() = if (corrRtl) listOf(1, 0) else listOf(1, 2)
+    private val altSlots get() = if (corrRtl || undoRight) listOf(1, 0) else listOf(1, 2)
 
     /** After a correction: "↶ what you typed" in the first slot, the two closest words in the others. */
     private fun drawCorrection(c: Canvas, typed: String, top: Float, bandH: Float, pad: Float) {

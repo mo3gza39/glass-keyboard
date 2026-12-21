@@ -33,6 +33,7 @@ class VoiceCommandsTest {
     @Test fun deleteIsACommandOnlyOnItsOwn() {
         assertTrue(VoiceInput.isDeleteCommand("ar", "امسح"))
         assertTrue(VoiceInput.isDeleteCommand("en", "Delete that"))
+        for (s in listOf("امسح دي", "امسح دى.", "امسح ده", "امسح آخر كلمة", "امسح اخر كلمه")) assertTrue(s, VoiceInput.isDeleteCommand("ar", s))
         assertFalse(VoiceInput.isDeleteCommand("ar", "امسح الترابيزة"))
     }
 

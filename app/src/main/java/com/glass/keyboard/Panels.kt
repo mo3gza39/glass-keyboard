@@ -58,7 +58,8 @@ fun Context.pill(text: String, t: KbTheme, on: Boolean = false, click: () -> Uni
 
 /** Emoji grid with category tabs; uses the imported emoji font when there is one. */
 @SuppressLint("ViewConstructor", "NotifyDataSetChanged")
-class EmojiPanel(ctx: Context, t: KbTheme, face: Typeface?, recent: List<String>, onEmoji: (String) -> Unit, onAbc: () -> Unit, onBack: () -> Unit, mirrorBack: Boolean = false) : LinearLayout(ctx) {
+class EmojiPanel(ctx: Context, t: KbTheme, face: Typeface?, recent: List<String>, onEmoji: (String) -> Unit, onAbc: () -> Unit, onBack: () -> Unit, mirrorBack: Boolean = false,
+                 onTab: () -> Unit = {}) : LinearLayout(ctx) {
     private sealed class Item { class H(val title: String) : Item(); class E(val e: String) : Item() }
     init {
         orientation = VERTICAL
@@ -112,7 +113,7 @@ class EmojiPanel(ctx: Context, t: KbTheme, face: Typeface?, recent: List<String>
             tabs.addView(TextView(ctx).apply {
                 text = icon; gravity = Gravity.CENTER; textSize = 20f; setTextColor(t.fg)
                 if (face != null) typeface = face
-                setOnClickListener { glm.scrollToPositionWithOffset(pos, 0) }
+                setOnClickListener { onTab(); glm.scrollToPositionWithOffset(pos, 0) }
             }, LayoutParams(0, ctx.dp(44f).toInt(), 1f))
         }
         addView(tabs, LayoutParams(MATCH, WRAP).apply { setMargins(ctx.dp(6f).toInt(), ctx.dp(6f).toInt(), ctx.dp(6f).toInt(), ctx.dp(2f).toInt()) })

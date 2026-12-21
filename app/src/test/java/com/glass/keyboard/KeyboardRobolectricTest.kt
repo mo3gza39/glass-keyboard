@@ -95,6 +95,98 @@ class KeyboardRobolectricTest {
         assertEquals("hello ", text())
     }
 
+    private fun enter() { ime.onKey(Key(KT.ENTER)); idle() }
+    private fun action(a: Int) { ime.currentInputEditorInfo.imeOptions = a }
+
+    @Test fun enterCorrectsAndLearnsTheLastWord() {
+        dictReady("en")
+        focus(InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE)
+        type("teh"); enter()
+        assertTrue(text(), text().startsWith("the"))
+        assertFalse(text(), text().contains("teh"))
+        focus(InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE)
+        val d = Lexicon.get(ctx, "en")
+        type("zorblax"); enter()
+        assertTrue(d.learnedWords().any { it.first.equals("zorblax", true) })
+    }
+
+    @Test fun backspaceAfterEnterBringsTheTypedWordBack() {
+        dictReady("en")
+        focus(InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE)
+        type("hepl"); enter()
+        // (its own word: putting it back teaches it, and the other tests share the dictionary)
+        // Enter is sent as a key event, which this field (not in a window) doesn't get: its line break is put in by hand
+        if (!text().endsWith("\n")) ime.currentInputConnection.commitText("\n", 1)
+        assertEquals("help\n", text())
+        ime.onKey(Key(KT.BACK)); idle()
+        assertEquals("hepl", text())
+    }
+
+    @Test fun undoOfADeletedTextLeavesRoomForSuggestions() {
+        dictReady("en"); focus()
+        type("hello there ")
+        val info = ime.currentInputEditorInfo
+        ime.onBackSelect(2); idle(); ime.onBackSelectDone(false); idle()
+        assertEquals("", text())
+        fun check() {
+            assertEquals(ctx.getString(R.string.undo), ime.bar.undoWord)
+            assertTrue(ime.bar.undoRight)
+            assertEquals(2, ime.bar.undoAlts.size)
+        }
+        check()
+        // hidden and shown again in the same field: the same
+        ime.onFinishInputView(false); ime.onStartInputView(info, false); idle(); check()
+        // one of the two suggestions is written like any other, and the undo is over
+        val pick = ime.bar.undoAlts[0]
+        ime.onSuggestion(1, pick); idle()
+        assertTrue(text(), text().startsWith(pick, ignoreCase = true)); assertEquals(null, ime.bar.undoWord)
+    }
+
+    @Test fun undoPutsTheDeletedTextBackButNotInAnotherField() {
+        dictReady("en"); focus()
+        type("hello there ")
+        ime.onBackSelect(2); idle(); ime.onBackSelectDone(false); idle()
+        ime.onUndoCorrection(); idle()
+        assertEquals("hello there ", text())
+        ime.onBackSelect(2); idle(); ime.onBackSelectDone(false); idle()
+        focus()
+        type("x"); ime.onKey(Key(KT.BACK)); idle()
+        assertEquals(null, ime.bar.undoWord)
+    }
+
+    @Test fun swipingSpaceShowsTheLanguageAndCanBeCalledOff() {
+        dictReady("en"); focus()
+        val kv = ime.kv
+        kv.measure(android.view.View.MeasureSpec.makeMeasureSpec(1080, android.view.View.MeasureSpec.EXACTLY), android.view.View.MeasureSpec.makeMeasureSpec(0, android.view.View.MeasureSpec.UNSPECIFIED))
+        kv.layout(0, 0, 1080, kv.measuredHeight)
+        fun ev(a: Int, x: Float) = kv.dispatchTouchEvent(android.view.MotionEvent.obtain(0, 0, a, x, kv.height - 40f, 0))
+        val down = android.view.MotionEvent.ACTION_DOWN; val move = android.view.MotionEvent.ACTION_MOVE; val up = android.view.MotionEvent.ACTION_UP
+        val next = ime.swipeLabel(1)
+        // out and back: nothing is typed and the language stays
+        ev(down, 540f); ev(move, 760f); ev(move, 550f); ev(up, 550f); idle()
+        assertEquals("en", ime.lang); assertEquals("", text())
+        // a tap that slides a little is still a space
+        ev(down, 540f); ev(move, 600f); ev(up, 600f); idle()
+        assertEquals(" ", text()); assertEquals("en", ime.lang)
+        ev(down, 540f); ev(move, 760f); ev(up, 760f); idle()
+        assertTrue(ime.lang != "en"); assertEquals(next, Prefs.LANG_NAMES[ime.lang])
+    }
+
+    @Test fun searchKeepsTheLastWordAsTyped() {
+        dictReady("en")
+        focus(); action(EditorInfo.IME_ACTION_SEARCH)
+        type("teh"); enter()
+        assertEquals("teh", text())
+    }
+
+    @Test fun spokenWordsAreCountedOneByOne() {
+        dictReady("en"); focus()
+        Stats.enabled = true
+        val before = Stats.snapshot().words
+        ime.commitSpoken("see you, tomorrow at 5 !")
+        assertEquals(before + 5, Stats.snapshot().words)
+    }
+
     @Test fun numberFieldsTeachTheKeyboardNothing() {
         focus(InputType.TYPE_CLASS_NUMBER)
         type("12345678 ")

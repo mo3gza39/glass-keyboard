@@ -26,6 +26,8 @@ interface KeyListener {
     fun onBackSelect(words: Int)
     fun onBackSelectDone(cancel: Boolean)
     fun onSpaceSwipe(dir: Int)
+    /** The language a swipe on space to that side switches to (null: there is only one). */
+    fun swipeLabel(dir: Int): String? = null
     fun onCursorMove(dir: Int)
     /** Up (-1) or down (1) one line, from the space-bar trackpad. */
     fun onCursorMoveV(dir: Int)
@@ -76,7 +78,7 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
         val t0 = SystemClock.uptimeMillis(); var popT0 = 0L
         var popup: List<String>? = null; var popX = 0f; var popY = 0f; var cellW = 0f; var cellH = 0f; var sel = 0
         var popCols = 1; var popRows = 1
-        var repeating = false; var swipeDir = 0; var long: Runnable? = null
+        var repeating = false; var swipeDir = 0; var swipe: List<String>? = null; var swiped = false; var long: Runnable? = null
         var cursor = false; var lastX = 0f; var lastY = 0f
         var selecting = false; var selWords = 0; var reps = 0
     }
@@ -199,7 +201,9 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
         if (bmp != null) { c.drawBitmap(bmp, 0f, 0f, null); moving = drawGlowOverlays(c) } else drawKeys(c, false, live = true)
         touches.values.forEach { t ->
             val p = t.popup
+            val s = t.swipe
             if (p != null) moving = drawPopup(c, t, p) || moving
+            else if (s != null) moving = drawPopup(c, t, s) || moving
             else if (showPreview && t.key.type == KT.CHAR && !t.key.num && !t.key.fn) moving = drawPreview(c, t) || moving
         }
         if (moving) postInvalidateOnAnimation()
@@ -640,9 +644,12 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
                         val y = e.getY(i); val stepY = (Layouts.ROW_H + Layouts.ROW_GAP) * v * 0.6f
                         while (y - t.lastY > stepY) { listener.onCursorMoveV(1); t.lastY += stepY }
                         while (t.lastY - y > stepY) { listener.onCursorMoveV(-1); t.lastY -= stepY }
-                    } else if (t.key.type == KT.SPACE && abs(x - t.x0) > width * 0.12f) {
-                        t.swipeDir = if (x > t.x0) 1 else -1
-                        t.long?.let { h.removeCallbacks(it) }
+                    } else if (t.key.type == KT.SPACE) {
+                        if (abs(x - t.x0) > width * 0.12f) {
+                            t.swipeDir = if (x > t.x0) 1 else -1; t.swiped = true
+                            t.long?.let { h.removeCallbacks(it) }
+                        } else if (abs(x - t.x0) < width * 0.08f) t.swipeDir = 0   // back where it started: the swipe is called off
+                        if (t.swiped) moveSwipe(t, x)
                     }
                 }
             }
@@ -664,7 +671,7 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
         val p = t.popup
         when {
             p != null -> if (p[t.sel].isNotEmpty()) listener.onKey(t.key, p[t.sel])
-            t.key.type == KT.SPACE && t.swipeDir != 0 -> listener.onSpaceSwipe(t.swipeDir)
+            t.key.type == KT.SPACE && t.swiped -> if (t.swipeDir != 0) listener.onSpaceSwipe(t.swipeDir)
             t.key.parts.isNotEmpty() -> listener.onKey(t.key, partAt(t.key, t.y0))
             else -> {
                 if (t.key.type == KT.CHAR && !t.key.num && !t.key.fn) listener.onTapOptions(tapOptions(t.x0, t.y0))
@@ -697,6 +704,23 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
         val col = ((x - t.popX) / t.cellW).toInt().coerceIn(0, t.popCols - 1)
         val row = ((y - t.popY) / t.cellH).toInt().coerceIn(0, t.popRows - 1)
         return row * t.popCols + col
+    }
+
+    /**
+     * While space is swiped: the language it will switch to, in the same glass panel as the long-press pop-ups, above the
+     * finger and following it. Highlighted while lifting the finger switches; plain when it was brought back.
+     */
+    private fun moveSwipe(t: Touch, x: Float) {
+        val name = listener.swipeLabel(if (t.swipeDir != 0) t.swipeDir else if (x >= t.x0) 1 else -1) ?: return
+        val k = t.key
+        t.cellH = min(k.height, Layouts.ROW_H * v)
+        text.textSize = t.cellH * 0.48f
+        t.cellW = min(text.measureText(name) / 0.86f + 56f * u, width - 4f)
+        t.popX = (x - t.cellW / 2).coerceIn(2f, max(2f, width - 2f - t.cellW)); t.popY = k.y - t.cellH - k.height * 0.12f
+        t.sel = if (t.swipeDir != 0) 0 else -1
+        if (t.swipe == null) { t.popT0 = SystemClock.uptimeMillis(); longPressBuzz() }
+        if (t.swipe?.first() != name) t.swipe = listOf(name)
+        invalidate()
     }
 
     private fun openPopup(t: Touch) {

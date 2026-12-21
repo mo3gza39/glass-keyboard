@@ -30,7 +30,8 @@ import java.io.File
 class ScreenshotsTest {
     private val out = System.getProperty("screenshots")
 
-    private fun shot(name: String, theme: String, lang: String, night: Boolean, font: String = "system", weight: Int = 2, page: Int = 0) {
+    private fun shot(name: String, theme: String, lang: String, night: Boolean, font: String = "system", weight: Int = 2, page: Int = 0,
+                     pose: (GlassIME) -> Unit = {}) {
         val ctx0: Context = ApplicationProvider.getApplicationContext()
         val cfg = Configuration(ctx0.resources.configuration).apply {
             uiMode = (uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or (if (night) Configuration.UI_MODE_NIGHT_YES else Configuration.UI_MODE_NIGHT_NO)
@@ -53,6 +54,7 @@ class ScreenshotsTest {
         root.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
         root.layout(0, 0, w, root.measuredHeight)
         shadowOf(Looper.getMainLooper()).idle()
+        pose(ime)
         val bmp = Bitmap.createBitmap(w, root.measuredHeight, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
         c.drawColor(if (night) 0xFF0B0D12.toInt() else 0xFFE9ECF2.toInt())
@@ -67,6 +69,22 @@ class ScreenshotsTest {
             reviewOut = dir; File(dir).mkdirs()
             for (l in listOf("ar", "en", "fr", "es", "de")) for ((f, w) in listOf("system" to 2, "heavy" to 2, "heavy" to 3, "system" to 3))
                 shot("$l-$f$w", "dark", l, true, f, w)
+            // the space bar being swiped (half way, to the right, to the left, brought back), and the undo of a deleted text
+            fun swipe(vararg dx: Float) = { ime: GlassIME ->
+                val y = ime.kv.height - 60f
+                fun ev(a: Int, x: Float) = ime.kv.dispatchTouchEvent(android.view.MotionEvent.obtain(0, 0, a, x, y, 0))
+                ev(android.view.MotionEvent.ACTION_DOWN, 540f); for (d in dx) ev(android.view.MotionEvent.ACTION_MOVE, 540f + d)
+                android.os.SystemClock.setCurrentTimeMillis(android.os.SystemClock.uptimeMillis() + 600); Unit
+            }
+            for (l in listOf("ar", "en")) {
+                shot("swipe-right-$l", "dark", l, true, pose = swipe(180f)); shot("swipe-left-$l", "light", l, false, pose = swipe(-300f))
+                shot("swipe-back-$l", "glass", l, true, pose = swipe(200f, 30f))
+                shot("undo-$l", "dark", l, true) { ime ->
+                    ime.bar.undoWord = ime.getString(R.string.undo); ime.bar.undoRight = true
+                    ime.bar.undoAlts = if (l == "ar") listOf("أنا", "يا") else listOf("I", "the")
+                    shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(600))
+                }
+            }
             for (pg in 1..3) { shot("ar-page$pg", "dark", "ar", true, page = pg); shot("en-page$pg", "dark", "en", true, page = pg) }
         } finally { reviewOut = null }
     }

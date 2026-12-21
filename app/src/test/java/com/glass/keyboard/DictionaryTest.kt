@@ -38,6 +38,21 @@ class DictionaryTest {
         assertEquals("شكرا", d.correction("شكرل", null))
     }
 
+    @Test fun theFirstSuggestionsFollowWhatYouStartWith() {
+        for ((lang, old, now) in listOf(Triple("en", listOf("the", "he", "she"), "tomorrow"), Triple("ar", listOf("انا", "في", "بس"), "صباح"))) {
+            val d = dict(lang)
+            for (w in old) repeat(40) { d.learn(w, null) }
+            assertTrue(d.predictions(null).toString(), d.predictions(null).containsAll(old))
+            // a new habit gets in without having to pass the old counts, and one stray start doesn't
+            d.learn("ثلاجة".takeIf { lang == "ar" } ?: "fridge", null)
+            repeat(5) { d.learn(now, null) }
+            val p = d.predictions(null)
+            assertTrue("$lang $p", now in p)
+            assertTrue("$lang $p", p.none { it == "ثلاجة" || it == "fridge" })
+            assertTrue("$lang $p", p.count { it in old } == 2)
+        }
+    }
+
     @Test fun learning() {
         val d = dict("en")
         d.learn("glassy", null, 2)
@@ -63,6 +78,33 @@ class SpatialTest {
         val edge = listOf(certain("ش"), listOf("ط" to -0.62f, "ك" to -0.78f), certain("ر"), certain("ا"))
         assertEquals("شكرا", d.spatialCorrection("شطرا", edge, null))
         assertNull(d.spatialCorrection("شطرا", centred, null))
+    }
+
+    @Test fun shortRealWordsAreNeverChangedByTouch() {
+        val d = dict("ar")
+        // ى sits beside ة, and ة counts as ه in the list: دى must not become ده, however the taps landed
+        val di = listOf(certain("د"), listOf("ى" to -0.6f, "ة" to -0.8f))
+        assertNull(d.spatialCorrection("دى", di, null))
+        for ((w, t) in listOf("دي" to listOf(certain("د"), listOf("ي" to -0.7f, "س" to -0.72f)), "من" to listOf(listOf("م" to -0.7f, "ن" to -0.7f), certain("ن"))))
+            assertNull("$w was changed", d.spatialCorrection(w, t, null))
+        assertNull("one letter is left alone", d.spatialCorrection("ت", listOf(listOf("ت" to -0.7f, "و" to -0.75f)), null))
+    }
+
+    @Test fun hamzaIsOfferedButNeverPutIn() {
+        val d = dict("ar")
+        for (w in listOf("اسلام", "احمد", "اخبار", "الاسكندريه", "امبارح"))
+            assertNull("$w was changed", d.correction(w, null))
+        assertTrue(d.candidates("اخبار", null).toString(), d.candidates("اخبار", null).contains("أخبار"))
+    }
+
+    @Test fun aSlipTypedOnceIsNotOffered() {
+        val d = dict("en")
+        d.learn("morninqq", "good")
+        assertTrue(d.candidates("morninq", null).none { it == "morninqq" })
+        assertTrue(d.candidates("morninq", "good").none { it == "morninqq" })
+        assertTrue(d.predictions("good", 10).none { it == "morninqq" })
+        d.learn("morninqq", "good")
+        assertTrue(d.candidates("morninq", null).contains("morninqq"))
     }
 
     @Test fun englishNeighbourKeys() {

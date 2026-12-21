@@ -108,6 +108,10 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
     internal var pendingTap: List<Pair<String, Float>>? = null
     /** Text removed by a backspace slide, offered back as "تراجع". */
     internal var lastDeleted: String? = null
+        set(v) { field = v; if (v == null) deletedAt = null }
+    /** Where [lastDeleted] was: the undo is only offered again in that same spot, never in another field or chat's text. */
+    private var deletedAt: String? = null
+    private fun spot() = "$appPkg|${currentInputEditorInfo?.fieldId}|${textBefore(40)}"
 
     internal var lastSpaceTime = 0L
     internal val enterKey = Key(KT.ENTER, w = 140f, fn = true)
@@ -336,7 +340,8 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
                 null, done), lp)
         } else when (m) {
             Mode.EMOJI -> content.addView(EmojiPanel(this, theme, Glass.emojiTypeface(this), EmojiHistory.recent(prefs),
-                { e -> commit(e); EmojiHistory.used(prefs, e, learning()); if (learning()) Stats.emoji() }, { showMode(Mode.KEYS) }, { deleteBack() }, mirrorBack = !isLatin), lp)
+                { e -> sounds.play('k'); commit(e); EmojiHistory.used(prefs, e, learning()); if (learning()) Stats.emoji() },
+                { sounds.play('m'); showMode(Mode.KEYS) }, { sounds.play('d'); deleteBack() }, mirrorBack = !isLatin, onTab = { sounds.play('m') }), lp)
             Mode.CLIP -> content.addView(ClipPanel(this, theme, clips, { t -> commit(t); showMode(Mode.KEYS) },
                 { showMode(Mode.KEYS); cs.open(); shift = 0; updateShiftAuto(); rebuildLayout(); updateSuggestions() },
                 ShotRow.Hooks(Shots.enabled(prefs) && !privateMode(), Shots.allowed(this), { if (shotsShown()) Shots.recent(this, Shots.PANEL_MAX, Shots.PANEL_AGE) else emptyList() },
@@ -432,6 +437,7 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
         kv.enterIcon = Fields.enterIcon(action, noAction)
         if (!restarting) { tr.close(); cs.close() }
         lastCorrection = null; lastAutoSpace = false
+        if (lastDeleted != null && !restarting && deletedAt != spot()) lastDeleted = null
         clip.sync()
         clip.refresh()
         applyTheme()
@@ -589,9 +595,9 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
             }
             KT.BACK -> {
                 val c = lastCorrection
-                if (c != null && textBefore(c.second.length + 1) == c.second + " ") onUndoCorrection() else { lastCorrection = null; deleteBack() }
+                if (c != null && textBefore(c.second.length + 1).let { it == c.second + " " || it == c.second + "\n" }) onUndoCorrection() else { lastCorrection = null; deleteBack() }
             }
-            KT.ENTER -> { learnToken(); onEnter() }
+            KT.ENTER -> { learnToken(); finishLastWord(); onEnter() }
             KT.SHIFT -> { shift = if (shift == 0) 1 else 0; rebuildLayout(); return }
             // letters <-> whichever of symbols / number pad you used last
             KT.SYM -> { if (page == 0) page = lastSymPage else { lastSymPage = page; page = 0 }; kv.transition { rebuildLayout() } }
@@ -637,7 +643,7 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
         val ic = currentInputConnection
         if (ic != null && selAnchor >= 0) {
             if (cancel) ic.setSelection(selAnchor, selAnchor)
-            else { lastDeleted = selText.takeLast(selLen).ifEmpty { null }; ic.commitText("", 1) }
+            else { lastDeleted = selText.takeLast(selLen).ifEmpty { null }; ic.commitText("", 1); if (lastDeleted != null) deletedAt = spot() }
         }
         taps.clear()
         selAnchor = -1; lastCorrection = null
@@ -684,10 +690,13 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
         }
     }
 
+    private fun langAt(dir: Int) = langs[(langs.indexOf(lang) + dir + langs.size) % langs.size]
+
+    override fun swipeLabel(dir: Int): String? = if (langs.size < 2) null else langAt(dir).let { Prefs.LANG_NAMES[it] ?: it }
+
     internal fun switchLang(dir: Int) {
         if (langs.size < 2) return
-        val i = (langs.indexOf(lang) + dir + langs.size) % langs.size
-        lang = langs[i]
+        lang = langAt(dir)
         prefs.edit().putString(Prefs.LANG, lang).apply()
         AppModes.usedLang(prefs, appPkg, lang)
         dict(lang); page = 0; shift = 0

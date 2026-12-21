@@ -28,8 +28,10 @@ words, word pairs and word triples are kept, not the texts.
 - FrequencyWords by Hermit Dave (https://github.com/hermitdave/FrequencyWords), OpenSubtitles 2018 full lists:
   word counts for Arabic, English, French, Spanish and German. Licence: CC BY-SA 4.0. The counted lists are a
   derivative of that data and are shared under the same licence.
-- FineWeb2 (HuggingFaceFW), arz_Arab subset: Egyptian Arabic word counts, word pairs and word triples.
-  Licence: ODC-BY 1.0. Attribution: FineWeb2 / HuggingFaceFW.
+- FineWeb2 (HuggingFaceFW), arz_Arab subset, and the test parts of fra_Latn, spa_Latn and deu_Latn: Egyptian Arabic,
+  French, Spanish and German word counts, word pairs and word triples. Licence: ODC-BY 1.0. Attribution: FineWeb2 / HuggingFaceFW.
+- FineWeb (HuggingFaceFW), part of the 10BT sample: English word counts, word pairs and word triples.
+  Licence: ODC-BY 1.0. Attribution: FineWeb / HuggingFaceFW.
 - Tatoeba sentence exports (https://tatoeba.org), odd sentence ids: English word pairs. Licence: CC BY 2.0 FR.
   Attribution: Tatoeba contributors.
 - Egyptian Arabic chat sentences written for this project with the help of a language model (tools/lexicon/corpus),
