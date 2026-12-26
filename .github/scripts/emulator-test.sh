@@ -60,47 +60,39 @@ adb shell input swipe 565 2200 765 2200 300
 pause 2
 shot 04b-lang-picker
 adb shell input touchscreen tap 960 200
-pause 2
-adb shell input touchscreen tap 540 1162
-pause 3
-shot 04c-keyboard-english
 
-echo "== corrector tests (release assets) =="
-# typo: teh -> suggestion/correction should offer "the"
-adb shell input text "teh"
-pause 2
-shot 05-typo-teh
-adb shell input keyevent 62
-pause 2
-shot 05b-teh-after-space
-# clear field
-for i in $(seq 1 12); do adb shell input keyevent 67; done
-pause 1
-# next-word prediction: i -> love, how -> are
-adb shell input text "i"
-pause 2
-shot 05c-predict-i
-adb shell input keyevent 62
-pause 2
-shot 05d-predict-after-i-space
-for i in $(seq 1 12); do adb shell input keyevent 67; done; pause 1
-adb shell input text "how"
-pause 2
-shot 05e-predict-how
-adb shell input keyevent 62
-pause 2
-shot 05f-predict-after-how-space
-for i in $(seq 1 12); do adb shell input keyevent 67; done; pause 1
-adb shell input text "hello%20glass%20keyboard"
-pause 2
-shot 05-typed-english
+echo "== Arabic cases (tap typing, 1080x2400) =="
+tap() { adb shell input touchscreen tap "$1" "$2"; sleep 0.6; }
+clear_field() { for i in $(seq 1 40); do adb shell input keyevent 67; done; sleep 1; }
+# row y: r1=1825 r2=1958 r3=2090 bottom=2223 ; x step 99 from 49
+# case1: الت  (ا 544,1958 ; ل 445,1958 ; ت 643,1958)
+tap 544 1958; tap 445 1958; tap 643 1958; pause 2; shot 10-case1-alt; clear_field
+# case2: شكرا (ش49,1958 ك940,1958 ر346,2090 ا544,1958)
+tap 49 1958; tap 940 1958; tap 346 2090; tap 544 1958; pause 2; shot 11-case2-shukran; clear_field
+# case3: إن شاء اللخ + space tap (إ long-press ا approx: tap ا; ن742,1958 ; space; ش49,1958 ا544,1958 ء148,2090 ; space; ا544 ل445 ل445 خ841,1825 ; spacebar)
+tap 544 1958; tap 742 1958; tap 565 2223; tap 49 1958; tap 544 1958; tap 148 2090; tap 565 2223; tap 544 1958; tap 445 1958; tap 445 1958; tap 841 1825; pause 2; shot 12-case3-before-space; tap 565 2223; pause 2; shot 12b-case3-after-space; clear_field
+# case4a: هراجع، (ه742,1825 ر346,2090 ا544,1958 ج1039,1825 ع643,1825 ، bottom comma 148,2223)
+tap 742 1825; tap 346 2090; tap 544 1958; tap 1039 1825; tap 643 1825; tap 148 2223; pause 2; shot 13-case4a-haraj3; clear_field
+# case4b: بيروق (ب346,1958 ي247,1958 ر346,2090 و643,2090 ق346,1825)
+tap 346 1958; tap 247 1958; tap 346 2090; tap 643 2090; tap 346 1825; pause 2; shot 13b-case4b-bayruq; clear_field
+# case5a: معبش، (م841,1958 ع643,1825 ب346,1958 ش49,1958 ،148,2223)
+tap 841 1958; tap 643 1825; tap 346 1958; tap 49 1958; tap 148 2223; pause 2; shot 14-case5a-ma3bsh; clear_field
+# case5b: مغلش (م841,1958 غ544,1825 ل445,1958 ش49,1958)
+tap 841 1958; tap 544 1825; tap 445 1958; tap 49 1958; pause 2; shot 14b-case5b-mghlsh; clear_field
 
-echo "== switch language / long-press space area =="
-adb shell input swipe 540 2250 540 2250 600
-pause 2
-shot 06-longpress-space
-adb shell input keyevent 4
-pause 1
+echo "== English case =="
+adb shell input swipe 565 2200 765 2200 300; pause 2; shot 15-lang-after-swipe1
+adb shell input touchscreen tap 540 1162; pause 2
+adb shell input text "going%20to"; pause 2; shot 16-case6-before-space
+tap 565 2223; pause 2; shot 16b-case6-after-space; clear_field
+
+echo "== French/German cases: cycle languages =="
+for n in 1 2 3 4; do
+  adb shell input swipe 565 2200 765 2200 300; pause 2; shot 17-lang-cycle-$n
+  adb shell input touchscreen tap 540 1162; pause 2
+  adb shell input text "merci"; pause 1; tap 565 2223; pause 2; shot 17b-merci-$n; clear_field
+  adb shell input text "danke"; pause 1; tap 565 2223; pause 2; shot 17c-danke-$n; clear_field
+done
 
 echo "== logcat (app + IME) =="
 adb logcat -d > shots/logcat.txt
