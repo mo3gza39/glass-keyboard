@@ -31,12 +31,15 @@ adb shell ime list -s | tee shots/ime-list.txt
 adb shell settings get secure default_input_method | tee shots/default-ime.txt
 grep -q GlassIME shots/default-ime.txt || fail "Glass Keyboard is not the selected keyboard"
 
+adb shell pm disable-user --user 0 com.google.android.apps.nexuslauncher || true
 echo "== launch app =="
 adb shell am start -n "$PKG/com.glass.keyboard.SettingsActivity"
 pause 4
 shot 01-app-launch
 
-# Skip the welcome flow (Skip button, top right), then explore app settings.
+# Dismiss Pixel Launcher ANR if present (Close app), then Skip welcome.
+adb shell uiautomator dump /sdcard/ui0.xml >/dev/null 2>&1; adb pull /sdcard/ui0.xml shots/ui0.xml >/dev/null 2>&1 || true
+if grep -q "isn.t responding" shots/ui0.xml 2>/dev/null; then adb shell input tap 373 1235; pause 3; fi
 adb shell input tap 960 200
 pause 3
 shot 02-app-home
