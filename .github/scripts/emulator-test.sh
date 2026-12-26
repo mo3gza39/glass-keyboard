@@ -62,6 +62,9 @@ pause 2
 shot 04b-lang-picker
 adb shell input touchscreen tap 960 200
 
+echo "== switch English -> Arabic (4 swipes) =="
+for i in 1 2 3 4; do adb shell input swipe 565 2200 765 2200 300; pause 2; shot 09-lang-swipe-$i; done
+adb shell input touchscreen tap 540 1162; pause 2
 echo "== Arabic cases (tap typing, 1080x2400) =="
 tap() { adb shell input touchscreen tap "$1" "$2"; sleep 0.6; }
 clear_field() { for i in $(seq 1 40); do adb shell input keyevent 67; done; sleep 1; }
@@ -84,16 +87,17 @@ tap 841 1958; tap 544 1825; tap 445 1958; tap 49 1958; pause 2; shot 14b-case5b-
 echo "== English case =="
 adb shell input swipe 565 2200 765 2200 300; pause 2; shot 15-lang-after-swipe1
 adb shell input touchscreen tap 540 1162; pause 2
-adb shell input text "going%20to"; pause 2; shot 16-case6-before-space
+adb shell input text "going"; pause 1; tap 565 2223; pause 1; adb shell input text "to"; pause 2; shot 16-case6-before-space
 tap 565 2223; pause 2; shot 16b-case6-after-space; clear_field
 
-echo "== French/German cases: cycle languages =="
-for n in 1 2 3 4; do
-  adb shell input swipe 565 2200 765 2200 300; pause 2; shot 17-lang-cycle-$n
-  adb shell input touchscreen tap 540 1162; pause 2
-  adb shell input text "merci"; pause 1; tap 565 2223; pause 2; shot 17b-merci-$n; clear_field
-  adb shell input text "danke"; pause 1; tap 565 2223; pause 2; shot 17c-danke-$n; clear_field
-done
+echo "== French/German cases =="
+adb shell input swipe 565 2200 765 2200 300; pause 2; shot 17-lang-francais
+adb shell input touchscreen tap 540 1162; pause 2
+adb shell input text "merci"; pause 1; tap 565 2223; pause 2; shot 17b-merci-fr; clear_field
+adb shell input swipe 565 2200 765 2200 300; pause 2
+adb shell input swipe 565 2200 765 2200 300; pause 2; shot 17-lang-deutsch
+adb shell input touchscreen tap 540 1162; pause 2
+adb shell input text "danke"; pause 1; tap 565 2223; pause 2; shot 17c-danke-de; clear_field
 
 echo "== logcat (app + IME) =="
 adb logcat -d > shots/logcat.txt
