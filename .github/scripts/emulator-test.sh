@@ -44,16 +44,14 @@ adb shell uiautomator dump /sdcard/ui-home.xml >/dev/null 2>&1
 adb pull /sdcard/ui-home.xml shots/ui-home.xml >/dev/null 2>&1 || true
 echo "== raise keyboard in the app's own Try-typing field =="
 adb shell pm disable-user --user 0 com.google.android.apps.nexuslauncher || true
-adb shell input touchscreen tap 540 1162
-pause 3
-adb shell input touchscreen tap 540 1162
-pause 3
-shot 04-keyboard-up
 shown=false
-for i in $(seq 1 5); do
-  if adb shell dumpsys input_method | grep -q "mInputShown=true"; then shown=true; break; fi
-  adb shell input touchscreen tap 540 1162; pause 2
+for i in $(seq 1 8); do
+  adb shell input touchscreen tap 540 1162; pause 3
+  adb shell dumpsys input_method > shots/dumpsys-ime-$i.txt || true
+  if grep -q "mInputShown=true" shots/dumpsys-ime-$i.txt; then shown=true; echo "keyboard shown try $i"; break; fi
+  echo "keyboard not shown try $i"
 done
+shot 04-keyboard-up
 $shown || fail "the keyboard never showed"
 # Switch to English: swipe the spacebar sideways
 adb shell input swipe 565 2200 765 2200 300
