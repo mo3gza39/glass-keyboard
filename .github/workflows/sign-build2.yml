@@ -1,6 +1,9 @@
 name: Sign Build 2
 on:
   workflow_dispatch:
+  push:
+    branches: [sign/build2]
+    paths: [.github/scripts/sign-build2.sh, .github/workflows/sign-build2.yml]
 permissions:
   contents: write
 jobs:
