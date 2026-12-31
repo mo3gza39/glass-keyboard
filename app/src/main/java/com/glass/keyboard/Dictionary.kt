@@ -852,7 +852,7 @@ class Dictionary(
             userBigram[ck]?.forEach { (w, c) ->
                 if (!once(w)) {
                     val rec = pairRecency(ck + SEP + w, if (c == 1) 5.0 else 65.0)
-                    val boost = if (c == 1 && (learned[w] ?: 0) < 2) 5 + rec else 240 + (55.0 * Math.log(1.0 + c)).toInt() + rec
+                    val boost = if (c == 1 && (learned[w] ?: 0) < 2) 120 + rec else 240 + (55.0 * Math.log(1.0 + c)).toInt() + rec
                     score[w] = (score[w] ?: 0) + boost
                 }
             }
