@@ -836,7 +836,7 @@ class Dictionary(
         val score = HashMap<String, Int>()
         // smooth log-scale base for seed & shipped n-grams so huge seed counts (e.g. seed_en) never lock out user habits
         val ck = if (prev == null) START else nk(prev)
-        bigram[ck]?.forEach { (w, c) -> score[w] = (28.0 * Math.log(1.0 + c)).toInt() + 15 }
+        bigram[ck]?.forEach { (w, c) -> score[w] = (28.0 * Math.log(1.0 + c)).toInt() + if (prev == null) 60 else 15 }
         if (ready && ck !in forgotten) {
             val u = if (prev == null) -1 else lex.find(ck)
             if (u >= 0 || prev == null) lex.pairs(u) { i, v ->
@@ -852,7 +852,7 @@ class Dictionary(
             userBigram[ck]?.forEach { (w, c) ->
                 if (!once(w)) {
                     val rec = pairRecency(ck + SEP + w, if (c == 1) 5.0 else 65.0)
-                    val boost = if (c == 1) 5 + rec else 240 + (55.0 * Math.log(1.0 + c)).toInt() + rec
+                    val boost = if (c == 1 && (learned[w] ?: 0) < 2) 5 + rec else 240 + (55.0 * Math.log(1.0 + c)).toInt() + rec
                     score[w] = (score[w] ?: 0) + boost
                 }
             }
@@ -884,7 +884,7 @@ class Dictionary(
             }
         }
         // "The" and "the" are one word here; on a tie the order is fixed (alphabetical) instead of the map's
-        val ranked = score.entries.sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key }).map { it.key }
+        val ranked = score.entries.groupBy { nk(it.key) }.values.map { g -> g.maxByOrNull { it.value }!! }.sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key }).map { it.key }
         return (if (prev == null) ownStarts() + ranked else ranked)
             .filter { !once(it) }.distinctBy { nk(it) }.filter { shows(it) }.take(n)
     }
