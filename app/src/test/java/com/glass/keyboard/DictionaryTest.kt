@@ -63,6 +63,33 @@ class DictionaryTest {
         assertTrue(dict("es").candidates("man", null).contains("mañana"))
         assertNull(dict("de").correction("schon", null))
     }
+
+    @Test fun userHabitsBeatShippedSeedsAndRecentWordsRankFirst() {
+        val d = dict("en")
+        // even against massive English seed counts, a habit typed a few times takes the lead
+        repeat(3) { d.learn("ship", "i") }
+        assertEquals("ship", d.predictions("i").first())
+        // recently used learned word surfaces on prefix completion and typo recovery
+        repeat(3) { d.learn("glassy", null) }
+        assertEquals("glassy", d.candidates("glas", null).first())
+        assertEquals("glassy", d.correction("glasy", null))
+    }
+
+    @Test fun arabicNeighborRepeatedAndInternalTyposAreFixed() {
+        val d = dict("ar")
+        assertEquals("الكروت", d.correction("ابكروت", null))
+        assertEquals("البرنامج", d.correction("البرنامح", null))
+        assertEquals("عايز", d.correction("عاييز", null))
+        assertEquals("مظبوط", d.correction("مظبوووط", null))
+        assertEquals("شغال", d.correction("شغاال", null))
+        assertEquals("التعديلات", d.correction("التعديلا", null))
+        assertEquals("بالتفصيل", d.correction("بالتفصبيل", null))
+        // valid Egyptian affixed words and geminated roots stay protected
+        for (w in listOf("هراجع", "هبارك", "اجدده")) assertNull("$w was wrongly changed", d.correction(w, null))
+        // learned Egyptian/tech words are also recovered from 1-letter typos
+        repeat(3) { d.learn("كومبايل", null) }
+        assertEquals("كومبايل", d.correction("كومنايل", null))
+    }
 }
 
 class SpatialTest {

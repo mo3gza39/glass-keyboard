@@ -51,6 +51,14 @@ class Dictionary(
     private val bigram = HashMap<String, HashMap<String, Int>>()
     /** Two words of context: "see you" → soon. Key is "first second". */
     private val trigram = HashMap<String, HashMap<String, Int>>()
+    /** Only pairs the user actually typed (separate from shipped seed counts, so personal habits outrank generic seeds). */
+    private val userBigram = HashMap<String, HashMap<String, Int>>()
+    private val userTrigram = HashMap<String, HashMap<String, Int>>()
+    /** Session recency for learned words and pairs (monotonically increasing sequence numbers, O(1) lookup). */
+    private val recentAt = HashMap<String, Int>()
+    private val pairAt = HashMap<String, Int>()
+    private var recentSeq = 0
+    private var pairSeq = 0
     /**
      * Pairs the user made or changed, newest last ("context" + SEP + "word"). Only these are written to the files: the
      * hand-picked pairs live in the same maps, and saving "the biggest contexts" let them push the user's own pairs out.
@@ -142,7 +150,7 @@ class Dictionary(
     /** The part that changes while the keyboard runs: shipped word pairs, then what the user learned. */
     private fun loadUser() {
         userReady = false
-        learned.clear(); lnorm.clear(); bigram.clear(); trigram.clear(); seedWords.clear(); seedStarts.clear(); bigramN.clear(); ubi.clear(); uti.clear(); dirty = 0
+        learned.clear(); lnorm.clear(); bigram.clear(); trigram.clear(); userBigram.clear(); userTrigram.clear(); recentAt.clear(); pairAt.clear(); recentSeq = 0; pairSeq = 0; seedWords.clear(); seedStarts.clear(); bigramN.clear(); ubi.clear(); uti.clear(); dirty = 0
         hidden.clear()
         runCatching { if (hiddenFile.exists()) hiddenFile.forEachLine { l -> l.trim().takeIf { it.isNotEmpty() }?.let { hidden += it } } }
         forgotten.clear(); pairsGen++
@@ -171,7 +179,9 @@ class Dictionary(
                     val c = p[2].toIntOrNull() ?: 1
                     val k = nk(p[0])
                     bigram.getOrPut(k) { HashMap() }[p[1]] = c
+                    userBigram.getOrPut(k) { HashMap() }[p[1]] = c
                     ubi += k + SEP + p[1]
+                    pairAt[k + SEP + p[1]] = ++pairSeq
                     bigramN.getOrPut(norm(p[0])) { HashMap() }.merge(norm(p[1]), c) { a, b -> maxOf(a, b) }
                 }
             }
@@ -179,8 +189,11 @@ class Dictionary(
                 val p = l.split('\t')
                 if (p.size == 3) {
                     val k = p[0].split(' ').joinToString(" ") { nk(it) }
-                    trigram.getOrPut(k) { HashMap() }[p[1]] = p[2].toIntOrNull() ?: 1
+                    val c = p[2].toIntOrNull() ?: 1
+                    trigram.getOrPut(k) { HashMap() }[p[1]] = c
+                    userTrigram.getOrPut(k) { HashMap() }[p[1]] = c
                     uti += k + SEP + p[1]
+                    pairAt["3" + SEP + k + SEP + p[1]] = ++pairSeq
                 }
             }
         }
@@ -211,8 +224,6 @@ class Dictionary(
         private const val SHORT_FREQ = 100
         /** How far from the edge between two keys (in log-likelihood) a tap may be and still change a real word. */
         private const val EDGE = 0.6
-        /** Added to a hand-picked or learned pair, so it ranks above the shipped ones (whose strength is 1..12). */
-        private const val OWN = 12
         /** How common the word inside an affixed word must be (1..250), and its fewest letters, for [arabicParts]. */
         private const val PARTS_FREQ = 130
         private const val PARTS_LEN = 3
@@ -279,12 +290,37 @@ class Dictionary(
     private fun Follow.of(word: String, idx: Int): Int =
         if (idx >= 0) byU[lex.normOf(idx)] ?: 0 else { val n = nk(word); other[n] ?: lex.find(n).let { if (it >= 0) byU[it] ?: 0 else 0 } }
 
+    private fun recentBonus(word: String): Int {
+        val at = recentAt[word] ?: return 0
+        val age = recentSeq - at
+        return if (age in 0..120) (60.0 * Math.exp(-age / 28.0)).toInt() else 0
+    }
+
+    private fun pairRecency(key: String, scale: Double): Int {
+        val at = pairAt[key] ?: return 0
+        val age = pairSeq - at
+        return if (age in 0..200) (scale * Math.exp(-age / 25.0)).toInt() else 0
+    }
+
     private fun score(word: String, idx: Int, prev: String?, prev2: String? = null): Int {
         var s = if (idx >= 0) lex.freq(idx) else 120
         val l = learned[word] ?: 0
-        if (l > 0) s += minOf(40 + l * 12, 140)
-        if (prev != null) follow(prev).of(word, idx).let { if (it > 0) s += 80 + minOf(it * 15, 120) }
-        if (prev != null && prev2 != null) follow(prev2, prev).of(word, idx).let { if (it > 0) s += 60 + minOf(it * 12, 100) }
+        if (l > 0 && !once(word)) {
+            s += minOf(65 + l * 18, 210)
+            s += recentBonus(word)
+        } else if (l > 0) {
+            s += 20
+        }
+        if (prev != null) {
+            follow(prev).of(word, idx).let { if (it > 0) s += 80 + minOf(it * 15, 120) }
+            val ub = userBigram[nk(prev)]?.get(word) ?: 0
+            if (ub > 0 && !once(word)) s += if (ub == 1) 35 else 65 + minOf(ub * 18, 130)
+        }
+        if (prev != null && prev2 != null) {
+            follow(prev2, prev).of(word, idx).let { if (it > 0) s += 60 + minOf(it * 12, 100) }
+            val ut = userTrigram[k3(prev2, prev)]?.get(word) ?: 0
+            if (ut > 0 && !once(word)) s += 90 + minOf(ut * 25, 160)
+        }
         return s
     }
 
@@ -394,17 +430,106 @@ class Dictionary(
 
     private val normAlphabet by lazy { alphabet.map { norm(it.toString()) }.filter { it.length == 1 }.toSet() }
 
-    /** One-letter edits. Arabic corrections only swap or replace letters: adding or removing one breaks words with attached pronouns (كيفك → يفك). */
+    /** Adjacent keys on the standard layout for [lang], used to prioritize real neighbor-key typos even without touch coordinates. */
+    private val keyNeighbors: Map<Char, Set<Char>> by lazy {
+        val rows = if (lang == "ar") listOf("ضصثقفغعهخحج", "شسيبلاتنمكط", "ذءؤرىةوزظد")
+        else listOf("qwertyuiop", "asdfghjkl", "zxcvbnm")
+        val m = HashMap<Char, MutableSet<Char>>()
+        for (r in rows.indices) {
+            val row = rows[r]
+            for (c in row.indices) {
+                val ch = norm(row[c].toString()).firstOrNull() ?: continue
+                val set = m.getOrPut(ch) { HashSet() }
+                for (dr in -1..1) {
+                    val nr = r + dr
+                    if (nr !in rows.indices) continue
+                    for (dc in -1..1) {
+                        if (dr == 0 && dc == 0) continue
+                        val nc = c + dc
+                        if (nc in rows[nr].indices) {
+                            norm(rows[nr][nc].toString()).firstOrNull()?.let { if (it != ch) set += it }
+                        }
+                    }
+                }
+            }
+        }
+        m
+    }
+
+    /** True when [a] and [b] (same length) differ by one neighbor-key substitution or one adjacent letter transposition. */
+    private fun isNeighborOrSwap(a: String, b: String): Boolean {
+        if (a.length != b.length) return false
+        var d1 = -1; var d2 = -1
+        for (i in a.indices) {
+            if (a[i] != b[i]) {
+                if (d1 < 0) d1 = i else if (d2 < 0) d2 = i else return false
+            }
+        }
+        if (d1 < 0) return false
+        if (d2 < 0) return keyNeighbors[a[d1]]?.contains(b[d1]) == true
+        return d2 == d1 + 1 && a[d1] == b[d2] && a[d2] == b[d1]
+    }
+
+    /** Variants of [p] with repeated consecutive letters reduced (e.g. عاييز → عايز, مظبوووط → مظبوط, اللله → الله). */
+    private fun collapseRepeats(p: String): List<String> {
+        var hasRun = false
+        for (i in 1 until p.length) if (p[i] == p[i - 1]) { hasRun = true; break }
+        if (!hasRun) return emptyList()
+        val out = LinkedHashSet<String>()
+        // 1. Full collapse of every run to a single character
+        val sb = StringBuilder(p.length)
+        for (i in p.indices) if (i == 0 || p[i] != p[i - 1]) sb.append(p[i])
+        if (sb.length >= 2 && sb.toString() != p) out += sb.toString()
+        // 2. Collapse runs of 3+ down to 2 (preserves valid double letters like الله / hello)
+        val sb2 = StringBuilder(p.length)
+        var run = 0
+        for (i in p.indices) {
+            run = if (i > 0 && p[i] == p[i - 1]) run + 1 else 1
+            if (run <= 2) sb2.append(p[i])
+        }
+        if (sb2.length >= 2 && sb2.toString() != p) out += sb2.toString()
+        // 3. Drop one character from each run individually
+        var i = 0
+        while (i < p.length) {
+            var j = i + 1
+            while (j < p.length && p[j] == p[i]) j++
+            if (j - i >= 2) {
+                val reduced = p.removeRange(i, i + 1)
+                if (reduced.length >= 2) out += reduced
+            }
+            i = j
+        }
+        return out.toList()
+    }
+
+    /** True when [p] has a 3+ character run or a doubled Arabic long vowel (اا/يي/وو) — distinguishes slips from geminated roots (اجدده). */
+    private fun hasVowelOrTripleRepeat(p: String): Boolean {
+        var run = 1
+        for (i in 1 until p.length) {
+            if (p[i] == p[i - 1]) {
+                run++
+                if (run >= 3 || (lang == "ar" && p[i] in "ايو")) return true
+            } else run = 1
+        }
+        return false
+    }
+
+    /**
+     * One-letter edits. For Arabic corrections we protect word edges (prefixes and attached pronouns like كيفك → يفك),
+     * while allowing internal deletions/insertions on longer words (4+ letters) and missing final letters on 5+ letter words.
+     */
     private fun edits1(w: String, correcting: Boolean = false): Set<String> {
         val out = HashSet<String>()
         val a = normAlphabet
         val keepEnd = correcting && lang == "ar"
         for (i in 0..w.length) {
-            if (i < w.length && !keepEnd) out += w.removeRange(i, i + 1)
+            if (i < w.length) {
+                if (!keepEnd || (w.length >= 4 && i in 1 until w.length - 1)) out += w.removeRange(i, i + 1)
+            }
             if (i < w.length - 1) out += w.substring(0, i) + w[i + 1] + w[i] + w.substring(i + 2)
             for (c in a) {
                 if (i < w.length && !(keepEnd && i == w.length - 1 && w[i] in "كهي")) out += w.substring(0, i) + c + w.substring(i + 1)
-                if (!keepEnd) out += w.substring(0, i) + c + w.substring(i)
+                if (!keepEnd || (w.length >= 4 && i in 1 until w.length) || (w.length >= 5 && i == w.length)) out += w.substring(0, i) + c + w.substring(i)
             }
         }
         out.remove(w)
@@ -438,8 +563,8 @@ class Dictionary(
     }
 
     /** Up to [n] best candidates for the partially typed word, best first. */
-    fun candidates(typed: String, prev: String?, n: Int = 3, prev2: String? = null): List<String> {
-        val own = wordCandidates(typed, prev, n, prev2)
+    fun candidates(typed: String, prev: String?, n: Int = 3, prev2: String? = null, taps: List<List<Pair<String, Float>>> = emptyList()): List<String> {
+        val own = wordCandidates(typed, prev, n, prev2, taps)
         if (lang != "fr") return own
         val (head, rest, _) = apart(typed) ?: return own
         // l'ho: the listed words (l'homme), then any word that goes after the elision
@@ -447,7 +572,7 @@ class Dictionary(
         return (listed + wordCandidates(rest, null, n * 2).filter { norm(it).take(1) in "aeiouyh" }.map { head + it } + own).distinct().take(n)
     }
 
-    private fun wordCandidates(typed: String, prev: String?, n: Int, prev2: String? = null): List<String> {
+    private fun wordCandidates(typed: String, prev: String?, n: Int, prev2: String? = null, taps: List<List<Pair<String, Float>>> = emptyList()): List<String> {
         sync()
         if (!ready || typed.isEmpty()) return emptyList()
         val p = norm(typed)
@@ -478,15 +603,43 @@ class Dictionary(
                 put(word(idx), score(word(idx), idx, prev, prev2) + if (lex.normLength(u) == p.length) 60 else 0)
             }
         }
-        if (p.length >= 3) for (e in edits1(p)) group(e)?.forEach { idx -> if (core(idx)) put(word(idx), score(word(idx), idx, prev, prev2) - 45) }
+        // touch-aware suggestions while typing: neighbor-key slips surface immediately in the strip
+        if (taps.size == typed.length && taps.size >= 2) {
+            for ((w, spScore) in spatial(taps, prev)) {
+                if (norm(w) != p) put(w, score(w, exactIdx(w) ?: -1, prev, prev2) + 20 + (spScore * 6.0).toInt())
+            }
+        }
+        // repeated-letter slips (عاييز → عايز, مظبوووط → مظبوط)
+        if (p.length >= 3 && 'ـ' !in typed) {
+            for (r in collapseRepeats(p)) {
+                group(r)?.forEach { idx -> if (core(idx)) put(word(idx), score(word(idx), idx, prev, prev2) - 10) }
+                for ((w, c) in learned) if (c >= 2 && ln(w) == r) put(w, score(w, exactIdx(w) ?: -1, prev, prev2) - 10)
+            }
+        }
+        if (p.length >= 3) {
+            val e1 = edits1(p)
+            for (e in e1) {
+                val pen = if (isNeighborOrSwap(p, e)) 15 else 45
+                group(e)?.forEach { idx -> if (core(idx)) put(word(idx), score(word(idx), idx, prev, prev2) - pen) }
+            }
+            // also recover 1-edit typos into the user's own frequently typed words
+            for ((w, c) in learned) {
+                if (c < 2) continue
+                val nlw = ln(w)
+                if (nlw != p && kotlin.math.abs(nlw.length - p.length) <= 1 && nlw in e1) {
+                    val pen = if (isNeighborOrSwap(p, nlw)) 15 else 45
+                    put(w, score(w, exactIdx(w) ?: -1, prev, prev2) - pen)
+                }
+            }
+        }
         // "the" from the list and "The" learned at a sentence start would both show as the same word
         return best.entries.sortedByDescending { it.value }.asSequence().map { matchCase(typed, it.key) }.distinct().filter { shows(it) }.take(n).toList()
     }
 
     /** The word to auto-correct [typed] to when the user finishes it, or null to keep it. Never a word that may not be offered. */
-    fun correction(typed: String, prev: String?): String? = correctionAny(typed, prev)?.takeIf { shows(it) }
+    fun correction(typed: String, prev: String?, prev2: String? = null): String? = correctionAny(typed, prev, prev2)?.takeIf { shows(it) }
 
-    private fun correctionAny(typed: String, prev: String?): String? {
+    private fun correctionAny(typed: String, prev: String?, prev2: String? = null): String? {
         sync()
         if (!ready || typed.isEmpty() || typed.any { it.isDigit() }) return null
         if (lang == "en" && typed == "i") return "I"
@@ -499,7 +652,10 @@ class Dictionary(
         // most hated thing a keyboard does. (It used to become the common word one letter away: rant → can't, lore → more,
         // 326 of the 30,000 most common English words.) The common word still shows as a suggestion, to pick by hand.
         // Only its capitals are put in, when the list knows no small form of it: cairo → Cairo, iphone → iPhone, haus → Haus.
-        if (own != null) {
+        // Always protect valid Egyptian/Arabic affixed words (e.g. هراجع, هبارك, كيفك, هقولك)
+        if (lang == "ar" && arabicParts(p)) return null
+        val rareArSlip = own != null && lang == "ar" && !core(own) && lex.freq(own) <= 65 && p.length >= 5
+        if (own != null && !rareArSlip) {
             val w = word(own)
             if (lang == "ar" || w == typed || w.none { it.isUpperCase() }) return null
             return if (group(p)?.any { word(it) == lowKey(typed) } == true) null else matchCase(typed, w).takeIf { it != typed }
@@ -511,18 +667,59 @@ class Dictionary(
         if (marked && lang != "fr" && apart(typed)?.let { known(norm(it.second)) } == true) return apart(typed)!!.let { (h, w, t) -> correctionAny(w, prev)?.takeIf { it.equals(w, true) }?.let { h + it + t } }
         if (lang != "ar") group(p)?.filter { keepsMark(word(it)) }
             ?.maxByOrNull { score(word(it), it, prev) }?.let { return matchCase(typed, word(it)) }
-        if (lang == "ar" && (known(p) || arabicParts(p))) return null
+        if (lang == "ar" && !rareArSlip && known(p)) return null
         learned.keys.firstOrNull { (learned[it] ?: 0) >= 2 && ln(it) == p }?.let { return it }
         // l'homme, Cairo's: right when the word itself is; else the word is corrected and the rest kept
         apart(typed)?.let { (head, word, tail) -> return correctionAny(word, null)?.takeIf { w -> w.none { it == '\'' } }?.let { head + it + tail } }
         if (p.length < 3) return null
         // a capital in the middle of a sentence was put in on purpose: it is a name, and only becomes another listed name
         val name = lang != "ar" && lang != "de" && prev != null && typed[0].isUpperCase()
-        var bestW: String? = null; var bestS = if (lang == "ar") 140 else 95
-        for (e in edits1(p, true)) group(e)?.forEach { idx ->
-            if (!core(idx) || !keepsMark(word(idx)) || (name && word(idx).none { it.isUpperCase() })) return@forEach
-            val s = score(word(idx), idx, prev)
-            if (s > bestS) { bestS = s; bestW = word(idx) }
+        // repeated-letter slips (عاييز → عايز, مظبوووط → مظبوط, errror → error); protect geminated Arabic roots (اجدده)
+        if ('ـ' !in typed && (!rareArSlip || hasVowelOrTripleRepeat(p))) {
+            var repW: String? = null; var repS = if (rareArSlip) lex.freq(own!!) + 90 else if (lang == "ar") 100 else 80
+            for (r in collapseRepeats(p)) {
+                group(r)?.forEach { idx ->
+                    val w = word(idx)
+                    if (!core(idx) || !keepsMark(w) || (name && w.none { it.isUpperCase() })) return@forEach
+                    val s = score(w, idx, prev, prev2)
+                    if (s > repS) { repS = s; repW = w }
+                }
+                for ((w, c) in learned) {
+                    if (c < 2 || ln(w) != r || !keepsMark(w) || (name && w.none { it.isUpperCase() })) continue
+                    val s = score(w, exactIdx(w) ?: -1, prev, prev2)
+                    if (s > repS) { repS = s; repW = w }
+                }
+            }
+            if (repW != null) return matchCase(typed, repW)
+        }
+        val e1 = edits1(p, true)
+        var bestW: String? = null; var bestS = Int.MIN_VALUE
+        fun considerEdit(w: String, idx: Int, e: String) {
+            if (!keepsMark(w) || (name && w.none { it.isUpperCase() })) return
+            val sameLen = e.length == p.length
+            val near = sameLen && isNeighborOrSwap(p, e)
+            if (rareArSlip && !near) return
+            val minScore = when {
+                rareArSlip -> lex.freq(own!!) + 90
+                near -> if (lang == "ar") 105 else 85
+                sameLen -> if (lang == "ar") 145 else 95
+                else -> if (lang == "ar") (if (p.length <= 4) 175 else if (p.length == 5) 155 else 120) else 105
+            }
+            val raw = score(w, idx, prev, prev2)
+            if (raw <= minScore) return
+            val ranked = raw + when {
+                near -> 45
+                sameLen -> -35
+                else -> -25
+            }
+            if (ranked > bestS) { bestS = ranked; bestW = w }
+        }
+        for (e in e1) group(e)?.forEach { idx -> if (core(idx)) considerEdit(word(idx), idx, e) }
+        // also correct typos into the user's own frequently typed words (learned >= 2)
+        for ((w, c) in learned) {
+            if (c < 2) continue
+            val nlw = ln(w)
+            if (nlw != p && kotlin.math.abs(nlw.length - p.length) <= 1 && nlw in e1) considerEdit(w, exactIdx(w) ?: -1, nlw)
         }
         return bestW?.let { matchCase(typed, it) }
     }
@@ -637,22 +834,54 @@ class Dictionary(
         if (!userReady) return emptyList()
         // no previous word = the start of a sentence
         val score = HashMap<String, Int>()
-        // the hand-picked and learned pairs first (a shipped strength is at most 12); the shipped ones by their normal form
+        // smooth log-scale base for seed & shipped n-grams so huge seed counts (e.g. seed_en) never lock out user habits
         val ck = if (prev == null) START else nk(prev)
-        bigram[ck]?.forEach { (w, c) -> score[w] = c + OWN }
+        bigram[ck]?.forEach { (w, c) -> score[w] = (28.0 * Math.log(1.0 + c)).toInt() + 15 }
         if (ready && ck !in forgotten) {
             val u = if (prev == null) -1 else lex.find(ck)
-            if (u >= 0 || prev == null) lex.pairs(u) { i, v -> val w = word(i); if (nk(w) !in forgotten && (score[w] ?: 0) < v) score[w] = v }
+            if (u >= 0 || prev == null) lex.pairs(u) { i, v ->
+                val w = word(i)
+                if (nk(w) !in forgotten) {
+                    val sv = (28.0 * Math.log(1.0 + v)).toInt() + 10
+                    if ((score[w] ?: 0) < sv) score[w] = sv
+                }
+            }
+        }
+        // user bigrams: 1x gives a gentle nudge without hijacking common words; 2x+ establishes a personal habit with recency
+        if (prev != null) {
+            userBigram[ck]?.forEach { (w, c) ->
+                if (!once(w)) {
+                    val rec = pairRecency(ck + SEP + w, if (c == 1) 5.0 else 65.0)
+                    val boost = if (c == 1) 5 + rec else 240 + (55.0 * Math.log(1.0 + c)).toInt() + rec
+                    score[w] = (score[w] ?: 0) + boost
+                }
+            }
         }
         if (prev != null && prev2 != null) {
+            val tk = k3(prev2, prev)
             val t = HashMap<String, Int>()
-            trigram[k3(prev2, prev)]?.forEach { (w, c) -> t[w] = c + OWN }
+            trigram[tk]?.forEach { (w, c) -> t[w] = c }
             val a = nk(prev2)
             if (ready && a !in forgotten && ck !in forgotten) {
                 val u1 = lex.find(a); val u2 = lex.find(ck)
                 if (u1 >= 0 && u2 >= 0) lex.triples(u1, u2) { i, v -> val w = word(i); if (nk(w) !in forgotten && (t[w] ?: 0) < v) t[w] = v }
             }
-            t.forEach { (w, c) -> score[w] = (score[w] ?: 0) + c * 4 }
+            t.forEach { (w, c) -> score[w] = (score[w] ?: 0) + (100.0 * Math.log(1.0 + c)).toInt() + 50 }
+            userTrigram[tk]?.forEach { (w, c) ->
+                if (!once(w)) {
+                    val ts = 360 + (90.0 * Math.log(1.0 + c)).toInt() + pairRecency("3" + SEP + tk + SEP + w, 110.0)
+                    score[w] = (score[w] ?: 0) + ts
+                }
+            }
+        }
+        // mild session-topic lift for words already plausible in this context
+        if (prev != null) {
+            for (w in score.keys.toList()) {
+                if (!once(w)) {
+                    val rb = recentBonus(w)
+                    if (rb > 0) score[w] = (score[w] ?: 0) + rb / 6
+                }
+            }
         }
         // "The" and "the" are one word here; on a tie the order is fixed (alphabetical) instead of the map's
         val ranked = score.entries.sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key }).map { it.key }
@@ -700,7 +929,7 @@ class Dictionary(
 
     private fun findSplit(typed: String): SpaceSplit? {
         val t = norm(typed); val n = t.length
-        if (n < 4 || (learned[typed] ?: 0) >= 2 || (lang == "ar" && (learned[typed] ?: 0) >= 1)) return null
+        if (n < 4 || (learned[typed] ?: 0) >= 2) return null
         val wholeRank = normRank(t)
         if (wholeRank != null && wholeRank <= 3000) return null            // a common word: leave it
         var whole = if (wholeRank != null) -Math.log(wholeRank + 1.0) else -20.0
@@ -797,18 +1026,29 @@ class Dictionary(
         if (word.isBlank() || word.length > 40 || word.any { it.isDigit() } || !safe(word)) return
         if ((prev != null && !safe(prev)) || (prev2 != null && !safe(prev2))) return
         learned[word] = (learned[word] ?: 0) + weight
+        recentAt[word] = ++recentSeq
+        if (recentAt.size > 4000) recentAt.entries.removeIf { recentSeq - it.value > 500 }
         if (learned.size > MAX_LEARNED + 2_000) trimLearned()
         val bk = if (prev == null) START else nk(prev)
         val m = bigram.getOrPut(bk) { HashMap() }
         m[word] = (m[word] ?: 0) + 1
+        val um = userBigram.getOrPut(bk) { HashMap() }
+        um[word] = (um[word] ?: 0) + 1
         bigramN.getOrPut(bk) { HashMap() }.merge(norm(word), m[word] ?: 1) { a, b -> maxOf(a, b) }
-        touch(ubi, bk + SEP + word, 30000)
+        val bKey = bk + SEP + word
+        touch(ubi, bKey, 30000)
+        pairAt[bKey] = ++pairSeq
         if (prev != null && prev2 != null) {
             val tk = k3(prev2, prev)
             val t = trigram.getOrPut(tk) { HashMap() }
             t[word] = (t[word] ?: 0) + 1
-            touch(uti, tk + SEP + word, 20000)
+            val ut = userTrigram.getOrPut(tk) { HashMap() }
+            ut[word] = (ut[word] ?: 0) + 1
+            val tKey = tk + SEP + word
+            touch(uti, tKey, 20000)
+            pairAt["3" + SEP + tKey] = ++pairSeq
         }
+        if (pairAt.size > 8000) pairAt.entries.removeIf { pairSeq - it.value > 1000 }
         pairsGen++
         if (++dirty >= 25) save()
     }
@@ -834,11 +1074,14 @@ class Dictionary(
     /** Forgets a word: its count, and the pairs it is part of (as the next word and as the context). Pairs shipped with the app come back after a restart. */
     fun forget(word: String) {
         sync()
-        learned.remove(word); lnorm.remove(word)
+        learned.remove(word); lnorm.remove(word); recentAt.remove(word)
         val n = nk(word)
         bigram.values.forEach { it.remove(word) }; bigram.remove(n)
+        userBigram.values.forEach { it.remove(word) }; userBigram.remove(n)
         trigram.values.forEach { it.remove(word) }
         trigram.keys.removeAll { k -> k.split(' ').any { it == n } }   // "see you" -> soon: gone when "you" is forgotten
+        userTrigram.values.forEach { it.remove(word) }
+        userTrigram.keys.removeAll { k -> k.split(' ').any { it == n } }
         bigramN.values.forEach { it.remove(norm(word)) }; bigramN.remove(n)
         forgotten += n; pairsGen++
         dirty++
@@ -856,8 +1099,8 @@ class Dictionary(
         dirty = 0
         // copied here (the maps belong to the keyboard's thread); the text is built and written on the save thread
         val l = learned.entries.map { it.key to it.value }
-        val b = ubi.mapNotNull { e -> val i = e.indexOf(SEP); bigram[e.substring(0, i)]?.get(e.substring(i + 1))?.let { c -> Triple(e.substring(0, i), e.substring(i + 1), c) } }
-        val t3 = uti.mapNotNull { e -> val i = e.indexOf(SEP); trigram[e.substring(0, i)]?.get(e.substring(i + 1))?.let { c -> Triple(e.substring(0, i), e.substring(i + 1), c) } }
+        val b = ubi.mapNotNull { e -> val i = e.indexOf(SEP); userBigram[e.substring(0, i)]?.get(e.substring(i + 1))?.let { c -> Triple(e.substring(0, i), e.substring(i + 1), c) } }
+        val t3 = uti.mapNotNull { e -> val i = e.indexOf(SEP); userTrigram[e.substring(0, i)]?.get(e.substring(i + 1))?.let { c -> Triple(e.substring(0, i), e.substring(i + 1), c) } }
         // saves that pile up while the writer is busy merge into the latest one: only one copy waits at a time
         if (pendingSave.getAndSet(SaveSnap(gen, l, b, t3)) != null) return
         Background.run(io) {
@@ -888,7 +1131,7 @@ class Dictionary(
             fileGen++
             learnedFile.delete(); bigramFile.delete(); trigramFile.delete(); hiddenFile.delete()
         }
-        learned.clear(); lnorm.clear(); bigram.clear(); trigram.clear(); ubi.clear(); uti.clear(); hidden.clear(); dirty = 0; pairsGen++
+        learned.clear(); lnorm.clear(); bigram.clear(); trigram.clear(); userBigram.clear(); userTrigram.clear(); recentAt.clear(); pairAt.clear(); recentSeq = 0; pairSeq = 0; ubi.clear(); uti.clear(); hidden.clear(); dirty = 0; pairsGen++
         reloadAll()
     }
 }

@@ -91,7 +91,7 @@ internal fun GlassIME.computeSuggestionsNow() {
         else listOf(p.getOrElse(1) { "" }, p.getOrElse(0) { "" }, third)
     } else {
         val typedWord = if (earlier != null) full else w
-        var c = d.candidates(typedWord, prev, 3, prev2)
+        var c = d.candidates(typedWord, prev, 3, prev2, if (earlier == null) taps else emptyList())
         // merged languages: their suggestions are mixed in, one after another, so the best of each language shows
         val others = mergedDicts()
         if (others.isNotEmpty()) {
@@ -102,7 +102,7 @@ internal fun GlassIME.computeSuggestionsNow() {
         }
         val original = earlier
         val emoji = kw.find(if (earlier != null) full else w).firstOrNull()
-        val sc = if (earlier != null) null else correctionFor(w, prev)
+        val sc = if (earlier != null) null else correctionFor(w, prev, prev2)
         // a missing space is only looked for when there is no spelling fix, and never on a word corrected earlier
         split = if (earlier == null) splitFor(w) else null
         val sp = if (sc != null && sc != w) null else split
@@ -121,7 +121,7 @@ internal fun GlassIME.computeSuggestionsNow() {
             original != null -> listOf(c.firstOrNull { it != full && it != original } ?: "", "\"$original\"", emoji ?: full)
             c.isEmpty() -> listOf("", w, emoji ?: "")
             // sc is that same correction when auto-correct is on; only with it off is it asked for here (once per update)
-            c[0] != w && c.none { it == w } && (if (autoCorrectOn()) sc == null else d.correction(w, prev) == null) ->
+            c[0] != w && c.none { it == w } && (if (autoCorrectOn()) sc == null else d.correction(w, prev, prev2) == null) ->
                 // a word that only continues what was typed ("hel" → "hello") stays in the middle; a different word is only
                 // offered beside it, because space keeps the word as typed and the middle showed something space doesn't write
                 if (c[0].startsWith(w, ignoreCase = true)) listOf("\"$w\"", c[0], emoji ?: c.getOrElse(1) { "" })
@@ -131,8 +131,13 @@ internal fun GlassIME.computeSuggestionsNow() {
     }
     // letters that start something saved with symbols in it ("c++", "abc123"): it takes the emoji slot
     val spOnly = split?.takeIf { !it.auto }
-    if (spOnly != null && list[0].isEmpty()) list = listOf(spOnly.text, list[1], list[2])
-    else if (spOnly != null && list[0] != spOnly.text) list = listOf(spOnly.text, list[1], list[2])
+    if (spOnly != null && spOnly.text !in list) {
+        list = when {
+            list[0].isEmpty() -> listOf(spOnly.text, list[1], list[2])
+            list[2].isEmpty() -> listOf(list[0], list[1], spOnly.text)
+            else -> listOf(spOnly.text, list[1], list[2])
+        }
+    }
     val tm = if (tok.isNotEmpty() && w == tok) tokens.matches(w, 1).firstOrNull() else null
     if (tm != null && w.isNotEmpty() && !restoreAround) { tokenSugg = setOf(tm); bar.suggestions = listOf(list[0], list[1], tm) }
     else bar.suggestions = list
@@ -287,12 +292,12 @@ internal fun GlassIME.splitFor(w: String): Dictionary.SpaceSplit? {
 }
 
 /** What space would turn [w] into: touch-aware first, then spelling edits. */
-internal fun GlassIME.correctionFor(w: String, prev: String?): String? {
+internal fun GlassIME.correctionFor(w: String, prev: String?, prev2: String? = null): String? {
     // a word stretched on purpose (تـــمام) is left as typed
     if (!autoCorrectOn() || 'ـ' in w || knownElsewhere(w)) return null
     val d = dict(lang)
     if (taps.size == w.length && taps.isNotEmpty()) d.spatialCorrection(w, taps, prev)?.let { return it }
-    return d.correction(w, prev)
+    return d.correction(w, prev, prev2)
 }
 
 internal fun GlassIME.autocorrectCurrent() = withTextContext { autocorrectNow() }
@@ -318,7 +323,7 @@ internal fun GlassIME.autocorrectNow(change: Boolean = true) {
     // the strip already worked out what space does to this word: the same answer is used (see SpacePreview)
     val pv = spacePreview?.takeIf { it.word == w && it.taps == taps.size }
     spacePreview = null
-    val c = if (!change) null else if (pv != null) pv.out?.takeIf { pv.split == null } else correctionFor(w, prev)
+    val c = if (!change) null else if (pv != null) pv.out?.takeIf { pv.split == null } else correctionFor(w, prev, prev2)
     taps.clear()
     if (learning()) Stats.word()
     if (c != null && c != w) {

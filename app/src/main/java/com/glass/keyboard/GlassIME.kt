@@ -486,7 +486,14 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
     override fun onFinishInputView(finishingInput: Boolean) {
         if (root != null) Autofill.clear(autofillRow)
         voice.cancel(); if (mode == Mode.VOICE && root != null) showMode(Mode.KEYS)
-        runCatching { learnToken() }   // a number typed last, with no space or enter after it
+        runCatching {
+            learnToken()   // a number typed last, with no space or enter after it
+            // learn the final word when the user taps Send or leaves the field without pressing space/enter
+            if (!boxOn && learning() && !password()) {
+                val after = currentInputConnection?.getTextAfterCursor(1, 0)?.firstOrNull()
+                if (after == null || !isWordChar(after)) withTextContext { autocorrectNow(change = false) }
+            }
+        }
         super.onFinishInputView(finishingInput)
         dicts.values.forEach { it.save() }
         tokens.save()
@@ -498,7 +505,7 @@ class GlassIME : InputMethodService(), KeyListener, BarView.Callback {
         selStart = ns; selEnd = ne
         if (boxOn) return
         // the cursor moved without a key press of ours (a tap in the text, the app changed it): the touches kept for the word are stale
-        if (SystemClock.uptimeMillis() - lastKeyAt > 400) taps.clear()
+        if (SystemClock.uptimeMillis() - lastKeyAt > 900 || ns != ne || (os >= 0 && kotlin.math.abs(ns - os) > 1)) taps.clear()
         main.removeCallbacks(selRefresh); main.postDelayed(selRefresh, 30)
     }
     // Typing used to read the text around the cursor ~14 times per key (each read waits for the other app), twice per key.
