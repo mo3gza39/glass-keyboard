@@ -1,0 +1,21 @@
+name: Prediction Quality
+on:
+  push:
+    branches: [engine/build2-upgrade]
+    paths: [.github/workflows/quality.yml]
+permissions:
+  contents: read
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: gradle
+      - name: Prediction quality bench
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon testPublicReleaseUnitTest --tests '*PredictionQualityTest*' -Pbench --info | grep QUALITY
